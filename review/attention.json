@@ -113,8 +113,8 @@
           "why": "No decision recorded; the agent chose this"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "No source that Cloud Run pulls straight from GitHub's registry; a vendor fact to check, stated as settled"
+          "value": "low",
+          "why": "Google's deployment docs name public images on GitHub's registry and Docker Hub as deployable directly"
         },
         "impact": {
           "value": "medium",
@@ -122,13 +122,13 @@
         },
         "leverage": {
           "value": "medium",
-          "why": "Which images can be deployed matters to the owner, but the open point is a vendor fact"
+          "why": "Which images can be deployed matters to the owner, but the list follows what the vendor supports"
         }
       },
       "specialist": null,
-      "level": "maybe",
+      "level": "skip",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "arguments-and-options.--remake <credential>": {
       "factors": {
@@ -165,12 +165,12 @@
           "why": "No decision recorded; the agent chose this"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "Deleting the old API before the new revision serves is unsourced, no overlap is mentioned, and the old Cloud Run service is not covered"
+          "value": "low",
+          "why": "What is deleted, when, and what clients have to do are all stated, and a failed run deletes nothing"
         },
         "impact": {
           "value": "medium",
-          "why": "Existing clients are cut off and the deletion cannot be undone, but it runs only on request"
+          "why": "Every client signs in again and the deletion cannot be undone, but it runs only on request"
         },
         "leverage": {
           "value": "high",
@@ -178,9 +178,9 @@
         }
       },
       "specialist": null,
-      "level": "review",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "environment.AUTH0_CLIENT_ID": {
       "factors": {
@@ -396,22 +396,22 @@
           "why": "No decision recorded; the agent chose this"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "Refusing to take over existing things leaves no recovery path, and no adopt or restore option is mentioned"
+          "value": "low",
+          "why": "The refusal, the lack of a way back and the copy after each run are all stated"
         },
         "impact": {
           "value": "high",
-          "why": "After a lost folder the setup can no longer update a live service that holds data"
+          "why": "Without a current copy the setup can no longer update a live service that holds data"
         },
         "leverage": {
           "value": "high",
-          "why": "How the owner recovers from a lost folder is functionality and usability"
+          "why": "Making the owner copy a folder by hand after every run, with no other recovery, is functionality and usability"
         }
       },
       "specialist": null,
       "level": "review",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "reads.google.project": {
       "factors": {
@@ -695,27 +695,29 @@
     "reads.owner.redirect-urls": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Adds only that at least one address is needed; the rest is the recorded decision and condition A5"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "Allows loopback http addresses for good, while condition T4 has the same kind of address removed after the check"
+          "value": "low",
+          "why": "A sign-in needs somewhere to return to"
         },
         "impact": {
-          "value": "high",
-          "why": "The app has no secret, so a loose return address could hand a stranger the owner's sign-in"
+          "value": "low",
+          "why": "A required config value, easy to change"
         },
         "leverage": {
           "value": "low",
           "why": "Security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "reads.script.user-id": {
       "factors": {
@@ -745,13 +747,15 @@
     "reads.script.access": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Security approved the key, its default and both scopes for the owner's app as drafted"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "The key, its default and both scopes for the owner's app have no source in the plan or the conditions"
+          "value": "low",
+          "why": "Decided by security"
         },
         "impact": {
           "value": "medium",
@@ -759,13 +763,13 @@
         },
         "leverage": {
           "value": "low",
-          "why": "Who may do what is security's, and security decides alone"
+          "why": "Security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.the service's description": {
       "factors": {
@@ -955,38 +959,42 @@
     "reads.the login's two addresses": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Adds closing the connections before the run ends, and giving an address only to a child that needs it"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Held in memory only, to tell whether they still work"
+          "why": "The additions are stricter, and the child rule is the one security set for the script's credential"
         },
         "impact": {
           "value": "medium",
-          "why": "The setup holds the service's database password on every run, not only when it makes it"
+          "why": "The addresses hold the service's database password"
         },
         "leverage": {
           "value": "low",
           "why": "Security's area, and security decides alone"
         }
       },
-      "specialist": "security",
+      "specialist": null,
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 4
     },
     "reads.the script's credential": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as the agent's own, though final security condition V7 settles what it says"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Restates the recorded decision"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Read on each run where the script reads it, as the condition says"
+          "why": "Decided by security"
         },
         "impact": {
           "value": "medium",
@@ -1000,7 +1008,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.stdout": {
       "factors": {
@@ -1011,7 +1019,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "Lists what the conditions and the next step need"
+          "why": "Lists what the conditions, the recorded warning and the next step need"
         },
         "impact": {
           "value": "low",
@@ -1085,22 +1093,22 @@
           "why": "No decision recorded; the agent chose this"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "The mark that the database has changed is listed neither here nor under Neon, so where it is kept is unsaid"
+          "value": "low",
+          "why": "The contents are listed, the changed mark is kept in the database, and no credential in state follows C2 and C3"
         },
         "impact": {
           "value": "medium",
-          "why": "Losing the mark would leave changed tables without the startup wall check"
+          "why": "Later runs depend on these files, but what they hold can change with the setup"
         },
         "leverage": {
           "value": "low",
-          "why": "Where a marker is stored is mechanics"
+          "why": "Which files hold the state is mechanics, and keeping credentials out is security's"
         }
       },
       "specialist": null,
-      "level": "maybe",
+      "level": "skip",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "writes.the sign-in record": {
       "factors": {
@@ -1342,7 +1350,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "The rights are those of conditions K2 and K3 as amended, and the addendum on default rights"
+          "why": "The rights are the recorded decision, PUBLIC's default rights included; the attributes are those of condition D2"
         },
         "uncertainty": {
           "value": "low",
@@ -1369,11 +1377,11 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Adds one transaction per file and keeping earlier files after a failure"
+          "why": "Adds one transaction per file, keeping earlier files after a failure, and where the changed mark is kept"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The usual way to apply migration files"
+          "why": "The usual way to apply migration files, and setting the mark first fails safe"
         },
         "impact": {
           "value": "medium",
@@ -1396,11 +1404,11 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Adds keeping a table that is already there and never altering it, also for a later runner version"
+          "why": "Adds never altering a table that is already there, and that the setup cannot bring an older one up to date"
         },
         "uncertainty": {
           "value": "medium",
-          "why": "Who brings an existing table up to a later version is not said, only that the new revision refuses to start"
+          "why": "The limit is now stated, but not who updates an older table, or whether a migration file may"
         },
         "impact": {
           "value": "medium",
@@ -1423,11 +1431,11 @@
           "origin": "told",
           "quote": "thats all fine (to: three secrets per service, so the free plans fit two services)",
           "date": "2026-12-22",
-          "why": "Adds how the addresses are written, when a credential is made again, and ending open sessions"
+          "why": "Adds how the addresses are written, what counts as no longer working, and ending open sessions"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "How a credential that no longer works is told from a vendor outage is not said"
+          "value": "low",
+          "why": "Only a refused password or secret triggers a remake; any other failure remakes nothing"
         },
         "impact": {
           "value": "medium",
@@ -1439,9 +1447,9 @@
         }
       },
       "specialist": null,
-      "level": "maybe",
+      "level": "skip",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "writes.Google Cloud: the service's account": {
       "factors": {
@@ -1529,19 +1537,19 @@
           "origin": "told",
           "quote": "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)",
           "date": "2026-12-22",
-          "why": "The cap alone was accepted; leaving a lower cap as it is and refusing a higher one is added"
+          "why": "The cap alone was accepted; raising it by hand at Google, refusing a higher one and the message about a tripped cap are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Never raising a cap is in the plan; the effect is that raising the config value later does nothing"
+          "why": "Never raising a cap is in the plan and D8, and the manual route is now stated"
         },
         "impact": {
           "value": "medium",
-          "why": "The owner has to change the cap at Google by hand"
+          "why": "Raising the cap takes two manual changes, and a tripped cap shows only as a possible cause"
         },
         "leverage": {
           "value": "high",
-          "why": "What the owner can and cannot change is usability"
+          "why": "What the owner can change, and how they learn why a service stopped, is usability"
         }
       },
       "specialist": null,
@@ -1608,11 +1616,11 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Adds which call is made, what counts as let in, when a scope counts as refused, and the fallback address"
+          "why": "Adds the call that is made, the temporary app and API, the clean-up and the limit of four tokens"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The call and its answers match the approved host contract"
+          "why": "The call and its answers match the approved host contract, and the clean-up follows condition O2"
         },
         "impact": {
           "value": "high",
@@ -1623,9 +1631,9 @@
           "why": "Security's area, and security decides alone"
         }
       },
-      "specialist": "security",
+      "specialist": null,
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 4
     },
     "writes.the sign-in check": {
@@ -1770,22 +1778,22 @@
           "why": "No decision recorded; the agent chose this"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "How the setup learns that the cap has tripped is not said, and refusing a file that sorts earlier has no source"
+          "value": "low",
+          "why": "Refusing is the safe outcome, and Reads now names the four keys that cannot change"
         },
         "impact": {
           "value": "medium",
-          "why": "A wrong or missed refusal blocks a deploy or passes a free allowance"
+          "why": "The owner cannot rename a service or move it to another project, organisation or tenant; easy to relax later"
         },
         "leverage": {
-          "value": "medium",
-          "why": "Mostly vendor mechanics, with some effect on how authors name migrations"
+          "value": "high",
+          "why": "What the owner may change after the first run is functionality"
         }
       },
       "specialist": null,
       "level": "maybe",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "exit-codes.4": {
       "factors": {
