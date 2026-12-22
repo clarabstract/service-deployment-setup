@@ -35,6 +35,7 @@ export interface ApplyOptions {
   readonly remake: ReadonlySet<'database' | 'script'>;
 }
 
+const STOPPED = 'Stopped. What was made stays, and the next apply carries on from there.';
 const DOMAIN_WAIT_MS = 15 * 60_000;
 const SERVICE = 'google_cloud_run_v2_service.service';
 
@@ -123,7 +124,6 @@ interface Auth0Result {
 class ApplyRun {
   readonly #p: Parts;
   #database: DatabaseStep | undefined;
-  #openedForTheChecks = false;
   /** What the owner has to do when the service should be closed and couldn't be. */
   #stillOpen: string | undefined;
 
@@ -132,29 +132,65 @@ class ApplyRun {
   }
 
   async go(): Promise<ExitCode> {
-    const { config, state, names, google, report } = this.#p;
-    const seen = await look({ ...this.#p, newApi: this.#p.options.newApi, adopt: this.#p.options.adopt });
-    const access = new PublicAccess(google, names.service, [config.google.region, ...seen.oldRegions], report);
+    const { config, state, names, google, report, options } = this.#p;
+    // Known before anything is read: a stranger got in, or a run was cut short with the service open for its checks.
+    const mustClose = state.standingFailure() !== undefined || state.openedForChecks;
+    let access: PublicAccess | undefined;
     try {
+      const seen = await look({ ...this.#p, newApi: options.newApi, adopt: options.adopt });
+      access = new PublicAccess(google, names.service, [config.google.region, ...seen.oldRegions], report);
+      // Before all that can fail. With --adopt, nothing changes until the owner has typed yes.
+      if (mustClose && !options.adopt) await this.#close(access);
       if (seen.neonProjectId !== undefined) {
         this.#database = await this.#openDatabase(seen.neonProjectId);
         // Refuses here, before anything changes, when the record and the folder disagree.
         await this.#database.pending();
       }
-      const imports = this.#p.options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
+      const imports = options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
+      if (mustClose && options.adopt) await this.#close(access);
       const credential = await this.#scriptCredential(seen);
-      if (this.#p.options.adopt) this.#noteWhatAdoptingLost(seen);
-
-      const failure = state.standingFailure();
-      const closedAtTheStart = seen.service === undefined || seen.service.ingress === CLOSED;
-      if (failure !== undefined) this.#stillOpen = await access.close();
+      if (options.adopt) this.#noteWhatAdoptingLost(seen);
+      const closedAtTheStart = mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
       return await this.#setUp(seen, imports, credential, access, closedAtTheStart);
     } catch (error) {
-      if (error instanceof WayIn || this.#openedForTheChecks) this.#stillOpen = await access.close();
+      if (access !== undefined && (error instanceof WayIn || state.openedForChecks)) await this.#closeOnce(access);
       if (this.#stillOpen !== undefined) throw new SetupError(EXIT.checkFailed, `${message(error)}\n${this.#stillOpen}`);
+      if (mustClose && !this.#closed) {
+        const warning = `This run ended before it could close ${names.service}, which an earlier run found has to be closed. If it is open, close it in Google Cloud's console.`;
+        throw new SetupError(error instanceof SetupError ? error.code : EXIT.other, `${message(error)}\n${warning}`);
+      }
       throw error;
     } finally {
       await this.#database?.close();
+    }
+  }
+
+  #closed = false;
+  async #close(access: PublicAccess): Promise<void> {
+    this.#stillOpen = await access.close();
+    this.#closed = this.#stillOpen === undefined;
+    if (this.#closed) this.#p.state.openedForChecks = false;
+  }
+  async #closeOnce(access: PublicAccess): Promise<void> {
+    if (!this.#closed) await this.#close(access);
+  }
+
+  /** Ctrl+C ends the run between two steps, and at once while the service is open for the checks. */
+  #goOn(): void {
+    if (this.#p.world.stop.aborted) throw new SetupError(EXIT.other, STOPPED);
+  }
+  async #unlessStopped<T>(work: Promise<T>): Promise<T> {
+    const { stop } = this.#p.world;
+    let stopped = (): void => {};
+    const stopping = new Promise<never>((_, reject) => {
+      stopped = () => reject(new SetupError(EXIT.other, STOPPED));
+      if (stop.aborted) stopped();
+      else stop.addEventListener('abort', stopped);
+    });
+    try {
+      return await Promise.race([stopping, work]);
+    } finally {
+      stop.removeEventListener('abort', stopped);
     }
   }
 
@@ -190,7 +226,7 @@ class ApplyRun {
     this.#tellWhatThereIs(auth0);
     const outside = new OutsideCheck({
       config, address, names, scopes: description.scopes, script: auth0.script, auth0: this.#p.auth0, signIn: this.#p.signIn,
-      tokenCheck: this.#p.tokenCheck, fetch: world.fetch, sleep: world.sleep, now: world.now, secrets: this.#p.secrets, report,
+      tokenCheck: this.#p.tokenCheck, fetch: world.fetch, sleep: (ms) => this.#unlessStopped(world.sleep(ms)), now: world.now, secrets: this.#p.secrets, report,
     });
     try {
       await outside.checkTokens();
@@ -209,16 +245,22 @@ class ApplyRun {
         );
       }
       if (closedAtTheStart) {
-        this.#openedForTheChecks = true;
+        this.#goOn();
+        state.openedForChecks = true;
+        this.#closed = false;
         await access.open(config.google.region);
       }
-      const ready = await this.#callTheService(outside);
+      const ready = await this.#unlessStopped(this.#callTheService(outside));
       if (!ready) return EXIT.domainNotReady;
+    } catch (error) {
+      // Before the clean-up, which can take a while.
+      if (error instanceof WayIn || state.openedForChecks) await this.#closeOnce(access);
+      throw error;
     } finally {
       const left = await outside.cleanUp();
       if (left.length > 0) report.line(`Couldn't delete ${left.join(' and ')} in Auth0. The next apply does, or delete them yourself.`);
     }
-    this.#openedForTheChecks = false;
+    state.openedForChecks = false;
     await this.#deleteWhatIsOld(seen, auth0, versions);
     report.line('Every check passed. The service is online.');
     return EXIT.ok;
@@ -299,6 +341,7 @@ class ApplyRun {
     root: RootName, state: string, imports: ReadonlyMap<RootName, ImportTarget[]>, variables: Record<string, unknown>,
     more: { secrets?: Record<string, string>; mayDelete?: (address: string) => boolean } = {},
   ): Promise<void> {
+    this.#goOn();
     const changes = await this.#p.infrastructure.apply({
       root, state: this.#p.state.stateFile(state), variables, imports: imports.get(root) ?? [], ...more,
     });
@@ -533,10 +576,12 @@ class ApplyRun {
     await outside.checkCalls(address.runAppOrigin);
     this.#stopOnFailures(outside);
 
-    let records = (await google.domainMapping(config.google.region, domain))?.records ?? [];
+    // No check, so not having them neither fails the run nor closes the service.
+    const read = async () => (await google.domainMapping(config.google.region, domain).catch(() => undefined))?.records ?? [];
+    let records = await read();
     for (let i = 0; i < 12 && records.length === 0; i++) {
-      await world.sleep(5000);
-      records = (await google.domainMapping(config.google.region, domain))?.records ?? [];
+      await this.#unlessStopped(world.sleep(5000));
+      records = await read();
     }
     report.line(
       records.length === 0
@@ -548,14 +593,14 @@ class ApplyRun {
     while (!(await outside.answersAt(address.origin))) {
       if (world.now() >= until) {
         // Every check passed, so the service stays open at its run.app address.
-        this.#openedForTheChecks = false;
+        this.#p.state.openedForChecks = false;
         world.stderr(
           `${domain} doesn't answer yet. Google may take a day to give it a certificate. Nothing is wrong: once the DNS records are in place, ` +
             `run apply again${this.#p.options.newApi ? ', with --new-api' : ''}.\n`,
         );
         return false;
       }
-      await world.sleep(20_000);
+      await this.#unlessStopped(world.sleep(20_000));
     }
     await outside.checkCalls(address.origin);
     this.#stopOnFailures(outside);

@@ -158,6 +158,7 @@ export class FakeAuth0 {
     if (!this.tokens.includes((headers.get('authorization') ?? '').slice(7))) return json(401, {});
     const [kind, id, more] = url.pathname.slice('/api/v2/'.length).split('/').map(decodeURIComponent) as [string, string?, string?];
     if (this.faults.readFails !== '' && url.pathname.includes(this.faults.readFails) && method === 'GET') return json(403, { errorCode: 'insufficient_scope' });
+    if (kind === 'actions' && url.searchParams.has('include_totals')) return json(400, { errorCode: 'invalid_query_string' });
     const list = (key: string, rows: Row[]): Response => {
       const [page, size] = [Number(url.searchParams.get('page') ?? 0), Number(url.searchParams.get('per_page') ?? 50)];
       return json(200, { total: rows.length, [key]: rows.slice(page * size, (page + 1) * size) });
@@ -196,8 +197,11 @@ export class FakeAuth0 {
       return new Response(null, { status: 204 });
     }
     if (id !== undefined) return one(rows().map(strip).find((row) => row[idKey] === id));
-    const audience = url.searchParams.get('audience');
-    return list(key, rows().map(strip).filter((row) => audience === null || row['audience'] === audience));
+    const wanted = ['audience', 'subject_type', 'default_for'].filter((name) => url.searchParams.has(name));
+    // Like the strictest reading of Auth0's docs: an unfiltered list has only the apps' own machine grants.
+    const plain = kind === 'client-grants' && !wanted.includes('subject_type') && !wanted.includes('default_for');
+    return list(key, rows().map(strip).filter((row) =>
+      wanted.every((name) => row[name] === url.searchParams.get(name)) && (!plain || (row['subject_type'] === 'client' && row['default_for'] === undefined))));
 
     function one(row: Row | undefined): Response {
       return row === undefined ? json(404, { errorCode: 'inexistent' }) : json(200, row);

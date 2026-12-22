@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { parse } from 'yaml';
@@ -78,8 +78,20 @@ test('the state folder', () => {
   const unlock = state.lock();
   assert.throws(() => state.lock(), { code: 3 });
   unlock();
-  writeFileSync(path.join(state.folder, 'lock'), '999999999');
+  const lock = path.join(state.folder, 'lock');
+  writeFileSync(lock, '999999999');
   state.lock()();
+  assert.equal(existsSync(lock), false);
+  // A run that opened the service and couldn't close it hands that on.
+  const first = state.lock();
+  state.openedForChecks = true;
+  first();
+  const next = new StateDir(state.folder);
+  const done = next.lock();
+  assert.equal(next.openedForChecks, true);
+  next.openedForChecks = false;
+  done();
+  assert.equal(existsSync(lock), false);
 
   const subject: SignInSubject = { ownerAuth0UserId: 'a', ownerUserId: 'b', householdId: 'c', ownerClientId: 'd', namespace: 'e', audience: 'f', stubHash: 'g' };
   assert.equal(state.isProvenFor(subject), false);

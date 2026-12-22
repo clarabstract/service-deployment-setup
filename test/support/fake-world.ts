@@ -84,7 +84,7 @@ export class FakeWorld {
   /** Sees each address the owner is told to open. */
   onOutput: (text: string) => void = () => {};
   #clock = 0;
-  readonly stop = new AbortController();
+  stop = new AbortController();
 
   private constructor(folder: string, name: string, database: TestDatabase) {
     this.folder = folder;
@@ -203,7 +203,7 @@ export class FakeWorld {
     };
     const code = await run(args, world);
     this.#searchForSecrets(out, err);
-    assert.ok(!existsSync(path.join(this.stateDir, 'lock')), 'the lock is gone');
+    if (!this.google.faults.ingressFails) assert.ok(!existsSync(path.join(this.stateDir, 'lock')), 'the lock is gone');
     assert.deepEqual(this.auth0.clients.filter((c) => c['name'].endsWith('setup-check')), [], 'no temporary app is left');
     assert.deepEqual(this.auth0.apis.filter((a) => a['identifier'].startsWith('https://setup-check')), [], 'no temporary API is left');
     return { code, out, err };

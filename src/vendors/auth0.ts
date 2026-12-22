@@ -91,10 +91,11 @@ export class Auth0Management {
     this.#api = api;
   }
 
-  async #all<T>(path: string, key: string): Promise<T[]> {
+  /** `totals` is false for the Actions endpoints, which give totals unasked and don't document the parameter. */
+  async #all<T>(path: string, key: string, totals = true): Promise<T[]> {
     const found: T[] = [];
     for (let page = 0; ; page++) {
-      const answer = await this.#api.get<any>(`${path}${path.includes('?') ? '&' : '?'}per_page=50&page=${page}&include_totals=true`);
+      const answer = await this.#api.get<any>(`${path}${path.includes('?') ? '&' : '?'}per_page=50&page=${page}${totals ? '&include_totals=true' : ''}`);
       const items = (Array.isArray(answer) ? answer : answer[key]) as T[] | undefined;
       if (!Array.isArray(items)) throw new VendorError(`Auth0, GET ${path.split('?')[0]}`, 200, '', 'the answer has no list');
       found.push(...items);
@@ -136,21 +137,29 @@ export class Auth0Management {
     await this.#delete(`/resource-servers/${id(apiId)}`);
   }
 
-  grants(audience: string): Promise<Auth0Grant[]> {
-    return this.#all<Auth0Grant>(`/client-grants?audience=${id(audience)}`, 'client_grants');
+  /**
+   * Every grant on one API. Auth0 doesn't say whether an unfiltered list
+   * leaves kinds out, so each kind is asked for too.
+   */
+  async grants(audience: string): Promise<Auth0Grant[]> {
+    const found = new Map<string, Auth0Grant>();
+    for (const kind of ['', '&subject_type=client', '&subject_type=user', '&subject_type=anonymous_user', '&default_for=third_party_clients']) {
+      for (const grant of await this.#all<Auth0Grant>(`/client-grants?audience=${id(audience)}${kind}`, 'client_grants')) found.set(grant.id, grant);
+    }
+    return [...found.values()];
   }
   createGrant(body: unknown): Promise<Auth0Grant> {
     return this.#api.request('POST', '/client-grants', body);
   }
 
   actions(): Promise<Auth0Action[]> {
-    return this.#all<Auth0Action>('/actions/actions', 'actions');
+    return this.#all<Auth0Action>('/actions/actions', 'actions', false);
   }
   action(actionId: string): Promise<Auth0Action | undefined> {
     return this.#api.find<Auth0Action>(`/actions/actions/${id(actionId)}`);
   }
   bindings(trigger: Trigger): Promise<Auth0Binding[]> {
-    return this.#all<Auth0Binding>(`/actions/triggers/${trigger}/bindings`, 'bindings');
+    return this.#all<Auth0Binding>(`/actions/triggers/${trigger}/bindings`, 'bindings', false);
   }
   async enabledRules(): Promise<{ readonly id: string; readonly name: string }[]> {
     return (await this.#all<{ id: string; name: string; enabled?: boolean }>('/rules', 'rules')).filter((rule) => rule.enabled !== false);

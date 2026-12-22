@@ -51,6 +51,7 @@ function isRunning(pid: number): boolean {
 export class StateDir {
   readonly folder: string;
   #locked = false;
+  #openedForChecks = false;
 
   constructor(folder: string) {
     this.folder = folder;
@@ -89,26 +90,54 @@ export class StateDir {
     for (let attempt = 0; ; attempt++) {
       try {
         const handle = openSync(file, 'wx');
-        writeSync(handle, String(process.pid));
+        writeSync(handle, this.#lockText());
         closeSync(handle);
         break;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
           throw new SetupError(1, `${this.folder} can't be written to (${(error as NodeJS.ErrnoException).code}).`);
         }
-        const pid = Number(readFileSync(file, 'utf8'));
-        if (attempt > 0 || !Number.isInteger(pid) || pid <= 0 || isRunning(pid)) {
-          throw refused(`Another run is using ${this.folder}. If none is, delete ${file}.`);
+        const inUse = refused(`Another run is using ${this.folder}. If none is, delete ${file}.`);
+        const [, pid, opened] = /^(\d+)( opened)?$/.exec(readFileSync(file, 'utf8')) ?? [];
+        if (attempt > 0 || pid === undefined || (pid !== '0' && isRunning(Number(pid)))) throw inUse;
+        // The run that made it is gone. Moved before it is deleted, so that a lock another run has just put in its place is noticed.
+        const old = `${file}.${process.pid}`;
+        try {
+          renameSync(file, old);
+        } catch {
+          throw inUse;
         }
-        // The run that made it is gone.
-        rmSync(file, { force: true });
+        if (readFileSync(old, 'utf8') !== `${pid}${opened ?? ''}`) {
+          renameSync(old, file);
+          throw inUse;
+        }
+        rmSync(old, { force: true });
+        this.#openedForChecks = opened !== undefined;
       }
     }
     this.#locked = true;
     return () => {
-      if (this.#locked) rmSync(file, { force: true });
+      if (this.#locked && this.#openedForChecks) writeFileSync(file, '0 opened');
+      else if (this.#locked) rmSync(file, { force: true });
       this.#locked = false;
     };
+  }
+
+  #lockText(): string {
+    return `${process.pid}${this.#openedForChecks ? ' opened' : ''}`;
+  }
+
+  /**
+   * Whether a run opened the service for its checks and neither passed them
+   * nor closed it. Kept in the lock, which outlives a run that is killed.
+   */
+  get openedForChecks(): boolean {
+    return this.#openedForChecks;
+  }
+  set openedForChecks(value: boolean) {
+    if (this.#openedForChecks === value) return;
+    this.#openedForChecks = value;
+    if (this.#locked) writeFileSync(path.join(this.folder, LOCK), this.#lockText());
   }
 
   #read<T>(record: keyof typeof RECORDS): T | undefined {

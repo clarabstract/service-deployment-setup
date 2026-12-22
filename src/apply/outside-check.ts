@@ -149,7 +149,7 @@ export class OutsideCheck {
       client = { id: made.client_id, secret: secrets.add(made.client_secret) };
       api = `${names.check.apiPrefix}${randomBytes(8).toString('hex')}`;
       const created = await auth0.createApi({
-        name: names.check.name, identifier: api, signing_alg: 'RS256', token_dialect: 'rfc9068_profile', token_lifetime: 300, token_lifetime_for_web: 300,
+        name: names.check.name, identifier: api, signing_alg: 'RS256', token_dialect: 'rfc9068_profile', token_lifetime: 3600, token_lifetime_for_web: 3600,
         subject_type_authorization: { user: { policy: 'deny_all' }, client: { policy: 'require_client_grant' } },
       });
       this.#apis.push(created.id);

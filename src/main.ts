@@ -6,8 +6,11 @@ import { OpenTofu } from './infrastructure/open-tofu.ts';
 
 const stopping = new AbortController();
 const args = process.argv.slice(2);
-// confirm-sign-in has a token to revoke when it is stopped. A second Ctrl+C ends it at once.
-if (args[0] === 'confirm-sign-in') process.once('SIGINT', () => stopping.abort());
+// A stopped run may have a token to revoke, or a service to close that it opened for its checks. A second Ctrl+C ends it at once.
+process.once('SIGINT', () => {
+  process.stderr.write('Stopping. Press Ctrl+C again to end at once.\n');
+  stopping.abort();
+});
 
 async function ask(question: string): Promise<string> {
   if (!process.stdin.isTTY) return '';

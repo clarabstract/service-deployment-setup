@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { IDS, IMAGE, OTHER_IMAGE } from '../support/fake-world.ts';
 import { worlds } from '../support/worlds.ts';
@@ -131,6 +131,56 @@ test('a grant or an Action nobody named closes the service, and it opens again w
   assert.equal(named.code, 0, named.err);
   assert.match(named.out, /known-items:\n- the Action other, act_other/);
   assert.equal(w.auth0.bindings['post-login']![0]!['id'], 'b');
+});
+
+test('a default grant for third-party apps closes the service', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  w.auth0.grants.push({ id: 'cgr_default', default_for: 'third_party_clients', audience: w.audience(), subject_type: 'user', scope: [] });
+  const result = await w.apply();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /cgr_default/);
+  assert.equal(w.service()!.ingress, CLOSED);
+});
+
+test('stopping while the service is open for the checks closes it', async () => {
+  const w = await makeWorld();
+  w.misbehave = () => {
+    w.stop.abort();
+    return new Response('busy', { status: 503 });
+  };
+  const result = await w.apply();
+  assert.equal(result.code, 1);
+  assert.match(result.err, /Stopped/);
+  assert.equal(w.service()!.ingress, CLOSED);
+  assert.deepEqual(w.google.ingressChanges.map((c) => c.split(' ')[1]), [OPEN, CLOSED]);
+});
+
+test('a run killed while the service was open for the checks is made good by the next one', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  writeFileSync(`${w.stateDir}/lock`, '999999999 opened');
+  w.misbehave = () => new Response('busy', { status: 503 });
+  assert.equal((await w.apply()).code, 5);
+  assert.equal(w.service()!.ingress, CLOSED);
+  w.misbehave = undefined;
+  assert.equal((await w.apply()).code, 0);
+  assert.equal(w.service()!.ingress, OPEN);
+});
+
+test('a standing failed sign-in closes the service even when the run then fails', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  writeFileSync(`${w.stateDir}/failed-sign-in.json`, JSON.stringify({ date: '2026-01-02T00:00:00.000Z', found: 'x' }));
+  w.auth0.settings['default_audience'] = 'x';
+  const refused = await w.apply();
+  assert.equal(refused.code, 3);
+  assert.match(refused.err, /ended before it could close/);
+  assert.equal(w.service()!.ingress, OPEN);
+  delete w.auth0.settings['default_audience'];
+  w.auth0.faults.tokenStatus = 503;
+  assert.equal((await w.apply()).code, 1);
+  assert.equal(w.service()!.ingress, CLOSED);
 });
 
 test('a list that can’t be read fails the run and leaves the service open', async () => {
