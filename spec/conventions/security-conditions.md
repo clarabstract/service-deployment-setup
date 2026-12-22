@@ -325,3 +325,20 @@ The runner's own text, "Running it, and the grant, are the service's migrations'
   - It also writes a failed-check record in `state-dir`, holding no token. While that record is newer than the last passed sign-in check, `apply` keeps the service closed and reports why.
   - The service opens again only after a later `confirm-sign-in` passes, followed by an `apply`.
   - If the token is missing or can't close the service, `confirm-sign-in` still ends with code `5`, says plainly that the service is open to a stranger, and tells the owner to close it.
+
+## Addendum: PUBLIC's default rights on new functions and types (draft 80400dc)
+
+**Allowed, these two only.** Postgres gives `PUBLIC` `EXECUTE` on every new function and procedure, and `USAGE` on every new type and domain, so as K3 is worded an enum or a trigger function ends the run with code `5`. Neither right gives the login anything:
+
+- A function without `SECURITY DEFINER` runs with the caller's rights, so the login can do through it only what K2 already lets it do, inside the wall. K4 already bars `SECURITY DEFINER` functions that no extension owns, and allows the extension-owned ones; `PUBLIC`'s `EXECUTE` on those is part of what K4 accepts.
+- `USAGE` on a type holds no data.
+
+K3's last bullet becomes:
+
+> holds a right beyond K2, including through `PUBLIC`, other than `PUBLIC`'s default `EXECUTE` on functions and procedures and `USAGE` on types and domains in the named schemas. Any other right through `PUBLIC`, on a table, view, sequence, schema or the database, still ends the run with code `5`.
+
+**[plan]** Where the plan lists what the login may hold, add: "and `PUBLIC`'s default rights to call functions and use types in those schemas".
+
+**[contract]** In the draft's entry for the service's login, after "It has no other right, so no `TRUNCATE`", add: "`PUBLIC`'s default rights to call functions and use types in those schemas are left as they are; a function that runs with its owner's rights is refused (K4)."
+
+**For information, both accepted:** remaking the database password now also ends the sessions open under the old one, which is what a remake is for. The database is marked changed before any change is made, and the mark stays until a new revision starts, which fails safe: an interrupted run is never taken for an unchanged one (D6a).

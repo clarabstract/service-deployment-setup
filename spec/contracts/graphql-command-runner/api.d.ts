@@ -269,7 +269,9 @@ export interface HandlerContext<Args = Record<string, unknown>> {
    * it is `internal`, never `notFound`.
    * Never end it, with SQL or with `tx.rollback()`: the call is then
    * `internal` whatever the handler reports, and what it wrote may
-   * remain.
+   * remain. A query the handler starts but doesn't wait for still
+   * counts. A query started after the handler's function has settled
+   * is refused.
    */
   readonly tx: TransactionSql;
   /**
@@ -974,6 +976,13 @@ export interface CommandRunner {
    * stopped the check. A transaction that a failed query has aborted
    * is still the one the runner opened, so this check never makes
    * such a call `internal`.
+   * The handler's work is over when its function settles. Before the
+   * check, the runner waits until every query the handler started on
+   * `tx` has settled. From the moment the check starts, `tx` refuses
+   * any new query before it reaches the database, and a query the
+   * handler starts later fails without being sent. So no SQL from the
+   * handler runs after the check, and whatever the handler sent
+   * before it is covered by it.
    *
    * A document whose one root field is `__schema`, `__type` or
    * `__typename` is introspection. It skips steps 2 and 3, opens no
