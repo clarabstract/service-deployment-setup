@@ -74,6 +74,8 @@ reads.script.access:
   origin: own
 reads.the service's description:
   origin: own
+reads.the migration files:
+  origin: own
 reads.contracts.auth0-membership-stub.cli:
   origin: own
 reads.Auth0 settings:
