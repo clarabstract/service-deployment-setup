@@ -178,11 +178,12 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   None may make a `SECURITY DEFINER`
   function or grant any right.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `the key table's SQL`: a file of the copy of graphql-command-runner
-  that the service in `service.folder` has installed, read as data
-  without loading the runner's code. Like the migration files, it is
-  run as the role that owns the tables, so it is trusted as they
-  are, and it may not make a `SECURITY DEFINER` function.
+- `the key table's SQL`: `IDEMPOTENCY_KEY_TABLE_SQL` of
+  graphql-command-runner's contract, from the copy of the runner that
+  the setup itself depends on at a fixed version. The copy in
+  `service.folder` is never loaded into a process that has a variable
+  under Environment. The SQL is trusted as the migration files are,
+  because it runs as the same role.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `contracts.auth0-membership-stub.cli`: the stub's one file, its
   runtime and triggers, the names of its secrets and the roles
@@ -292,12 +293,13 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   ordinary and partitioned tables that have `tenant_id`, select,
   insert, update and delete, and use of their sequences; on the
   others, select only; on views with `security_invoker` on, select
-  only; on the key table, what the runner's SQL file names, at most
-  select and insert; on other views, materialized views, foreign
+  only; on the key table, although it has `tenant_id`, only select,
+  insert and update; on other views, materialized views, foreign
   tables and the migrations' record, nothing. Besides those it has
   only `CONNECT` on the database, `USAGE` on the named schemas and
   what `PUBLIC` has by default on Postgres's own catalogues and
-  built-in functions. It can't grant any of it on.
+  built-in functions. It never has `TRUNCATE`, `REFERENCES`, `TRIGGER`
+  or `MAINTAIN`, and can't grant any right on.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Neon: the service's migrations`: the setup sends each migration
   file that hasn't been applied to the database as it is, as the
@@ -308,9 +310,12 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   has no right on that table or its schema. The first file that
   fails stops the run, and the files before it stay applied.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `Neon: the key table`: the table the runner keeps its idempotency
-  keys in, made from the runner's SQL file as the role that owns the
-  tables, after the migrations.
+- `Neon: the key table`: the runner's `idempotency_key` table, in the
+  first schema the description names. It is made after the migrations,
+  as the role that owns the tables, with `search_path` set to that
+  schema. A table that is already there is left as it is. If the
+  service's own copy of the runner expects another table, the new
+  revision refuses to start, which is code `4`.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Google Cloud: the credentials`: three in Secret Manager, the
   service's login's pooled address, its direct address and the
