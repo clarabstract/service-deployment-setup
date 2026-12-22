@@ -214,12 +214,13 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
 
 ## Writes
 
-- `stdout`: for a person, and its wording may change. The address and
+- `stdout`: for a person, and its wording may change. `apply` puts
+  first whether the stub is proven or unproven. Then the address and
   audience; the owner's app's client ID; where the owner finds the
-  script's credential; each first-party app in the Auth0 tenant;
-  each item in `auth0.known-items`; what was made or changed; each
-  check and how it ended; and whether the stub is proven or
-  unproven. It never holds a credential or a token.
+  script's credential; each first-party app in the Auth0 tenant; each
+  item in `auth0.known-items`; what was made or changed, the tenant's
+  compatibility profile and a closed or reopened service included; and
+  each check and how it ended. It never holds a credential or a token.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `stderr`: for a person. Why a run was refused or failed, and what
   to do. It never holds a credential, a token or the text of an SQL
@@ -272,9 +273,10 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   never removed, replaced or reordered.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: tenant settings`: the resource parameter compatibility
-  profile is turned on, which changes it from Auth0's default. No
-  other tenant setting is changed. The run is refused if dynamic
-  client registration is on or the tenant has a default audience.
+  profile is turned on, which changes it from Auth0's default for the
+  whole tenant, and the setup never turns it off again. No other
+  tenant setting is changed. The run is refused if dynamic client
+  registration is on or the tenant has a default audience.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Neon: the project`: one for the service, with one database, one
   endpoint that scales to zero, and the role that owns the tables.
@@ -338,6 +340,18 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   Manager and the others are plain values. With a custom domain, a
   Cloud Run domain mapping too.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `Google Cloud: closing the service`: `apply` sets the Cloud Run
+  service to take no traffic from the internet, then ends with code
+  `5`, when a check finds a way in for a stranger: something the
+  check from outside expects to be refused gets through, or the
+  read-back of Auth0 finds a grant, Action, Rule or Hook that is
+  neither the setup's nor in `auth0.known-items`. It stays closed
+  until an `apply` whose checks all pass. That run first makes every
+  check that needs no call to the service, then opens it, makes the
+  calls, and closes it again if one that should be refused gets
+  through or any of them fails. A check that couldn't run never
+  closes a service that was open.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Google Cloud: the spend cap`: one monthly cap on Cloud Run for the
   project, of 1 in the billing account's currency, shared by every
   service in it. Google compares it with estimated list prices,
@@ -421,5 +435,5 @@ and the next `apply` carries on from there.
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` has ended with `0` for this config. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; the cap has tripped this month; something has a name the setup needs and it has no record of making it; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `5` | A check failed, so the service must not be relied on. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute or a right beyond Writes, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. A custom domain whose certificate isn't ready after 15 minutes ends this way too | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute or a right beyond Writes, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. A custom domain whose certificate isn't ready after 15 minutes ends this way too | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
