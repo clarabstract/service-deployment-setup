@@ -1,0 +1,6 @@
+# Review working files. The review records are committed.
+review/*
+!review/provenance.yaml
+!review/attention.json
+!review/ticks.yaml
+findings/

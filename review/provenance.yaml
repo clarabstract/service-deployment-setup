@@ -1,0 +1,160 @@
+arguments-and-options.init:
+  origin: own
+arguments-and-options.apply:
+  origin: own
+arguments-and-options.confirm-sign-in:
+  origin: own
+arguments-and-options.<config>:
+  origin: own
+arguments-and-options.--image <ref>:
+  origin: own
+arguments-and-options.--new-api:
+  origin: own
+environment.AUTH0_CLIENT_ID:
+  origin: own
+environment.AUTH0_CLIENT_SECRET:
+  origin: own
+environment.GOOGLE_OAUTH_ACCESS_TOKEN:
+  origin: own
+environment.NEON_API_KEY:
+  origin: own
+"environment.TF_LOG, TF_LOG_CORE, TF_LOG_PROVIDER, AUTH0_DEBUG":
+  origin: specialist
+  specialist: security
+  decision: "debug logging is off (C4)"
+  why: "debug logs can hold the run's credentials"
+  checked:
+    - spec/conventions/security-conditions.md
+  date: 2026-12-10
+reads.service.folder:
+  origin: own
+reads.service.name:
+  origin: own
+reads.service.custom-domain:
+  origin: own
+reads.state-dir:
+  origin: own
+reads.google.project:
+  origin: own
+reads.google.region:
+  origin: own
+reads.neon.organization:
+  origin: own
+reads.auth0.domain:
+  origin: own
+reads.auth0.all-first-party-apps-are-mine:
+  origin: specialist
+  specialist: security
+  decision: "consent is skipped only when the owner states every first-party app in the tenant is theirs (A8)"
+  why: "the setup can't infer it, and a skipped consent lets an unknown first-party app act as the owner"
+  checked:
+    - spec/conventions/security-conditions.md
+  date: 2026-12-14
+reads.auth0.known-items:
+  origin: specialist
+  specialist: security
+  decision: "the only exception to refusing unknown Actions, Rules and Hooks is one the owner names by ID (A11)"
+  why: "reading an Action's code can't prove what it writes"
+  checked:
+    - spec/conventions/security-conditions.md
+  date: 2026-12-15
+reads.owner.auth0-user-id:
+  origin: own
+reads.owner.connection:
+  origin: own
+reads.owner.user-id:
+  origin: own
+reads.owner.household-id:
+  origin: own
+reads.owner.redirect-urls:
+  origin: own
+reads.script.user-id:
+  origin: own
+reads.script.access:
+  origin: own
+reads.the service's description:
+  origin: own
+reads.contracts.auth0-membership-stub.cli:
+  origin: own
+reads.Auth0 settings:
+  origin: specialist
+  specialist: security
+  decision: "the setup reads policies, grants, bindings, stub code and refresh policies back on every run (A7, A11, A12, A13)"
+  why: "Auth0's defaults are looser than the plan's intent, and settings can be changed outside the setup"
+  checked:
+    - spec/conventions/security-conditions.md
+  date: 2026-12-15
+reads.the script's credential:
+  origin: own
+writes.stdout:
+  origin: own
+writes.stderr:
+  origin: own
+writes.<config>:
+  origin: own
+writes.state-dir:
+  origin: own
+writes.the sign-in record:
+  origin: own
+"writes.Auth0: the API":
+  origin: own
+"writes.Auth0: the owner's app":
+  origin: own
+"writes.Auth0: the script's app":
+  origin: own
+"writes.Auth0: the grants":
+  origin: own
+"writes.Auth0: the membership stub":
+  origin: own
+"writes.Auth0: tenant settings":
+  origin: own
+"writes.Neon: the project":
+  origin: own
+"writes.Neon: the service's login":
+  origin: own
+"writes.Neon: the service's migrations":
+  origin: own
+"writes.Google Cloud: the credentials":
+  origin: told
+  quote: "thats all fine (to: three secrets per service, so the free plans fit two services)"
+  date: 2026-12-22
+"writes.Google Cloud: the service's account":
+  origin: specialist
+  specialist: security
+  decision: "own service account, no project roles, reads only its own secrets (D4)"
+  why: "a fault in the service then reaches nothing else in the project"
+  checked:
+    - spec/conventions/security-conditions.md
+  date: 2026-12-10
+"writes.Google Cloud: the Cloud Run service":
+  origin: own
+"writes.Google Cloud: the spend cap":
+  origin: told
+  quote: "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)"
+  date: 2026-12-22
+"writes.Google Cloud: the log exclusion":
+  origin: own
+"writes.Google Cloud: APIs":
+  origin: own
+writes.the check from outside:
+  origin: own
+writes.the sign-in check:
+  origin: own
+writes.the service's own token check:
+  origin: own
+writes.nothing else:
+  origin: from-solution
+  requirements:
+    - framework-runtime:requirements.deploy.one-run-from-code
+exit-codes.0:
+  origin: own
+exit-codes.2:
+  origin: own
+exit-codes.3:
+  origin: own
+exit-codes.4:
+  origin: own
+exit-codes.5:
+  origin: own
+exit-codes.1:
+  origin: own

@@ -1,0 +1,1547 @@
+{
+  "version": 1,
+  "reviewer": "clara",
+  "skill": "spec-component",
+  "scope": "service-deployment-setup",
+  "rated": "2026-12-15",
+  "items": {
+    "arguments-and-options.init": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Plain scaffolding command with clear refusal behaviour"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A starter-file writer is easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Owner-facing command, but its shape is routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.apply": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Idempotence follows the requirement; the check-made exception is stated"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The one command every run goes through"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What one run does for the owner is functionality, always the reviewer's"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.confirm-sign-in": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Fixed loopback port and typed confirmation have no source; how it knows an apply passed is not written anywhere"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A manual step the owner repeats whenever the proof goes stale"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "The flow implements a security condition; only its interaction shape is left to the reviewer"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "arguments-and-options.<config>": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "One YAML file per service, nothing contested"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A path argument is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.--image <ref>": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "high",
+          "why": "Stated as fact with no source that Cloud Run deploys straight from GitHub's registry; that looks doubtful"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A wrong registry list fails deploys for a whole class of images"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Which images the owner can deploy is functionality"
+        }
+      },
+      "specialist": null,
+      "level": "review",
+      "route": "reviewer",
+      "step": 2
+    },
+    "arguments-and-options.--new-api": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Follows the audience requirement; the flag makes the owner's choice explicit"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Deleting the old API cuts off existing clients"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "A destructive owner choice is functionality and usability"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "environment.AUTH0_CLIENT_ID": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Standard credential intake from the environment"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Credential handling is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "environment.AUTH0_CLIENT_SECRET": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Exact-scope and forbidden-scope checks follow the security conditions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "The setup's most powerful credential"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Credential scope is the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "environment.GOOGLE_OAUTH_ACCESS_TOKEN": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Short-lived token through the environment, as the conditions ask"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Admin access to the project for one run"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Credential handling is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "environment.NEON_API_KEY": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Standard credential intake from the environment"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Admin access to the Neon organisation for one run"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Credential handling is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "environment.TF_LOG, TF_LOG_CORE, TF_LOG_PROVIDER, AUTH0_DEBUG": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-10",
+          "why": "Stripping the variables goes no further than the recorded debug-logging decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by the specialist"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Debug logs could leak run credentials"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Decided by the security specialist"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.service.folder": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Relative path to the code, nothing contested"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.service.name": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Length limits match the run.app naming rule the address depends on"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The name fixes the address and so the audience"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Vendor naming mechanics, outside the reviewer's specialties"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.service.custom-domain": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Optional host name, default is the run.app address as the requirement says"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Fixes the audience once set"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Vendor mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.state-dir": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Refusing to adopt unrecorded resources is a deliberate, stated choice"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A lost folder leaves the owner with no recovery path but manual cleanup"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Recovery from a lost state folder is usability"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.google.project": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Project ID with number looked up, nothing contested"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.google.region": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "No source for limiting to three regions; the Neon pairing is sensible but unexplained"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Only new projects are affected, and existing ones stay put"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Vendor mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 3
+    },
+    "reads.neon.organization": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "No source that an organisation's plan can be read through Neon's API"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The free-plan check backs the stays-free promise"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Vendor mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 3
+    },
+    "reads.auth0.domain": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Issuer derived from the domain, standard"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.auth0.all-first-party-apps-are-mine": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-14",
+          "why": "The key states the recorded consent decision and adds nothing"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by the specialist"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Wrongly skipped consent lets an unknown app act as the owner"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Decided by the security specialist"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.auth0.known-items": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-15",
+          "why": "Matches the recorded exception, including the other-stub note from the same decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by the specialist"
+        },
+        "impact": {
+          "value": "high",
+          "why": "An unchecked Action in the token path can admit a stranger"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Decided by the security specialist"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.owner.auth0-user-id": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Matching by Auth0 user ID, never email, follows the security conditions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A wrong match puts a stranger in the household"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Who is recognised as the owner is the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "reads.owner.connection": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "One connection for the owner and the second login, nothing contested"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Sign-in mechanics are the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "reads.owner.user-id": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Wire-form ID generated by init"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change before first install"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.owner.household-id": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Wire-form ID generated by init, one value for every consumer"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change before first install"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.owner.redirect-urls": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Exact https or loopback addresses follow the least-grant condition"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A loose redirect could leak authorisation codes"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Redirect policy is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "reads.script.user-id": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Wire-form ID generated by init, distinct from the owner's"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change before first install"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the service's description": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "high",
+          "why": "Assumes the host's describe output gives roles, scopes, setting names and migration steps; no contract here says who names them"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Every name and scope the setup writes flows from this cross-component contract"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "A contract between components is general architecture, a reviewer specialty"
+        }
+      },
+      "specialist": null,
+      "level": "review",
+      "route": "reviewer",
+      "step": 2
+    },
+    "reads.contracts.auth0-membership-stub.cli": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Takes the installed facts from the stub's contract as it stands"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mismatch would leave tokens without claims"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Stub installation is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "reads.Auth0 settings": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-15",
+          "why": "Adds read-back of grant types, redirects, consent and tenant settings beyond the recorded decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The additions follow the read-back condition for sign-in settings"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A drifted setting can let the wrong caller in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Decided by the security specialist; additions are mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the script's credential": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Read only for the outside check, as the conditions describe"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A run holds a live credential in memory"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Credential handling is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.stdout": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Lists what the security conditions ask the owner to check"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Wording may change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Output for a person touches usability, but it is routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.stderr": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Refusal reasons without secrets, as the conditions ask"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Wording may change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.<config>": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Only init writes the config"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.state-dir": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "A record of a passed apply and a run lock are relied on elsewhere but not listed here"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Missing records break confirm-sign-in's precondition and concurrent-run refusal"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Keeping secrets out of state is the security specialist's; the gap is mechanics"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.the sign-in record": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Field list matches the security condition on proving the stub"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A stale record would report an unproven stub as proven"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "The proof's scope is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Auth0: the API": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Access policies, roles off, dialect, token life and consent follow the security conditions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A loose API lets other apps get tokens"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "API access policy is the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Auth0: the owner's app": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "No source for 15 and 30 day refresh lifetimes or the fixed loopback port"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Lifetimes set how often the owner signs in again"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Session length is the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.Auth0: the script's app": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Client credentials only, as the least-grant condition says"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A wrong grant type widens the script's access"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Grant types are the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Auth0: the grants": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Two named-scope grants and nothing else, as the conditions say"
+        },
+        "impact": {
+          "value": "high",
+          "why": "An extra grant lets another app get tokens"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Who may get a token is the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Auth0: the membership stub": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Install and binding rules follow the stub contract and security conditions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A wrong install puts strangers in the household or no one"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Token-path installation is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Auth0: tenant settings": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "One setting on, refusals for registration and default audience, as the conditions say"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Tenant settings are shared by every service on the tenant"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Tenant sign-in settings are the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Neon: the project": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "One project per service with the owner role, as the plan says"
+        },
+        "impact": {
+          "value": "high",
+          "why": "The project holds the data and is never replaced"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "One project per service is architecture, but it follows the plan"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Neon: the service's login": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Says nothing else is granted, but the login may need schema usage outside public; not addressed"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A missing right fails startup; an extra one weakens the wall"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Database privileges are the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.Neon: the service's migrations": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Order and credentials follow the security conditions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A migration run with the wrong login breaks the wall"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "How migrations are invoked depends on the description contract, rated there"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.Google Cloud: the credentials": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Three secrets per service against a six-version allowance fits two services; that limit and fewer-secret options go unmentioned"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Caps how many services the owner can ever run for free"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "How many services fit the free plan is functionality"
+        }
+      },
+      "specialist": null,
+      "level": "review",
+      "route": "reviewer",
+      "step": 3
+    },
+    "writes.Google Cloud: the service's account": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-10",
+          "why": "Restates the recorded service-account decision, naming the secrets it may read"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by the specialist"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A broad identity exposes the whole project"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Decided by the security specialist"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Google Cloud: the Cloud Run service": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "No source for the CPU, memory, concurrency and timeout values"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Capacity values are easy to change; public invocation is inherent to MCP"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Public access is the security specialist's; the capacity numbers are routine"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.Google Cloud: the spend cap": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "high",
+          "why": "No mechanism given for a cap Google doesn't offer natively; the billing-stop permission condition isn't reflected; the amount has no source"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Tripping takes every service in the project offline for the month"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Trading availability for never paying is a product decision"
+        }
+      },
+      "specialist": null,
+      "level": "review",
+      "route": "reviewer",
+      "step": 2
+    },
+    "writes.Google Cloud: the log exclusion": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "The service's own logs stay uncapped and the loss of request records goes unmentioned"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Log costs sit outside the Cloud Run cap; request records are the only trace of callers"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Whether stays-free holds under a flood is functionality"
+        }
+      },
+      "specialist": null,
+      "level": "review",
+      "route": "reviewer",
+      "step": 3
+    },
+    "writes.Google Cloud: APIs": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Turning on needed APIs, never off, is standard"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.the check from outside": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Which service call it makes, and whether that call writes household data, is not said"
+        },
+        "impact": {
+          "value": "high",
+          "why": "The automatic proof that only intended callers get in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "The refusal list is the security specialist's, who decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.the sign-in check": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Follows the security condition on proving the stub"
+        },
+        "impact": {
+          "value": "high",
+          "why": "The only proof of the owner's path"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "The proof is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "writes.the service's own token check": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "high",
+          "why": "Running the service's check outside the service needs an interface no plan connection or contract here provides"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Every check's verdict depends on it"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Token verification is the security specialist's; the missing connection is flagged in the report"
+        }
+      },
+      "specialist": "security",
+      "level": "review",
+      "route": "specialist:security",
+      "step": 2
+    },
+    "writes.nothing else": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "from-solution",
+          "requirements": [
+            "framework-runtime:requirements.deploy.one-run-from-code"
+          ],
+          "why": "Adds no image built and no repo writes, which the cited requirement doesn't give"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The additions match the plan's exclusions"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Restrictions that only narrow scope"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.0": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Exiting 0 with an unproven stub follows the condition that reports it unproven"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Scripts reading the exit code may treat an unproven service as ready"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What success means to the owner is functionality"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.2": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Refers to a record of a passed apply that nothing writes"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to fix once noticed"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 3
+    },
+    "exit-codes.3": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Treats the registry allowance as per project and gives no way to tell the cap has tripped"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Wrong refusals or missed ones around free allowances"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Vendor mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 3
+    },
+    "exit-codes.4": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Failed migration or revision keeps the old one serving, as the plan says"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The owner relies on the old revision staying up"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.5": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The failure list mirrors the security read-back conditions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A missed failure leaves an unsafe service marked good"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "The failure list is the security specialist's"
+        }
+      },
+      "specialist": "security",
+      "level": "skip",
+      "route": "specialist:security",
+      "step": 4
+    },
+    "exit-codes.1": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Catch-all"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    }
+  }
+}
