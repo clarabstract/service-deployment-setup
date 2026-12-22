@@ -171,16 +171,19 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   that changes anything needs `read-and-write`. The owner's app always
   gets both.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `the service's description`: got from the service in
-  `service.folder` without starting it, in a child process that has
-  none of the variables under Environment. It gives the service's
-  name, the roles it declares, its read scope and its write scope, its
-  database schemas, its audience path, and the name and variable of
-  each setting the service reads. Nothing here is asked of the owner.
-  The run ends with code `2` if any of it is missing, if the audience
-  path isn't `/mcp`, if one of the four settings under Google Cloud:
-  the Cloud Run service isn't there, if the service requires a setting
-  besides them, or if it names the schema `service_deployment_setup`.
+- `the service's description`: what `describeDeployment` of
+  service-surfaces-host's contract returns for the service in
+  `service.folder`: plain JSON, got without starting the service, in a
+  child process that has none of the variables under Environment. The
+  setup trusts nothing in it to be right. It has `name`, `scopes` with
+  `read` and `write`, `roles` with a `name` each, `audiencePath`,
+  `surfaces`, `schemas` in order, and `settings`, each with its
+  `setting`, `variable`, `required` and `secret`. Nothing here is
+  asked of the owner. The run ends with code `2` if any of it is
+  missing, if `audiencePath` isn't `/mcp`, if one of the four settings
+  under Google Cloud: the Cloud Run service isn't there, if the
+  service requires a setting besides them, or if it names the schema
+  `service_deployment_setup`.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the migration files`: every `.sql` file directly in the folder
   `migrations` of `service.folder`, read as data, in the byte order of
@@ -426,20 +429,22 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
 - `the check from outside`: on every `apply`. The script's credential
   gets a token. The service's own token check finds in it
   `script.user-id`, `owner.household-id` as the default tenant and the
-  role `SCRIPT` alone, and the service answers a call made with it.
-  That call runs none of the service's operations, so it needs no role
-  or scope. Each of these is refused: a call with no token, an app
-  with no grant asking for a token, the script's app asking for a
-  scope it wasn't granted (the write scope, or with `read-and-write`
-  one the API doesn't have), a token for another API, and registering
-  a client. A scope counts as refused when Auth0 gives no token, or
-  one without that scope. For these it makes a temporary app and API
-  in Auth0. It deletes everything the check made, a registered client
-  too, however the check ends. The answer to the call with no token
-  has a body of 1 KiB at most, or the check fails. It uses at most
-  four of the 1,000 machine tokens a month of Auth0's free plan. A
-  check that can't run, as when those are used up, has failed. While a
-  custom domain isn't ready, the calls go to the run.app address.
+  role `SCRIPT` alone, and a call made with it is let in. A call is
+  `GET /`, which runs no operation and needs no role, scope or
+  surface: `404` with no body is let in, `401` is refused, and
+  anything else fails the check. Each of these is refused: a call with
+  no token, a call with a token for another API, an app with no grant
+  asking for a token, the script's app asking for a scope it wasn't
+  granted (the write scope, or with `read-and-write` one the API
+  doesn't have), and registering a client. A scope counts as refused
+  when Auth0 gives no token, or one without that scope. For these it
+  makes a temporary app and API in Auth0. It deletes everything the
+  check made, a registered client too, however the check ends. The
+  `401` to the call with no token has a body of 1 KiB at most, or the
+  check fails. It uses at most four of the 1,000 machine tokens a
+  month of Auth0's free plan. A check that can't run, as when those
+  are used up, has failed. While a custom domain isn't ready, the
+  calls go to the run.app address.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `the sign-in check`: by `confirm-sign-in`. The service's own token
   check finds in the owner's first token and in the refreshed one
