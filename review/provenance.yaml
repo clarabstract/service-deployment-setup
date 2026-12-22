@@ -263,7 +263,9 @@ writes.the failed sign-in record:
     - spec/conventions/security-conditions.md
   date: 2026-12-10
 "writes.Google Cloud: the Cloud Run service":
-  origin: own
+  origin: told
+  quote: "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client)"
+  date: 2026-12-22
 "writes.Google Cloud: closing the service":
   origin: specialist
   specialist: security
