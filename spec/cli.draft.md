@@ -173,13 +173,16 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `the service's description`: what `describeDeployment` of
   service-surfaces-host's contract returns for the service in
-  `service.folder`: plain JSON, got without starting the service, in a
-  child process that has none of the variables under Environment. The
+  `service.folder`: plain JSON, got without starting the service. The
+  service is the export `service` of the main entry of the package in
+  that folder (`.` in its `exports`). A child process that has none of
+  the variables under Environment imports it and describes it. The
   setup trusts nothing in it to be right. It has `name`, `scopes` with
   `read` and `write`, `roles` with a `name` each, `audiencePath`,
   `surfaces`, `schemas` in order, and `settings`, each with its
   `setting`, `variable`, `required` and `secret`. Nothing here is
-  asked of the owner. The run ends with code `2` if any of it is
+  asked of the owner. The run ends with code `2` if the entry can't be
+  imported or has no such export, if any of the description is
   missing, if `audiencePath` isn't `/mcp`, if one of the four settings
   under Google Cloud: the Cloud Run service isn't there, if the
   service requires a setting besides them, or if it names the schema
