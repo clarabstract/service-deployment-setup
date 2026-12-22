@@ -73,7 +73,7 @@ The owner sees to these, which the setup doesn't do:
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--image <ref>` | with `apply` | none | The service's image, by digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in both of the login's addresses, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
-| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0, and the old API and its grants are deleted, so tokens for the old audience stop being renewed. `confirm-sign-in` is needed again | @spec(framework-runtime:requirements.deploy.audience-is-address) |
+| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and the old Cloud Run service if the region changed, are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again | @spec(framework-runtime:requirements.deploy.audience-is-address) |
 
 ## Environment
 
@@ -117,7 +117,9 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
 - `state-dir`: folder for the setup's saved state, relative to the
   config file, for this service alone. Refused if it is inside a git
   working tree. Losing it means a later run refuses, because it
-  doesn't take over things it has no record of making.
+  doesn't take over things it has no record of making, and it has no
+  way to take them back in. So the owner keeps a copy of the folder,
+  which holds no credential.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `google.project`: the project's ID. The setup looks up its number.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
@@ -341,13 +343,15 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   owner's rights is refused, as code `5` says.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Neon: the service's migrations`: the setup sends each migration
-  file that hasn't been applied to the database as it is, as the
-  role that owns the tables, before a revision starts. None of the
+  file that hasn't been applied to the database as it is, as the role
+  that owns the tables, before a revision starts. None of the
   service's code runs. Each file has its own transaction, which also
   records its name and SHA-256 hash in the table
-  `service_deployment_setup.applied_migrations`. The service's login
-  has no right on that table or its schema. The first file that
-  fails stops the run, and the files before it stay applied.
+  `service_deployment_setup.applied_migrations`. The mark that the
+  database has changed is kept in the same schema, and set before the
+  change it is for. The service's login has no right on that schema or
+  anything in it. The first file that fails stops the run, and the
+  files before it stay applied.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Neon: the key table`: the runner's `idempotency_key` table, in the
   first schema the description names. If there is none, it is made
@@ -358,7 +362,7 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   version with other SQL. The service's own startup check judges
   whether the table fits its runner. If it doesn't, the new revision
   refuses to start, which is code `4`, and stderr names the table as
-  the reason.
+  the reason. The setup has no way to bring an older table up to date.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Google Cloud: the credentials`: three in Secret Manager, the
   service's login's pooled address, its direct address and the
@@ -367,10 +371,13 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   text: one host, and `sslmode=verify-full` as its only query
   parameter. Each is made on the first run and kept by later ones. It
   is made again only if it is missing or no longer works, or
-  `--remake` names it. Then the old one stops working at once, with
-  every database session of the login ended too, by restarting the
-  endpoint if need be, and the old version is destroyed before the new
-  one is added, so each has one active version at most. A run that
+  `--remake` names it. It no longer works when Neon refuses the
+  login's password or Auth0 refuses the script's secret. Any other
+  failure to try it, such as a vendor that doesn't answer, ends the
+  run and remakes nothing. Then the old one stops working at once,
+  with every database session of the login ended too, by restarting
+  the endpoint if need be, and the old version is destroyed before the
+  new one is added, so each has one active version at most. A run that
   would take the project past six active versions, the free allowance,
   is refused, so a project holds two services.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
@@ -417,14 +424,18 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   the free allowance, so the default trips well before that allowance
   is used up. Anyone can trip it with traffic, and then no service in
   the project answers until the next month. The setup never raises a
-  cap or lifts one that has tripped, and nothing it makes has a
-  billing or budget permission. An equal or lower cap is left as it
-  is, and a higher one is refused. No account, function or trigger
-  that can unlink billing is made. What can still be charged for: use
-  between passing the cap and Google acting on it; network traffic out
-  past the free 1 GiB, which Google doesn't say the cap counts; and
-  reads of the two database addresses, one each every time an instance
-  starts, past the free 10,000 a month.
+  cap or lifts one that has tripped, so after the first run the owner
+  raises it in Google's console and `google.spend-cap` with it, and
+  nothing it makes has a billing or budget permission. An equal or
+  lower cap is left as it is, and a higher one is refused. The setup
+  can't see that a cap has tripped. When the service doesn't answer,
+  stderr says that may be why, and where in the console to look. No
+  account, function or trigger that can unlink billing is made. What
+  can still be charged for: use between passing the cap and Google
+  acting on it; network traffic out past the free 1 GiB, which Google
+  doesn't say the cap counts; and reads of the two database addresses,
+  one each every time an instance starts, past the free 10,000 a
+  month.
   @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: the log exclusion`: Cloud Run's request logs aren't
   stored in the project, so a flood of requests can't use up the
@@ -512,7 +523,7 @@ stays, and the next `apply` carries on from there.
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; the cap has tripped this month; something has a name the setup needs and it has no record of making it; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; something has a name the setup needs and it has no record of making it; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
