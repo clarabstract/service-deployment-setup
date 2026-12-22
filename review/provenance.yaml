@@ -58,6 +58,8 @@ reads.google.project:
   origin: own
 reads.google.region:
   origin: own
+reads.google.spend-cap:
+  origin: own
 reads.neon.organization:
   origin: own
 reads.auth0.domain:
@@ -137,6 +139,8 @@ reads.the service account's roles:
   checked:
     - spec/cli.draft.md
   date: 2026-12-22
+reads.the login's two addresses:
+  origin: own
 reads.the script's credential:
   origin: own
 writes.stdout:
@@ -316,5 +320,7 @@ exit-codes.5:
   checked:
     - spec/cli.draft.md
   date: 2026-12-22
+exit-codes.6:
+  origin: own
 exit-codes.1:
   origin: own
