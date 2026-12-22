@@ -286,9 +286,11 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   registration is on or the tenant has a default audience.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Neon: the project`: one for the service, with one database, one
-  endpoint that scales to zero, and the role that owns the tables.
-  No run deletes or replaces it. That role's password is fetched for
-  the run and given only to the migrations and the setup's own SQL.
+  endpoint that scales to zero, and the role that owns the tables. No
+  run deletes or replaces it. That role's password is fetched for the
+  run and used only for the migrations and the setup's own SQL. The
+  setup's own connections check the server's certificate and name too,
+  as `verify-full` does.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Neon: the service's login`: made with SQL, with a password the
   setup makes. It owns nothing, is in no other role, and has no
@@ -330,13 +332,15 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
 - `Google Cloud: the credentials`: three in Secret Manager, the
   service's login's pooled address, its direct address and the
   script's credential. Both addresses are of the one Neon endpoint.
-  Each is made on the first run and kept by later ones. It is made
-  again only if it is missing or no longer works, or `--remake` names
-  it. Then the old one stops working at once, and the old version is
-  destroyed before the new one is added, so each has one active
-  version at most. A run that would take the project past six active
-  versions, the free allowance, is refused, so a project holds two
-  services.
+  Each is a Postgres URL that the setup writes itself, not Neon's own
+  text: one host, and `sslmode=verify-full` as its only query
+  parameter. Each is made on the first run and kept by later ones. It
+  is made again only if it is missing or no longer works, or
+  `--remake` names it. Then the old one stops working at once, and the
+  old version is destroyed before the new one is added, so each has
+  one active version at most. A run that would take the project past
+  six active versions, the free allowance, is refused, so a project
+  holds two services.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `Google Cloud: the service's account`: an identity for this service
   alone, with no role on the project. It may read the two database
