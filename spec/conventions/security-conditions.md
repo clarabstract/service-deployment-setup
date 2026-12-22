@@ -419,3 +419,19 @@ Copied as written from the security review of graphql-command-runner, addendum o
 ```
 
 This is passed to the deployment setup's thread as a condition. The setup sets this on the login it makes, and K3's read-back accepts that one role setting. pg-tenant-guard's wall check refuses only `app.*` defaults, so this setting passes it.
+
+
+Copied as written from the same review, close-out addendum of 2026-12-22, point 2 only.
+
+### 2. A slow `COPY TO STDOUT` that nobody reads: accepted as a stated limit, with a server-side backstop
+
+Don't bound it with another postgres.js internal. Use the same kind of server setting as the idle-in-transaction timeout, which needs no runner code. Add to the runner's requirements, next to that line:
+
+```
+ * The login should also have `statement_timeout` set, for example
+ * `ALTER ROLE <login> SET statement_timeout = '60s'`, at least the
+ * service's request timeout. It ends a statement the runner can't
+ * see the end of, such as a `COPY` a handler started and left unread.
+```
+
+The README states the limit itself: an unread `COPY TO STDOUT` that the server produces slowly isn't bounded by the 5-second limit, only by `statement_timeout`. This goes to the deployment setup's thread with the idle-in-transaction timeout. The setup sets both on the login it makes, and K3's read-back accepts both role settings. Both apply only to the login, not to the role that runs migrations.

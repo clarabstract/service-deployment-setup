@@ -233,7 +233,7 @@ writes.the failed sign-in record:
 "writes.Neon: the service's login":
   origin: specialist
   specialist: security
-  decision: "rights by kind of object, revoked and granted again on every run; the key table gets select, insert and update only; PUBLIC's default rights on functions and types are left (K2 amended, K3 with its addendum); it has idle_in_transaction_session_timeout set and no other setting (runner review of 2026-12-22)"
+  decision: "rights by kind of object, revoked and granted again on every run; the key table gets select, insert and update only; PUBLIC's default rights on functions and types are left (K2 amended, K3 with its addendum); it has idle_in_transaction_session_timeout and statement_timeout set and no other setting (runner review of 2026-12-22)"
   why: "a write to a table without tenant_id is seen by every household, a view without security_invoker gets round the wall, and the runner needs update on its keys"
   checked:
     - spec/cli.md

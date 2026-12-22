@@ -344,14 +344,16 @@ run, as code `3` says.
 - `Neon: the service's login`: made with SQL, with a password the
   setup makes. It owns nothing, is in no other role, and has no
   `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`.
-  Every run sets `idle_in_transaction_session_timeout` to `60s` on it,
-  so the server ends a connection that holds a transaction open, and
-  it has no other setting of its own. `TEMPORARY` on the database is
-  revoked from `PUBLIC`. After the migrations of every run, in one
-  transaction, all its rights in the schemas the description names are
-  revoked and these are granted: on ordinary and partitioned tables
-  that have `tenant_id`, select, insert, update and delete, and use of
-  their sequences; on the others, select only; on views with
+  Every run sets `idle_in_transaction_session_timeout` and
+  `statement_timeout` to `60s` on it, so the server ends a transaction
+  held open and a statement that runs longer than any request may. It
+  has no other setting of its own, and the role that owns the tables
+  gets neither. `TEMPORARY` on the database is revoked from `PUBLIC`.
+  After the migrations of every run, in one transaction, all its
+  rights in the schemas the description names are revoked and these
+  are granted: on ordinary and partitioned tables that have
+  `tenant_id`, select, insert, update and delete, and use of their
+  sequences; on the others, select only; on views with
   `security_invoker` on, select only; on the key table, although it
   has `tenant_id`, only select, insert and update; on other views,
   materialized views, foreign tables and the migrations' record,
