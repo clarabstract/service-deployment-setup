@@ -158,9 +158,12 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   `service.folder` without starting it, in a child process that has
   none of the variables under Environment. It gives the roles the
   service declares, its read scope and its write scope, its database
-  schemas, and the name and variable of each setting the service
-  reads, the two database addresses included. Nothing here is asked
-  of the owner. If any of it is missing, the run ends with code `2`.
+  schemas, its audience path, and the name and variable of each
+  setting the service reads. Nothing here is asked of the owner. The
+  run ends with code `2` if any of it is missing, if the audience
+  path isn't `/mcp`, if one of the four settings under Google Cloud:
+  the Cloud Run service isn't there, or if the service requires a
+  setting besides them.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the migration files`: every `.sql` file directly in the folder
   `migrations` of `service.folder`, in the byte order of their names.
@@ -289,12 +292,16 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `Google Cloud: the Cloud Run service`: the image by digest, in
   production mode, open to unauthenticated requests, because the
-  service checks tokens itself. No instance when idle and one at
-  most, with 1 vCPU and 512 MiB, paid for only during requests, 80
-  requests at a time and 60 seconds for each. Its settings are the
-  issuer, the audience, the namespace and the two addresses, under
-  the names the description gives. With a custom domain, a Cloud Run
-  domain mapping too.
+  service checks tokens itself. No instance when idle and one at most,
+  with 1 vCPU and 512 MiB, paid for only during requests, 80 requests
+  at a time and 60 seconds for each. It gets four settings, each in
+  the variable the description gives for it: `databaseUrl`, the pooled
+  address; `directDatabaseUrl`, the direct one; `publicAddress`, the
+  address; and `trustedIssuers`, a JSON list of one `TrustedIssuer` of
+  jwt-tenant-auth's contract, with the issuer, its keys' address and
+  the namespace. The two database addresses are read from Secret
+  Manager and the others are plain values. With a custom domain, a
+  Cloud Run domain mapping too.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Google Cloud: the spend cap`: one monthly cap on Cloud Run for the
   project, of 1 in the billing account's currency, shared by every
