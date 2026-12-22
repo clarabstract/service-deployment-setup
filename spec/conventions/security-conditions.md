@@ -402,3 +402,20 @@ The earlier questions in QUESTIONS.md were answered above. D5 is replaced by D8;
 The three conditions above were first labelled A1 to A3. Those labels already belong to older Auth0 conditions in security-conditions.md, so the new ones are W1, W2 and W3: A1 became W1, A2 became W2, and A3 became W3. A1 to A3 in security-conditions.md keep their old meaning.
 
 **A service that `--adopt` finds closed: confirmed as the draft now says.** It stays closed. `apply` writes a new failed sign-in record in the state folder, and the service opens only after `confirm-sign-in` passes and an `apply` follows. A closed service may be why the state was lost, and this is the same rule as for a failed sign-in record (the F1 addendum at 5c780dd). W3 applies only to a service that was open when adopted.
+
+
+Copied as written from the security review of graphql-command-runner, addendum of 2026-12-22, point 1 only.
+
+### 1. A held connection keeps its transaction open
+
+**Put a server-side backstop in the contract.** It needs no runner code. Add to the runner's requirements, after the PostgreSQL 15 line:
+
+```
+ * The service's login should have `idle_in_transaction_session_timeout`
+ * set, for example `ALTER ROLE <login> SET
+ * idle_in_transaction_session_timeout = '60s'`, so that the server
+ * ends a connection the runner couldn't, together with its locks and
+ * any claim of an idempotency key that it holds.
+```
+
+This is passed to the deployment setup's thread as a condition. The setup sets this on the login it makes, and K3's read-back accepts that one role setting. pg-tenant-guard's wall check refuses only `app.*` defaults, so this setting passes it.

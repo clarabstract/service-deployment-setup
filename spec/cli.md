@@ -234,7 +234,7 @@ run, as code `3` says.
 - `the login's rights`: on every `apply`, read back after they are
   granted: on the database, the schemas the description names and
   everything in them, `PUBLIC`'s rights counted, with the login's
-  attributes, memberships and what it owns, and every
+  attributes, settings, memberships and what it owns, and every
   `SECURITY DEFINER` function in the database that no extension owns.
   Code `5` says what fails the run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
@@ -344,22 +344,25 @@ run, as code `3` says.
 - `Neon: the service's login`: made with SQL, with a password the
   setup makes. It owns nothing, is in no other role, and has no
   `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`.
-  `TEMPORARY` on the database is revoked from `PUBLIC`. After the
-  migrations of every run, in one transaction, all its rights in the
-  schemas the description names are revoked and these are granted: on
-  ordinary and partitioned tables that have `tenant_id`, select,
-  insert, update and delete, and use of their sequences; on the
-  others, select only; on views with `security_invoker` on, select
-  only; on the key table, although it has `tenant_id`, only select,
-  insert and update; on other views, materialized views, foreign
-  tables and the migrations' record, nothing. Besides those it has
-  only `CONNECT` on the database, `USAGE` on the named schemas and
-  what `PUBLIC` has by default on Postgres's own catalogues and
-  built-in functions. It never has `TRUNCATE`, `REFERENCES`, `TRIGGER`
-  or `MAINTAIN`, and can't grant any right on. `PUBLIC`'s default
-  rights to call functions and procedures and to use types and domains
-  in those schemas are left as they are; a function that runs with its
-  owner's rights is refused, as code `5` says.
+  Every run sets `idle_in_transaction_session_timeout` to `60s` on it,
+  so the server ends a connection that holds a transaction open, and
+  it has no other setting of its own. `TEMPORARY` on the database is
+  revoked from `PUBLIC`. After the migrations of every run, in one
+  transaction, all its rights in the schemas the description names are
+  revoked and these are granted: on ordinary and partitioned tables
+  that have `tenant_id`, select, insert, update and delete, and use of
+  their sequences; on the others, select only; on views with
+  `security_invoker` on, select only; on the key table, although it
+  has `tenant_id`, only select, insert and update; on other views,
+  materialized views, foreign tables and the migrations' record,
+  nothing. Besides those it has only `CONNECT` on the database,
+  `USAGE` on the named schemas and what `PUBLIC` has by default on
+  Postgres's own catalogues and built-in functions. It never has
+  `TRUNCATE`, `REFERENCES`, `TRIGGER` or `MAINTAIN`, and can't grant
+  any right on. `PUBLIC`'s default rights to call functions and
+  procedures and to use types and domains in those schemas are left as
+  they are; a function that runs with its owner's rights is refused,
+  as code `5` says.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Neon: the service's migrations`: the setup sends each migration
   file that hasn't been applied to the database as it is, as the role
@@ -550,6 +553,6 @@ stays, and the next `apply` carries on from there.
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
