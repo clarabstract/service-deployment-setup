@@ -14,7 +14,7 @@ arguments-and-options.--remake <credential>:
   decision: "the owner can force each credential to be made again, which voids the old one at once and starts a new revision (R1)"
   why: "without routine rotation, a suspected leak still has to be answerable"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 arguments-and-options.--adopt:
   origin: told
@@ -25,7 +25,7 @@ arguments-and-options.--adopt:
     outcome: agrees
     why: "taking over by exact name is safe because nothing adopted is trusted: the list shows account, ID and creation time (W1), every setting is rewritten and read back (W2), all three credentials are remade, and stdout warns of a lost failed sign-in (W3)"
     checked:
-      - spec/cli.draft.md
+      - spec/cli.md
     date: 2026-12-22
 arguments-and-options.--new-api:
   origin: own
@@ -37,7 +37,7 @@ environment.AUTH0_CLIENT_SECRET:
   decision: "the setup's Auth0 credential has exactly the scopes it uses, and never read:client_keys or read:client_credentials"
   why: "those two would put secrets into OpenTofu's state"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 environment.GOOGLE_OAUTH_ACCESS_TOKEN:
   origin: specialist
@@ -45,7 +45,7 @@ environment.GOOGLE_OAUTH_ACCESS_TOKEN:
   decision: "the cap needs only four project-level permissions, and confirm-sign-in uses the token only to close the service (D8, F1)"
   why: "telling the owner leaves the service open to the stranger until they act"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 environment.NEON_API_KEY:
   origin: own
@@ -107,7 +107,7 @@ reads.owner.redirect-urls:
   decision: "an http loopback address is allowed when the owner lists it with an exact port; the sign-in check's own address can't be listed, init writes none, and apply warns for each (T5)"
   why: "some clients can only take a loopback address, so the risk is the owner's to take knowingly"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 reads.script.user-id:
   origin: own
@@ -117,7 +117,7 @@ reads.script.access:
   decision: "approved as drafted: the script gets read unless the owner asks for more, and the owner's app gets both scopes"
   why: "read is the least it needs by default, and roles, not scopes, decide what an operation lets a caller do"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 reads.the service's description:
   origin: own
@@ -127,7 +127,7 @@ reads.the migration files:
   decision: "files come only from the one folder, as data, in name order, make no SECURITY DEFINER function and grant nothing (K4, K6)"
   why: "they run as a role that can get round the tenant wall"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 reads.the key table's SQL:
   origin: specialist
@@ -135,7 +135,7 @@ reads.the key table's SQL:
   decision: "the SQL comes from the setup's own pinned copy of the runner, never from the service's copy loaded beside credentials (K1, amended)"
   why: "it runs as the role that owns the tables, and a mismatch with the service's copy fails closed at startup"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
     - spec/contracts/graphql-command-runner/api.d.ts
   date: 2026-12-22
 reads.contracts.auth0-membership-stub.cli:
@@ -154,7 +154,7 @@ reads.the login's rights:
   decision: "rights, attributes, memberships, ownership and SECURITY DEFINER functions are read back after every grant, and the run fails on any excess (K3, K4)"
   why: "a grant takes effect at once for the revision already serving, and the wall check doesn't cover such functions"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 reads.the service account's roles:
   origin: specialist
@@ -162,7 +162,7 @@ reads.the service account's roles:
   decision: "the service's account has no role on the project, read back on every run (D8)"
   why: "so nothing the setup makes can raise or remove the spend cap"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 reads.the login's two addresses:
   origin: specialist
@@ -170,7 +170,7 @@ reads.the login's two addresses:
   decision: "read on each run into memory only, tested with verify-full, no second copy, only an error's code kept (V7, amended)"
   why: "the addresses hold the login's password, and a driver's message can quote them"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 reads.the script's credential:
   origin: specialist
@@ -178,7 +178,7 @@ reads.the script's credential:
   decision: "read on each run into memory only, no second copy, and given only to a child process that needs it (V7, amended)"
   why: "a second copy would be one more place to leak it from"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 writes.stdout:
   origin: own
@@ -194,7 +194,7 @@ writes.the sign-in record:
   decision: "the namespace follows from the address, and a change of either calls for a new sign-in check"
   why: "the namespace is unique to the service and part of what the check proved"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 writes.the failed sign-in record:
   origin: specialist
@@ -202,7 +202,7 @@ writes.the failed sign-in record:
   decision: "confirm-sign-in records a failure without the token, and apply keeps the service closed while that record is the newer one (F1, addendum); apply writes one too when --adopt finds the service closed"
   why: "a stranger's token with claims in the namespace means someone else holds the household's rights"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 "writes.Auth0: the API":
   origin: own
@@ -212,7 +212,7 @@ writes.the failed sign-in record:
   decision: "the loopback address is registered only while the stub is unproven (T4); refresh tokens end after 15 days unused or 30 in all"
   why: "the app has no secret, so a stranger could use the address with the owner's sign-in link"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 "writes.Auth0: the script's app":
   origin: own
@@ -226,7 +226,7 @@ writes.the failed sign-in record:
   decision: "the compatibility profile is turned on and never off again; open client registration or a default audience is refused"
   why: "MCP sign-in needs the profile, and the settings are shared by the whole tenant"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 "writes.Neon: the project":
   origin: own
@@ -236,7 +236,7 @@ writes.the failed sign-in record:
   decision: "rights by kind of object, revoked and granted again on every run; the key table gets select, insert and update only; PUBLIC's default rights on functions and types are left (K2 amended, K3 with its addendum)"
   why: "a write to a table without tenant_id is seen by every household, a view without security_invoker gets round the wall, and the runner needs update on its keys"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
     - spec/contracts/graphql-command-runner/api.d.ts
   date: 2026-12-22
 "writes.Neon: the key table":
@@ -245,7 +245,7 @@ writes.the failed sign-in record:
   decision: "it is made as the table owner with search_path set to the first named schema (K1, amended)"
   why: "the runner creates it in the first schema of the session's search_path"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
     - spec/contracts/graphql-command-runner/api.d.ts
   date: 2026-12-22
 "writes.Neon: the service's migrations":
@@ -254,7 +254,7 @@ writes.the failed sign-in record:
   decision: "files may run as the role that owns the tables; the record is out of the login's reach, and a changed or missing applied file stops the run (K5)"
   why: "the service connects as another role, and the owner's credential is kept from it"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 "writes.Google Cloud: the credentials":
   origin: told
@@ -265,7 +265,7 @@ writes.the failed sign-in record:
     outcome: agrees
     why: "no routine rotation is acceptable for one owner if a remake can be forced (R1), and the addresses stay in Secret Manager (B1)"
     checked:
-      - spec/cli.draft.md
+      - spec/cli.md
     date: 2026-12-22
 "writes.Google Cloud: the service's account":
   origin: specialist
@@ -277,7 +277,7 @@ writes.the failed sign-in record:
   date: 2026-12-10
 "writes.Google Cloud: the Cloud Run service":
   origin: told
-  quote: "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client)"
+  quote: "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client); yep (to: the Cloud Run service takes no extra settings and is capped at 1 CPU, 512 MB and one instance)"
   date: 2026-12-22
 "writes.Google Cloud: closing the service":
   origin: specialist
@@ -285,7 +285,7 @@ writes.the failed sign-in record:
   decision: "apply and confirm-sign-in both close the service when a stranger gets in, and it opens only for the calls once every other check has passed (F1, addendum); a service adopted while open stays open, with the stub unproven (W3), and one found closed stays closed until confirm-sign-in and then an apply pass"
   why: "code 5 alone leaves open the door the check found, and an earlier revision would share it"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 "writes.Google Cloud: the spend cap":
   origin: told
@@ -296,7 +296,7 @@ writes.the failed sign-in record:
     outcome: agrees
     why: "the cap replaces the billing stop, and nothing the setup makes may change it (D8 replaces D5)"
     checked:
-      - spec/cli.draft.md
+      - spec/cli.md
     date: 2026-12-22
 "writes.Google Cloud: the log exclusion":
   origin: specialist
@@ -304,7 +304,7 @@ writes.the failed sign-in record:
   decision: "not storing Cloud Run's request logs is an accepted risk"
   why: "refused requests then leave no trace beyond the service's own logs, in return for staying free"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 "writes.Google Cloud: APIs":
   origin: own
@@ -314,7 +314,7 @@ writes.the check from outside:
   decision: "an empty 404 counts as let in only beside a 401 for no token in the same run; a token without the asked scope counts as refused if it holds no scope beyond the grant; run.app is called while a domain isn't ready; the 401's body is 1 KiB at most (B2)"
   why: "the host answers an unserved path only after the token check, and a wider scope would mean Auth0 grants more than the grants say"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 writes.the sign-in check:
   origin: specialist
@@ -322,7 +322,7 @@ writes.the sign-in check:
   decision: "it listens on the loopback address only while it waits, checks a fresh state, and warns before it revokes refresh tokens (T3, T4)"
   why: "another program on the machine could otherwise receive a code meant for the owner's app"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 writes.the service's own token check:
   origin: specialist
@@ -330,7 +330,7 @@ writes.the service's own token check:
   decision: "the service's copy of the check runs in a child that gets one access token and no credential, and the setup also decodes the tokens for the default tenant and the second login (T1, T2)"
   why: "the check also finds a sole tenant that isn't marked as the default"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
     - spec/contracts/jwt-tenant-auth/api.d.ts
   date: 2026-12-22
 writes.nothing else:
@@ -343,7 +343,7 @@ exit-codes.0:
   decision: "apply may end with 0 while the stub is unproven"
   why: "the script's path is proven on every run, and stdout puts unproven first"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 exit-codes.2:
   origin: own
@@ -357,7 +357,7 @@ exit-codes.5:
   decision: "a check that couldn't run leaves the service running; one that found a stranger getting in closes it (F1)"
   why: "a vendor's outage is no reason to go offline, an open door is"
   checked:
-    - spec/cli.draft.md
+    - spec/cli.md
   date: 2026-12-22
 exit-codes.6:
   origin: own
