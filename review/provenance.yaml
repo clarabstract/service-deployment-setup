@@ -99,10 +99,11 @@ reads.the migration files:
 reads.the key table's SQL:
   origin: specialist
   specialist: security
-  decision: "the key table's SQL is read as a file, never by loading the runner's code, and is trusted as the migrations are (K1)"
-  why: "it runs as the role that owns the tables, wherever it comes from"
+  decision: "the SQL comes from the setup's own pinned copy of the runner, never from the service's copy loaded beside credentials (K1, amended)"
+  why: "it runs as the role that owns the tables, and a mismatch with the service's copy fails closed at startup"
   checked:
     - spec/cli.draft.md
+    - spec/contracts/graphql-command-runner/api.d.ts
   date: 2026-12-22
 reads.contracts.auth0-membership-stub.cli:
   origin: own
@@ -177,13 +178,21 @@ writes.the sign-in record:
 "writes.Neon: the service's login":
   origin: specialist
   specialist: security
-  decision: "rights by kind of object, revoked and granted again on every run (K2, K3)"
-  why: "a write to a table without tenant_id is seen by every household, and a view without security_invoker gets round the wall"
+  decision: "rights by kind of object, revoked and granted again on every run; the key table gets select, insert and update only (K2 amended, K3)"
+  why: "a write to a table without tenant_id is seen by every household, a view without security_invoker gets round the wall, and the runner needs update on its keys"
   checked:
     - spec/cli.draft.md
+    - spec/contracts/graphql-command-runner/api.d.ts
   date: 2026-12-22
 "writes.Neon: the key table":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "it is made as the table owner with search_path set to the first named schema (K1, amended)"
+  why: "the runner creates it in the first schema of the session's search_path"
+  checked:
+    - spec/cli.draft.md
+    - spec/contracts/graphql-command-runner/api.d.ts
+  date: 2026-12-22
 "writes.Neon: the service's migrations":
   origin: specialist
   specialist: security
