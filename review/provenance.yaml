@@ -89,11 +89,23 @@ reads.owner.user-id:
 reads.owner.household-id:
   origin: own
 reads.owner.redirect-urls:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "an http loopback address is allowed when the owner lists it with an exact port; the sign-in check's own address can't be listed, init writes none, and apply warns for each (T5)"
+  why: "some clients can only take a loopback address, so the risk is the owner's to take knowingly"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 reads.script.user-id:
   origin: own
 reads.script.access:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "approved as drafted: the script gets read unless the owner asks for more, and the owner's app gets both scopes"
+  why: "read is the least it needs by default, and roles, not scopes, decide what an operation lets a caller do"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 reads.the service's description:
   origin: own
 reads.the migration files:
@@ -140,9 +152,21 @@ reads.the service account's roles:
     - spec/cli.draft.md
   date: 2026-12-22
 reads.the login's two addresses:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "read on each run into memory only, tested with verify-full, no second copy, only an error's code kept (V7, amended)"
+  why: "the addresses hold the login's password, and a driver's message can quote them"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 reads.the script's credential:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "read on each run into memory only, no second copy, and given only to a child process that needs it (V7, amended)"
+  why: "a second copy would be one more place to leak it from"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 writes.stdout:
   origin: own
 writes.stderr:
@@ -272,8 +296,8 @@ writes.the failed sign-in record:
 writes.the check from outside:
   origin: specialist
   specialist: security
-  decision: "it also fails if the refusal to a call with no token has a body over 1 KiB (B2)"
-  why: "that bounds the traffic strangers can cause whether or not the cap counts it"
+  decision: "an empty 404 counts as let in only beside a 401 for no token in the same run; a token without the asked scope counts as refused if it holds no scope beyond the grant; run.app is called while a domain isn't ready; the 401's body is 1 KiB at most (B2)"
+  why: "the host answers an unserved path only after the token check, and a wider scope would mean Auth0 grants more than the grants say"
   checked:
     - spec/cli.draft.md
   date: 2026-12-22
