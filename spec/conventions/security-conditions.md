@@ -342,3 +342,63 @@ K3's last bullet becomes:
 **[contract]** In the draft's entry for the service's login, after "It has no other right, so no `TRUNCATE`", add: "`PUBLIC`'s default rights to call functions and use types in those schemas are left as they are; a function that runs with its owner's rights is refused (K4)."
 
 **For information, both accepted:** remaking the database password now also ends the sessions open under the old one, which is what a remake is for. The database is marked changed before any change is made, and the mark stays until a new revision starts, which fails safe: an interrupted run is never taken for an unchanged one (D6a).
+
+## Addendum: the four questions from the attention pass (draft 22a7612)
+
+The earlier questions in QUESTIONS.md were answered above. D5 is replaced by D8; for the key table, grants and migrations, see K1, K2 and the question under them.
+
+### 1. A permanent http loopback address in `owner.redirect-urls`
+
+**Allowed when the owner names it, with conditions.** T4's risk applies to any http loopback address that stays registered on the owner's app, not only to 8976. The app is public, consent is skipped, and whatever program holds that port on the owner's machine receives a code that a stranger who started the sign-in can redeem. But some clients the owner may use, such as a desktop chat client, can only take a loopback redirect. So the risk is the owner's to take, knowingly:
+
+- **T5.** `init` writes no http address into `owner.redirect-urls`.
+- `http://127.0.0.1:8976/callback` can't be listed there: the run is refused, since T4 keeps that address only while the stub is unproven.
+- For each http loopback address listed, `apply` says in stdout that any program on that machine that can listen on that port, including one run by another user, could receive a sign-in code without a prompt.
+- Each address gives an exact port. That is already required, since wildcards are refused.
+
+**[contract]** Add to `owner.redirect-urls`: "`http://127.0.0.1:8976/callback` can't be listed. For each http address listed, `apply` warns that a program on that machine listening on its port could receive a sign-in code without a prompt."
+
+### 2. `script.access`, its default and the owner's scopes
+
+**Approved as drafted.** The script's app gets only the read scope unless the owner asks for more, which is the least it needs by default. The owner's app always gets both scopes. That gives nothing beyond what the owner's role already allows, because roles, not scopes, decide what each operation lets a caller do. The script's credential is its client secret, made and kept as V7 and R1 say.
+
+### 3. The login's two addresses and V7
+
+**Yes, V7 covers them too.** The addresses hold the login's password. **V7, amended:**
+
+> The script's credential and the login's two addresses are read from Secret Manager on each run, into memory only. The setup makes no second copy of them: not on disk, not in OpenTofu's state, not in stdout and not in any record. It tests the addresses with `sslmode=verify-full` and closes the connections before the run ends. From a driver error while testing them, it keeps only the error's code, since the message can quote the address. Neither credential is given to a child process other than the one that needs it.
+
+### 4. The check from outside
+
+**All three accepted, with conditions.**
+
+- **`GET /` answered with an empty `404` as proof of being let in: accepted.** The host answers an unserved path only after the token check, with no body (H4), so an empty `404` means the token passed. In the same run, the call with no token must get a `401`. Otherwise the `404` proves nothing and the check fails, as drafted. The claims are proved separately, by the service's own token check.
+- **A token without the asked-for scope counts as refused: accepted, with one more check.** A token Auth0 gives in that case must hold no scope beyond what the app was granted. A scope beyond the grant fails the check (code `5`), since Auth0 then grants more than the grants say. Add after "or one without that scope": "and any token it gives holds no scope beyond the app's grant, or the check fails".
+- **Calls go to run.app while a custom domain isn't ready: accepted.** It is the same service, and tokens have the same audience. Once the domain is ready, the check runs through it. stdout says which address was checked.
+
+## Addendum: `apply --adopt` (draft 7dc26f8)
+
+### 1. Taking things over by exact name
+
+**Accepted, on two conditions.** Taking something over by name doesn't prove the setup made it. What makes adopting safe is that nothing adopted is trusted. After the typed `yes`, every adopted thing is brought to what Writes says, and every check runs: the Auth0 read-back of grants, Actions, Rules, Hooks and settings, K3's read-back of the login, the service account's roles, the API's audience, and the check from outside. A lookalike made by someone else ends up either corrected or failing with code `5`. Refusing duplicates and requiring a typed `yes` stop the wrong thing being picked by accident.
+
+- **W1.** The list shown before `yes` gives, for each thing, its account, its ID and, where the provider records one, when it was made. That way the owner can spot something they didn't make.
+- **W2.** An adopted thing is rewritten in full to what Writes says. "Whatever differs from Writes is put right" covers every setting the setup sets, and every one is read back. No setting found on an adopted thing is kept just because the setup's state never recorded it.
+
+### 2. The credentials found in Secret Manager
+
+**Adopting remakes all three: the login's password, which is in both addresses, and the script's credential.** A lost state folder leaks nothing, since V7 keeps no copy there. But the setup can't tell who put a secret there or who else knows it. The setup can't know that from what it adopts. Remaking is cheap, and it settles the question. The cost is that the service fails its calls until the new revision serves, and the owner has to fetch the script's new credential, which is acceptable for a recovery step.
+
+**[contract]** Add to `--adopt`: "It makes all three credentials again, as `--remake database --remake script` would."
+
+### 3. A stranger was found, but the service couldn't be closed, and then the state was lost
+
+**Accepted, with one condition.** Without a record, adopting can't know about an earlier failed sign-in check, so it leaves the stub unproven. That is the state of a first deployment. The run that found the stranger told the owner plainly that the service was open and that they had to close it. Adopting runs the check from outside and the Auth0 read-back again. If the cause is still there, those checks find it again and close the service. Closing every adopted service until a new sign-in check passes would make every recovery an outage, to cover a case the owner was already warned about.
+
+- **W3.** When `--adopt` finds no sign-in record and the service is open, `apply` says in stdout that any earlier failed sign-in result was lost with the state folder. It also says the stub stays unproven, and anything a stranger could do stays possible, until `confirm-sign-in` passes, and that the owner should run it now.
+
+### Labels, and a service found closed
+
+The three conditions above were first labelled A1 to A3. Those labels already belong to older Auth0 conditions in security-conditions.md, so the new ones are W1, W2 and W3: A1 became W1, A2 became W2, and A3 became W3. A1 to A3 in security-conditions.md keep their old meaning.
+
+**A service that `--adopt` finds closed: confirmed as the draft now says.** It stays closed. `apply` writes a new failed sign-in record in the state folder, and the service opens only after `confirm-sign-in` passes and an `apply` follows. A closed service may be why the state was lost, and this is the same rule as for a failed sign-in record (the F1 addendum at 5c780dd). W3 applies only to a service that was open when adopted.
