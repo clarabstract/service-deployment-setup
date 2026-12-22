@@ -157,6 +157,33 @@
       "route": "reviewer",
       "step": 4
     },
+    "arguments-and-options.--adopt": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "told",
+          "quote": "yeah i'd add it - just want to make sure we're not rebuiling terraform from scartch here tho (to: an apply --adopt option that lists what it finds in your accounts by name and takes it over)",
+          "date": "2026-12-22",
+          "why": "Listing, taking over by name and OpenTofu's import were agreed; the typed yes, listing what is missing and the remakes are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The list now shows what is missing and would be made new, a missing database is refused, and security agreed to the remakes"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A rare recovery option that acts only after a yes; the prompt and the list are easy to change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What the owner is told before typing yes is usability"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
     "arguments-and-options.--new-api": {
       "factors": {
         "decided": {
@@ -391,25 +418,26 @@
     "reads.state-dir": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "value": "partly",
+          "origin": "built-on",
+          "on": "arguments-and-options.--adopt",
+          "why": "Adds refusing a folder inside a git working tree, and that lost sign-in records call for a new sign-in check"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The refusal, the lack of a way back and the copy after each run are all stated"
+          "why": "The plan keeps the state out of any repo, and condition A14 asks for a new check when there is no proof"
         },
         "impact": {
-          "value": "high",
-          "why": "Without a current copy the setup can no longer update a live service that holds data"
+          "value": "medium",
+          "why": "A lost folder no longer strands the service; recovery itself is rated at --adopt"
         },
         "leverage": {
-          "value": "high",
-          "why": "Making the owner copy a folder by hand after every run, with no other recovery, is functionality and usability"
+          "value": "low",
+          "why": "Both additions follow from the plan and from security"
         }
       },
       "specialist": null,
-      "level": "review",
+      "level": "skip",
       "route": "reviewer",
       "step": 4
     },
@@ -1015,11 +1043,11 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Recorded as the agent's own, though security's ruling on --adopt settles the new warning"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Lists what the conditions, the recorded warning and the next step need"
+          "why": "Lists what the conditions, the recorded warnings and the next step need"
         },
         "impact": {
           "value": "low",
@@ -1140,19 +1168,19 @@
     "writes.the failed sign-in record": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Restates the recorded decision"
+          "why": "Adds that apply writes one when --adopt finds the service closed, which security decided at the closing entry"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Decided by security"
+          "why": "It is how the decided rule lasts past the run"
         },
         "impact": {
           "value": "high",
-          "why": "It keeps a service closed after a stranger got rights"
+          "why": "It keeps a service closed after a stranger may have got rights"
         },
         "leverage": {
           "value": "low",
@@ -1162,7 +1190,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "writes.Auth0: the API": {
       "factors": {
@@ -1431,11 +1459,11 @@
           "origin": "told",
           "quote": "thats all fine (to: three secrets per service, so the free plans fit two services)",
           "date": "2026-12-22",
-          "why": "Adds how the addresses are written, what counts as no longer working, and ending open sessions"
+          "why": "Adds how the addresses are written, what counts as no longer working, remaking on --adopt, and ending open sessions"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Only a refused password or secret triggers a remake; any other failure remakes nothing"
+          "why": "Only a refused credential, a missing one, --remake or --adopt triggers a remake, and security agreed to the last"
         },
         "impact": {
           "value": "medium",
@@ -1481,21 +1509,23 @@
     "writes.Google Cloud: the Cloud Run service": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "value": "partly",
+          "origin": "told",
+          "quote": "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client)",
+          "date": "2026-12-22",
+          "why": "Only HTTP/2 was settled; the size and request limits, the four settings and nothing more are added"
         },
         "uncertainty": {
           "value": "medium",
-          "why": "HTTP/1.1 only shuts out native gRPC though the host contract offers HTTP/2; no way to pass a service's own settings; size limits unsourced"
+          "why": "No way to give a service a setting of its own, with no reason stated; the limits on size, requests and time have no source"
         },
         "impact": {
           "value": "medium",
-          "why": "Changeable later, but decides which clients and services the setup can serve"
+          "why": "Changeable later, but decides which services the setup can put online"
         },
         "leverage": {
           "value": "high",
-          "why": "Which clients can call a hosted service, and what it can be given, is functionality"
+          "why": "What a hosted service can be given, and how much it can handle, is functionality"
         }
       },
       "specialist": null,
@@ -1510,7 +1540,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Adds closing a just-opened service when any check fails, not only when a stranger gets in"
+          "why": "Adds closing a just-opened service when any check fails; the rule for one found closed is now decided"
         },
         "uncertainty": {
           "value": "low",
@@ -1779,7 +1809,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "Refusing is the safe outcome, and Reads now names the four keys that cannot change"
+          "why": "Refusing is the safe outcome, and refusing --adopt without the Neon project has a stated reason"
         },
         "impact": {
           "value": "medium",

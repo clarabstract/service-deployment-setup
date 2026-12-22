@@ -16,6 +16,17 @@ arguments-and-options.--remake <credential>:
   checked:
     - spec/cli.draft.md
   date: 2026-12-22
+arguments-and-options.--adopt:
+  origin: told
+  quote: "yeah i'd add it - just want to make sure we're not rebuiling terraform from scartch here tho (to: an apply --adopt option that lists what it finds in your accounts by name and takes it over)"
+  date: 2026-12-22
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: "taking over by exact name is safe because nothing adopted is trusted: the list shows account, ID and creation time (W1), every setting is rewritten and read back (W2), all three credentials are remade, and stdout warns of a lost failed sign-in (W3)"
+    checked:
+      - spec/cli.draft.md
+    date: 2026-12-22
 arguments-and-options.--new-api:
   origin: own
 environment.AUTH0_CLIENT_ID:
@@ -53,7 +64,9 @@ reads.service.name:
 reads.service.custom-domain:
   origin: own
 reads.state-dir:
-  origin: own
+  origin: built-on
+  on: arguments-and-options.--adopt
+  added: "the folder is refused inside a git working tree, and lost sign-in records mean confirm-sign-in is needed again"
 reads.google.project:
   origin: own
 reads.google.region:
@@ -186,7 +199,7 @@ writes.the sign-in record:
 writes.the failed sign-in record:
   origin: specialist
   specialist: security
-  decision: "confirm-sign-in records a failure without the token, and apply keeps the service closed while that record is the newer one (F1, addendum)"
+  decision: "confirm-sign-in records a failure without the token, and apply keeps the service closed while that record is the newer one (F1, addendum); apply writes one too when --adopt finds the service closed"
   why: "a stranger's token with claims in the namespace means someone else holds the household's rights"
   checked:
     - spec/cli.draft.md
@@ -269,7 +282,7 @@ writes.the failed sign-in record:
 "writes.Google Cloud: closing the service":
   origin: specialist
   specialist: security
-  decision: "apply and confirm-sign-in both close the service when a stranger gets in, and it opens only for the calls once every other check has passed (F1, addendum)"
+  decision: "apply and confirm-sign-in both close the service when a stranger gets in, and it opens only for the calls once every other check has passed (F1, addendum); a service adopted while open stays open, with the stub unproven (W3), and one found closed stays closed until confirm-sign-in and then an apply pass"
   why: "code 5 alone leaves open the door the check found, and an earlier revision would share it"
   checked:
     - spec/cli.draft.md
