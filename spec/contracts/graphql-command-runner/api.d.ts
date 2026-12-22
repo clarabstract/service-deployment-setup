@@ -176,17 +176,18 @@ export declare const DOCUMENT_LIMITS: {
 };
 
 /**
- * SQL that creates the runner's `idempotency_key` table, for the
- * service's own migrations to run once, as the role that owns the
- * tables. The runner never runs it. It creates the table in the
- * first schema of that session's `search_path`, which must be one
- * of the runner's `schemas`, and fails if the table exists.
+ * SQL that creates the runner's `idempotency_key` table. The
+ * deployment setup runs it once, as the role that owns the tables;
+ * the service's own migrations don't, and the runner never does. It
+ * creates the table in the first schema of that session's
+ * `search_path`, which must be one of the runner's `schemas`, and
+ * fails if the table exists.
  *
  * It is a tenant table like any other: `tenant_id` is in its key
  * and row-level security is enabled and forced with the tenant
  * policy, so `assertTenantWall` passes on it. The SQL grants
- * nothing: the migration must grant the service's login `SELECT`,
- * `INSERT` and `UPDATE` on it.
+ * nothing: the deployment setup grants the service's login
+ * `SELECT`, `INSERT` and `UPDATE` on it.
  *
  * Rows are never removed. Each keeps a copy of the result it
  * remembers, personal properties included. Of the arguments it keeps
@@ -197,7 +198,7 @@ export declare const DOCUMENT_LIMITS: {
  * the runner's own; don't read them.
  *
  * @spec(partly: "framework-runtime:requirements.idempotency.retry-returns-first-result")
- * Running it, and the grant, are the service's migrations'.
+ * Running it, and the grant, are the deployment setup's.
  */
 export declare const IDEMPOTENCY_KEY_TABLE_SQL: string;
 
@@ -209,6 +210,10 @@ export declare const IDEMPOTENCY_KEY_TABLE_SQL: string;
  * says, but checks its form on every call, as `execute` describes.
  *
  * An empty list grants nothing. It never means "no restriction".
+ *
+ * A request whose tenant the token check can't settle has no
+ * `Caller`: the token check refuses it as `badInput`, and it never
+ * reaches `execute`.
  *
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
  * Filling it in from the token, and from nothing else in the request
