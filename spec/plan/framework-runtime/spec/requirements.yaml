@@ -1,0 +1,40 @@
+# Requirement statements of the framework-runtime solution, as its
+# statement script prints them. Statements only, never cases.
+deploy:
+  audience-is-address: >
+    A hosted service's token audience is its public address followed
+    by /mcp, and that address is its Cloud Run run.app address
+    unless the service names a custom domain. The address is known
+    before anything is created, so the first run never ends with a
+    token audience that differs from where the service answers. Once
+    a service has been set up, its audience doesn't change without
+    the owner choosing to make a new API.
+  no-credential-kept: >
+    Someone who later reads the setup's saved state, its output, its
+    logs or any repo learns nothing that lets them sign in, call the
+    service as anyone, change the Auth0 tenant or reach the
+    database. Each credential the setup makes is readable only by
+    what uses it (the service, Auth0's Actions or the service's
+    script) and through the owner's own vendor accounts; the ones
+    the setup runs with are handed to it for one run and not kept.
+  one-run-from-code: >
+    The owner puts a service built on the runtime online, sign-in
+    and database included, with one run that reads what it needs
+    from the service itself. The owner doesn't copy a name, scope,
+    role or address from one place to another by hand, and the
+    service answers a signed-in caller when the run ends. Running it
+    again with nothing changed changes nothing.
+  only-intended-callers: >
+    After setup, only the callers the owner meant can get a token
+    the service accepts: the owner, through their own sign-in, and
+    the service's script, through its own credential. Anyone on the
+    internet can reach the sign-in pages and may sign up, register a
+    client or ask for a token. None of that gets them a token the
+    service lets in, or more roles or scopes than the setup gave.
+  stays-free: >
+    Hosting services set up this way never costs the owner money,
+    whatever traffic anyone sends them. Where staying free means a
+    service stops answering until the vendor's allowance renews, it
+    stops answering rather than being charged for. Every service the
+    owner sets up shares the same allowances, so what one uses
+    counts against the others.

@@ -1,0 +1,89 @@
+format: https://github.com/clarabstract/solution-planner/blob/v0.3/references/solution-spec-format.md
+solution: framework-runtime
+
+components:
+  service-deployment-setup:
+    kind: script
+    action: build
+    purpose: >
+      Puts one service built on the runtime online from its own code
+    owns:
+      - the service's address, worked out before anything exists
+      - an optional custom domain, fixed before the first run
+      - the service's API and scopes in Auth0
+      - the owner's app, the script's app and what each may call
+      - tokens for the service only to apps the setup has granted it,
+        each with only the scopes meant for that app
+      - installing the membership stub's Actions for the service
+      - the Auth0 tenant settings MCP sign-in needs
+      - letting an app skip the user's consent only if every
+        first-party app in the Auth0 tenant is the owner's
+      - the Cloud Run service, scaled to zero, and its caps
+      - the stop that keeps a Google Cloud project within its free tier
+      - the Neon project and the role that owns the tables
+      - the service's login, made without a way past the wall or the
+        right to make tables, temporary ones included
+      - the pooled and direct database addresses for the service's
+        login, and a direct one for migrations
+      - keeping the migration login from the running service
+      - the service's credentials, kept where the service reads them
+        and nowhere else
+      - running the service's own migrations
+      - checking from outside who can get a token the service accepts
+    does-not:
+      - change the service's handlers, schema or migrations
+      - keep a credential past a run, or write one into its state
+      - issue tokens
+      - store memberships
+      - give a service roles the membership stub doesn't give
+      - create the Auth0 tenant, the Google Cloud project, the Neon
+        account or the credentials it runs with
+      - build the service's image
+    requirements:
+      - requirements.deploy.one-run-from-code
+      - requirements.deploy.audience-is-address
+      - requirements.deploy.only-intended-callers
+      - requirements.deploy.no-credential-kept
+      - requirements.deploy.stays-free
+    why-separate: >
+      A different rate of change: it follows three vendors' APIs and
+      pricing, not the runtime, and nothing in a running service
+      imports it
+
+connections:
+  setup-describes-service:
+    from: components.service-deployment-setup
+    to: components.service-surfaces-host
+    uses: [describe a service without starting it]
+    contract-owner: components.service-surfaces-host
+  setup-installs-stub:
+    from: components.service-deployment-setup
+    to: components.auth0-membership-stub
+    uses:
+      - the stub's code
+      - the secrets it reads
+      - the roles it gives
+      - the stub's installation rules
+    contract-owner: components.auth0-membership-stub
+  setup-configures-auth0:
+    from: components.service-deployment-setup
+    to: components.auth0
+    uses:
+      - set up an API, its scopes, apps and grants
+      - install and bind Actions
+      - change tenant settings
+      - get tokens to check the result
+    contract-owner: components.auth0
+  setup-hosts-service:
+    from: components.service-deployment-setup
+    to: components.google-cloud
+    uses:
+      - run the service's image with caps
+      - store the service's credentials
+      - stop the service when the budget is spent
+    contract-owner: components.google-cloud
+  setup-creates-database:
+    from: components.service-deployment-setup
+    to: components.postgres
+    uses: [create a project, roles and the service's login]
+    contract-owner: components.postgres

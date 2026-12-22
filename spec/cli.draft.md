@@ -1,0 +1,331 @@
+<!-- format: https://github.com/clarabstract/spec-component/blob/v0.3/references/script.md -->
+# service-deployment-setup
+
+Puts one service built on the runtime online from its own code: its
+address, its sign-in, its database and its hosting, each on a free
+plan, then checks from outside who can get in.
+
+## Usage
+
+    service-deployment-setup init <config>
+    service-deployment-setup apply <config> --image <ref> [--new-api]
+    service-deployment-setup confirm-sign-in <config>
+
+`init` writes a starter config file. `apply` does the whole setup in
+one run, and is run again for every new image or changed setting.
+`confirm-sign-in` is the one check that needs a person at a browser.
+
+`apply` works in this order. Everything up to step 3 only reads, so a
+refusal there has changed nothing.
+
+1. Read the config, the environment and the service's description.
+2. Work out the address and the audience.
+3. Read Auth0, Google Cloud and Neon, and refuse what Exit codes
+   `2` and `3` list.
+4. Set up Auth0, and read it back.
+5. Set up the database, run the service's migrations, and make the
+   service's login.
+6. Store the credentials, set the spend cap, and start a revision.
+7. Check from outside.
+
+If step 4 or 5 fails, no revision is started. If the new revision
+doesn't start, the one before it keeps serving.
+
+The address is `https://<name>-<number>.<region>.run.app`, from
+`service.name`, the Google Cloud project's number and
+`google.region`. With `service.custom-domain` it is
+`https://<custom-domain>`, and the service also still answers at its
+run.app address, for tokens with the same audience. The audience is
+the address followed by `/mcp`, with no slash after it. The claim
+namespace is the address followed by `/`. Each is worked out once,
+and the same string goes everywhere it is needed.
+
+The owner sees to these, which the setup doesn't do:
+
+- The Auth0 tenant and the Neon organisation are on their free plans,
+  and the Google Cloud project has billing on. Auth0's plan can't be
+  read, so the setup can't check that one.
+- Every service set up this way is in one Google Cloud project. The
+  free allowances are shared by the whole billing account, and the
+  spend cap counts one project.
+- A custom domain is verified for the owner's Google account, and its
+  DNS already points at `ghs.googlehosted.com`, before the first run.
+- The image was built from the code in `service.folder`.
+- OpenTofu 1.11 or later is on the `PATH` as `tofu`.
+
+## Arguments and options
+
+| Name | Required | Default | Meaning | Serves |
+| --- | --- | --- | --- | --- |
+| `init` | one of the three | none | Writes `<config>` with every key, its explanation, and three new IDs for `owner.user-id`, `owner.household-id` and `script.user-id`. Refuses with code `2` if the file exists. Needs no environment and contacts nobody | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `apply` | one of the three | none | Sets the service up, or brings it in line with the config, the code and `--image`. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `confirm-sign-in` | one of the three | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second login that isn't the owner's. Last, the owner types `yes` to confirm that their Auth0 user has no linked identity they don't control, and that nothing on the tenant links accounts automatically. Needs no environment | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--image <ref>` | with `apply` | none | The service's image, by digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in the same Google Cloud project | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0, and the old API and its grants are deleted, so tokens for the old audience stop being renewed. `confirm-sign-in` is needed again | @spec(framework-runtime:requirements.deploy.audience-is-address) |
+
+## Environment
+
+The credentials `apply` runs with. They are read from the environment
+only, never from an argument or the config, and are used for this run
+and not kept. No child process that loads the service's code gets
+any of them.
+
+| Variable | Required | Meaning | Serves |
+| --- | --- | --- | --- |
+| `AUTH0_CLIENT_ID` | with `apply` | The Auth0 app the setup calls the Management API as | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `AUTH0_CLIENT_SECRET` | with `apply` | That app's secret. Its grant lists exactly the scopes the setup uses, which `init` lists in a comment in `<config>`. The run is refused if one is missing, if there are others, or if it has `read:client_keys` or `read:client_credentials` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `GOOGLE_OAUTH_ACCESS_TOKEN` | with `apply` | A short-lived access token of the owner's, such as `gcloud auth print-access-token` prints | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `NEON_API_KEY` | with `apply` | A Neon API key that may make projects in `neon.organization` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `AUTH0_DEBUG` | no | Debug logging, which can print credentials. The setup removes them from what it starts | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+
+## Reads
+
+Dotted names are keys of the config file. A key is required unless
+its line gives a default. An unknown key is refused. An ID in wire
+form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
+`u`, the first of them `0` to `7`.
+
+- `service.folder`: path of the service's code, relative to the
+  config file, with its dependencies installed.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `service.name`: the Cloud Run service's name, and the start of the
+  name of everything else the setup makes. Lower case letters,
+  digits and hyphens, starting with a letter, not ending in a
+  hyphen, 49 characters at most. With the hyphen and the project
+  number after it, 63 at most.
+  @spec(framework-runtime:requirements.deploy.audience-is-address)
+- `service.custom-domain`: a host name with no scheme or path.
+  Default: none, which means the run.app address.
+  @spec(framework-runtime:requirements.deploy.audience-is-address)
+- `state-dir`: folder for the setup's saved state, relative to the
+  config file, for this service alone. Refused if it is inside a git
+  working tree. Losing it means a later run refuses, because it
+  doesn't take over things it has no record of making.
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `google.project`: the project's ID. The setup looks up its number.
+  @spec(framework-runtime:requirements.deploy.audience-is-address)
+- `google.region`: `us-west1`, `us-central1` or `us-east1`. Default:
+  `us-west1`. A new Neon project goes in `aws-us-west-2`,
+  `aws-us-east-2` or `aws-us-east-1`, in the same order. An existing
+  one stays where it is.
+  @spec(framework-runtime:requirements.deploy.audience-is-address)
+- `neon.organization`: the ID of the Neon organisation the project is
+  made in. Refused unless it is on the free plan.
+  @spec(framework-runtime:requirements.deploy.stays-free)
+- `auth0.domain`: the Auth0 tenant's domain. The issuer is
+  `https://<auth0.domain>/`.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `auth0.all-first-party-apps-are-mine`: `true` is the owner's
+  statement that every first-party app in the tenant is theirs. Only
+  then may apps skip the user's consent. Default: `false`.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `auth0.known-items`: IDs of Actions, Rules and Hooks the setup
+  didn't install and may leave running while tokens are issued.
+  Naming one is the owner's statement that it writes no claim in the
+  namespace, adds no scope, links no accounts and doesn't change a
+  login's primary user. Another service's copy of the stub has to be
+  named too. Default: none.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `owner.auth0-user-id`: Auth0's own `user_id` of the owner's login,
+  such as `auth0|...`. An email address is refused.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `owner.connection`: the name of the Auth0 connection that login
+  signs in through. The second login of `confirm-sign-in` uses it
+  too.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `owner.user-id`: the owner's internal user ID, in wire form.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `owner.household-id`: the household's tenant ID, in wire form.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `owner.redirect-urls`: the exact addresses the owner's app may
+  return to after sign-in, one at least. Each is `https`, or `http`
+  on a loopback address, with no wildcard.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `script.user-id`: the script's internal user ID, in wire form. It
+  differs from `owner.user-id`.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `script.access`: `read` or `read-and-write`, which of the service's
+  two scopes the script's app is granted. Default: `read`.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `the service's description`: got from the service in
+  `service.folder` without starting it, in a child process that has
+  none of the variables under Environment. It gives the roles the
+  service declares, its read scope and its write scope, its database
+  schemas, and the names of the settings the service reads. Nothing
+  here is asked of the owner.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `contracts.auth0-membership-stub.cli`: the stub's one file, its
+  runtime and triggers, the names of its secrets and the roles
+  `CHAT` and `SCRIPT`, from the version of the stub the setup
+  depends on.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0 settings`: on every `apply`, after step 4, read back from
+  Auth0: the API's access policies, role setting, token dialect,
+  consent setting and every grant on it; both apps' grant types,
+  redirect addresses and refresh token policies; the tenant settings
+  under Writes; the Actions bound to `post-login` and
+  `credentials-exchange`, and all enabled Rules and Hooks; and each
+  stub Action's code, runtime, trigger version, deployed state and
+  secret names. Code `5` says what fails the run.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `the script's credential`: from Secret Manager, on every `apply`,
+  for the check from outside.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+
+## Writes
+
+- `stdout`: for a person, and its wording may change. The address and
+  audience; the owner's app's client ID; where the owner finds the
+  script's credential; each first-party app in the Auth0 tenant;
+  each item in `auth0.known-items`; what was made or changed; each
+  check and how it ended; and whether the stub is proven or
+  unproven. It never holds a credential or a token.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `stderr`: for a person. Why a run was refused or failed, and what
+  to do. It never holds a credential, a token or the text of an SQL
+  statement that sets a password.
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `<config>`: by `init` only.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `state-dir`: the OpenTofu state and its backup, a lock while a run
+  is using it, the config that `apply` last ended with `0` for, and
+  the record of the last sign-in check. No credential is in any of
+  them, nor in a plan file, encrypted or not.
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `the sign-in record`: by `confirm-sign-in`, in `state-dir`, only
+  when every part of the check passed. It holds the date and what it
+  was passed for: `owner.auth0-user-id`, `owner.user-id`,
+  `owner.household-id`, the owner's app, the namespace, the audience
+  and the stub's code. `apply` reports the stub as proven only while
+  all of these are still the same.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: the API`: its identifier is the audience. Its scopes are
+  the two the description gives. User
+  access and client access are both `require_client_grant`. Auth0's
+  roles are off for it (`enforce_policies` false), and its token
+  dialect is `rfc9068_profile`. Access tokens last one hour.
+  Consent is skipped only as `auth0.all-first-party-apps-are-mine`
+  says.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: the owner's app`: a public app with no secret. Its grant
+  types are authorization code with PKCE and refresh token. It may
+  return to `owner.redirect-urls` and to
+  `http://127.0.0.1:8976/callback`, which `confirm-sign-in` listens
+  on. Refresh tokens rotate, and end after 15 days unused or 30 days
+  in all. It has no multi-resource refresh token policy. It is
+  enabled on `owner.connection`.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: the script's app`: its one grant type is client
+  credentials. The setup makes its secret.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: the grants`: two on the API, each listing its scopes by
+  name. The owner's app gets, for users, both of the service's
+  scopes. The script's app gets, for itself, what `script.access`
+  says. No other app gets a grant or a default permission.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: the membership stub`: two Actions holding the stub's file
+  unchanged, bound and run as its contract says. Each gets only the
+  secrets its handler needs, from the audience, the namespace, the
+  config and the two apps' IDs. A binding the setup didn't make is
+  never removed, replaced or reordered.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: tenant settings`: the resource parameter compatibility
+  profile is turned on, which changes it from Auth0's default. No
+  other tenant setting is changed. The run is refused if dynamic
+  client registration is on or the tenant has a default audience.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Neon: the project`: one for the service, with one database, one
+  endpoint that scales to zero, and the role that owns the tables.
+  No run deletes or replaces it. That role's password is fetched for
+  the run and given only to the migrations and the setup's own SQL.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `Neon: the service's login`: made with SQL, with a password the
+  setup makes. It owns nothing, is in no other role, and has no
+  `BYPASSRLS`, `CREATEROLE` or `CREATEDB`, no `TEMPORARY` on the
+  database and no `CREATE` on any schema. `TEMPORARY` is revoked
+  from `PUBLIC`. It may select, insert, update and delete in the
+  tables of the schemas the description names, and use their
+  sequences, and nothing else.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Neon: the service's migrations`: run as they are, by the `migrate`
+  script of the package in `service.folder`, as the role that owns
+  the tables, before a revision starts. The child process gets that
+  role's direct address as `MIGRATION_DATABASE_URL` and none of the
+  variables under Environment.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `Google Cloud: the credentials`: three in Secret Manager, the
+  service's login's pooled address, its direct address and the
+  script's credential. Both addresses are of the one Neon endpoint.
+  Each has one active version, and an older one is destroyed. A run
+  that would take the project past six active versions, the free
+  allowance, is refused, so a project holds two services.
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `Google Cloud: the service's account`: an identity for this service
+  alone, with no role on the project. It may read the two database
+  addresses and nothing else, so not the script's credential.
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `Google Cloud: the Cloud Run service`: the image by digest, in
+  production mode, open to unauthenticated requests, because the
+  service checks tokens itself. No instance when idle and one at
+  most, with 1 vCPU and 512 MiB, paid for only during requests, 80
+  requests at a time and 60 seconds for each. Its settings are the
+  issuer, the audience, the namespace and the two addresses, under
+  the names the description gives. With a custom domain, a Cloud Run
+  domain mapping too.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `Google Cloud: the spend cap`: one monthly cap on Cloud Run for the
+  project, of 1 in the billing account's currency, shared by every
+  service in it. It counts list prices before the free allowance, so
+  it is meant to trip while use is still free. Once it trips, no
+  service in the project answers until the next month. An equal or
+  lower cap is left as it is, and a higher one is refused.
+  @spec(partly: "framework-runtime:requirements.deploy.stays-free")
+- `Google Cloud: the log exclusion`: Cloud Run's request logs aren't
+  stored in the project, so a flood of requests can't use up the
+  free log allowance. What the service itself logs is stored.
+  @spec(framework-runtime:requirements.deploy.stays-free)
+- `Google Cloud: APIs`: turns on the ones it needs in the project,
+  and turns none off.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the check from outside`: on every `apply`. The script's credential
+  gets a token. The service's own token check finds in it
+  `script.user-id`, `owner.household-id` as the default tenant and
+  the role `SCRIPT` alone, and the service answers a call made with
+  it. Each of these is refused: a call with no token, an app with no
+  grant asking for a token, the script's app asking for a scope it
+  wasn't granted, a token for another API, and registering a client.
+  For these it makes a temporary app and API in Auth0. It deletes
+  everything the check made, a registered client too, however the
+  check ends. A check that can't run has failed.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `the sign-in check`: by `confirm-sign-in`. The service's own token
+  check finds in the owner's first token and in the refreshed one
+  `owner.user-id`, `owner.household-id` as the default tenant and
+  the role `CHAT` alone, for this audience. The second login's token
+  has no claim in the namespace. A second login that is the owner's
+  fails the check. The refresh tokens are revoked at the end.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `the service's own token check`: the one the service in
+  `service.folder` uses, with the issuer, audience and namespace the
+  service is given. It runs in a child process that gets the token
+  and none of the variables under Environment. Decoding a token
+  without checking it never counts.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `nothing else`: no change to the service's code, schema or
+  migrations, no image built, and nothing written to any repo.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+
+## Exit codes
+
+The first that applies. After `1`, `4` or `5`, what was made stays,
+and the next `apply` carries on from there.
+
+| Code | Meaning | Serves |
+| --- | --- | --- |
+| `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` has ended with `0` for this config. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the cap has tripped this month; something has a name the setup needs and it has no record of making it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `4` | A migration failed, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `5` | A check failed, so the service must not be relied on. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. Or a part of the check from outside or the sign-in check failed or couldn't run. A custom domain whose certificate isn't ready after 15 minutes ends this way too | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
