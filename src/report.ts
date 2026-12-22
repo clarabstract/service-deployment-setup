@@ -1,0 +1,43 @@
+import type { Secrets } from './secrets.ts';
+
+/**
+ * What goes to stdout. Whether the stub is proven has to come first, so
+ * lines wait until that is known, and are written as they come after it.
+ */
+export class Report {
+  readonly #write: (text: string) => void;
+  readonly #secrets: Secrets;
+  #waiting: string[] | undefined = [];
+
+  constructor(write: (text: string) => void, secrets: Secrets) {
+    this.#write = write;
+    this.#secrets = secrets;
+  }
+
+  line(text: string): void {
+    if (this.#waiting === undefined) this.#write(`${this.#secrets.clean(text)}\n`);
+    else this.#waiting.push(text);
+  }
+
+  stub(proven: boolean): void {
+    if (this.#waiting === undefined) return;
+    this.#flush(
+      proven
+        ? 'Membership stub: proven by confirm-sign-in, for the settings of this run.'
+        : 'Membership stub: UNPROVEN. Run confirm-sign-in once apply ends with code 0.',
+    );
+  }
+
+  /** Writes what still waits, when a run ends before the stub's state was known. */
+  end(): void {
+    if (this.#waiting !== undefined && this.#waiting.length > 0) {
+      this.#flush('Membership stub: UNPROVEN, as far as this run could tell before it ended.');
+    }
+  }
+
+  #flush(first: string): void {
+    const waiting = this.#waiting ?? [];
+    this.#waiting = undefined;
+    for (const text of [first, ...waiting]) this.line(text);
+  }
+}

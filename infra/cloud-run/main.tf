@@ -1,6 +1,7 @@
-# The Cloud Run service in one region, and its domain mapping if it has
-# one. Each region has a state of its own, so that with --new-api the
-# service in the old region stays until every check has passed.
+# The Cloud Run service in one region. Each region has a state of its own,
+# so that the service in an old region stays until every check has passed.
+# A domain mapping isn't here: the provider may wait for the domain's DNS
+# records while it makes one, before the setup could print them.
 
 terraform {
   required_version = ">= 1.11.0"
@@ -47,16 +48,6 @@ variable "secret_settings" {
 variable "revision_marker" {
   description = "Changes when the database changed, so that a new revision starts and checks it."
   type        = string
-}
-
-variable "custom_domain" {
-  type    = string
-  default = null
-}
-
-variable "take_domain_over" {
-  description = "Set while the domain is still mapped to the service in another region."
-  type        = bool
 }
 
 resource "google_cloud_run_v2_service" "service" {
@@ -121,26 +112,5 @@ resource "google_cloud_run_v2_service" "service" {
   traffic {
     type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
     percent = 100
-  }
-}
-
-resource "google_cloud_run_domain_mapping" "service" {
-  count = var.custom_domain == null ? 0 : 1
-
-  name     = var.custom_domain
-  location = var.region
-
-  metadata {
-    namespace = var.project
-  }
-
-  spec {
-    route_name     = google_cloud_run_v2_service.service.name
-    force_override = var.take_domain_over
-  }
-
-  lifecycle {
-    # Only matters while the mapping is made, and a change would make it again.
-    ignore_changes = [spec[0].force_override]
   }
 }

@@ -5,8 +5,8 @@ type Db = Sql | TransactionSql;
 
 export const SETUP_SCHEMA = 'service_deployment_setup';
 export const KEY_TABLE = 'idempotency_key';
-/** The one setting of its own the login has: the server ends a connection that holds a transaction open. */
-export const LOGIN_SETTING = 'idle_in_transaction_session_timeout=60s';
+/** The login's only settings of its own: the server ends a transaction held open, and a statement no request waits for. */
+export const LOGIN_SETTINGS: readonly string[] = ['idle_in_transaction_session_timeout=60s', 'statement_timeout=60s'];
 
 export interface RightsTarget {
   readonly login: string;
@@ -179,11 +179,11 @@ export async function loginProblems(db: Db, target: RightsTarget): Promise<strin
     select d.datname as database, unnest(s.setconfig) as setting
     from pg_catalog.pg_db_role_setting s left join pg_catalog.pg_database d on d.oid = s.setdatabase
     where s.setrole = ${role.oid}::oid`;
-  if (!settings.some((s) => s.database === null && s.setting === LOGIN_SETTING)) {
-    problems.push(`the login lacks the setting ${LOGIN_SETTING}`);
+  for (const wanted of LOGIN_SETTINGS) {
+    if (!settings.some((s) => s.database === null && s.setting === wanted)) problems.push(`the login lacks the setting ${wanted}`);
   }
   for (const { database, setting } of settings) {
-    if (database === null && setting === LOGIN_SETTING) continue;
+    if (database === null && LOGIN_SETTINGS.includes(setting)) continue;
     problems.push(`the login has a setting of its own, ${setting.split('=')[0]}`);
   }
 

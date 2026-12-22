@@ -1,0 +1,350 @@
+import type { Address } from '../address.ts';
+import { REGIONS, type Config, type Region } from '../config.ts';
+import type { Image } from '../image.ts';
+import type { ImportTarget, RootName } from '../infrastructure/infrastructure.ts';
+import { readSavedState, type SavedState } from '../infrastructure/saved-state.ts';
+import type { Names } from '../names.ts';
+import { badInput, refused } from '../setup-error.ts';
+import type { StateDir } from '../state-dir.ts';
+import type { Auth0Api, Auth0Client, Auth0Management } from '../vendors/auth0.ts';
+import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
+import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
+import { withCredential } from './vendors.ts';
+
+const FREE = { actions: 5, apps: 10, apis: 10, secretVersions: 6, imageBytes: 500_000_000 } as const;
+
+/** Something with a name the setup needs that its state doesn't record. */
+export interface Found {
+  readonly account: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly id: string;
+  readonly madeAt: string | undefined;
+  readonly root: RootName;
+  readonly imports: readonly ImportTarget[];
+}
+
+/** Everything `apply` learns before it changes anything. */
+export interface Look {
+  readonly saved: { readonly auth0: SavedState; readonly neon: SavedState; readonly google: SavedState; readonly cloudRun: SavedState };
+  /** Audiences the setup made an API for, other than this run's. */
+  readonly oldAudiences: readonly string[];
+  /** Regions other than this run's that the setup's state has a service in. */
+  readonly oldRegions: readonly Region[];
+  readonly connectionId: string;
+  readonly profileIsOn: boolean;
+  readonly found: readonly Found[];
+  readonly notFound: readonly string[];
+  /** The service in this run's region, as it was when the run started. */
+  readonly service: CloudRunService | undefined;
+  readonly caps: readonly SpendCap[] | 'unknown';
+  readonly neonProjectId: string | undefined;
+}
+
+export interface LookOptions {
+  readonly config: Config;
+  readonly address: Address;
+  readonly names: Names;
+  readonly image: Image;
+  readonly projectNumber: string;
+  readonly state: StateDir;
+  readonly auth0: Auth0Management;
+  readonly google: GoogleCloud;
+  readonly neon: Neon;
+  readonly newApi: boolean;
+  readonly adopt: boolean;
+}
+
+export const identityOf = (config: Config, names: Names): Record<string, string> => ({
+  'service.name': names.service,
+  'google.project': config.google.project,
+  'neon.organization': config.neon.organization,
+  'auth0.domain': config.auth0.domain,
+});
+
+/** OpenTofu keeps a value of any type beside its type. */
+function savedIdentity(auth0: SavedState): Record<string, string> | undefined {
+  const input = auth0.attributes('terraform_data.identity')?.['input'];
+  return input?.value ?? input ?? undefined;
+}
+
+export const cloudRunState = (region: Region): string => `cloud-run-${region}`;
+const SERVICE = 'google_cloud_run_v2_service.service';
+
+/**
+ * Reads the vendors and the saved state, and throws code 3 with every
+ * reason at once when the run can't go on. Changes nothing.
+ */
+export async function look(options: LookOptions): Promise<Look> {
+  const { config, address, names, image, state, auth0, google, neon } = options;
+  const saved = {
+    auth0: readSavedState(state.stateFile('auth0')),
+    neon: readSavedState(state.stateFile('neon')),
+    google: readSavedState(state.stateFile('google')),
+    cloudRun: readSavedState(state.stateFile(cloudRunState(config.google.region))),
+  };
+  const reasons: string[] = [];
+
+  const first = savedIdentity(saved.auth0);
+  if (first !== undefined) {
+    for (const [key, value] of Object.entries(identityOf(config, names))) {
+      if (first[key] !== undefined && first[key] !== value) reasons.push(`${key} is ${value}, and the first run had ${first[key]}. It can't change.`);
+    }
+    // Everything below would look in the wrong accounts.
+    if (reasons.length > 0) throw refusal(reasons);
+  }
+  const oldAudiences = saved.auth0.keys('auth0_resource_server.service').filter((audience) => audience !== address.audience);
+  if (oldAudiences.length > 0 && !options.newApi) {
+    reasons.push(
+      `The audience would change to ${address.audience}, and Auth0 has ${oldAudiences.join(' and ')}. ` +
+        'With --new-api the run makes a new API, and every client has to sign in again.',
+    );
+  }
+  const oldRegions = REGIONS.filter(
+    (region) => region !== config.google.region && readSavedState(state.stateFile(cloudRunState(region))).has(SERVICE),
+  );
+
+  const [inAuth0, inGoogle, inNeon] = await Promise.all([
+    lookAtAuth0(options, saved.auth0, reasons),
+    withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => lookAtGoogle(options, saved, oldRegions, reasons)),
+    withCredential('NEON_API_KEY', () => lookAtNeon(options, saved.neon, reasons)),
+  ]);
+  if (image.repository !== undefined) {
+    const bytes = await google.storedImageBytes();
+    if (bytes > FREE.imageBytes) reasons.push(`Artifact Registry holds ${Math.round(bytes / 1e6)} MB in ${config.google.project}, over the free 0.5 GB. Delete old images.`);
+  }
+
+  const found = [...inAuth0.found, ...inNeon.found, ...inGoogle.found];
+  if (found.length > 0 && !options.adopt) {
+    reasons.push(
+      `These have names the setup needs, and ${state.folder} has no record of making them: ` +
+        `${found.map((f) => `${f.kind} ${f.name} (${f.id})`).join('; ')}. If an earlier run made them, --adopt takes them back.`,
+    );
+  }
+  if (reasons.length > 0) throw refusal(reasons);
+  return {
+    saved, oldAudiences, oldRegions, found,
+    connectionId: inAuth0.connectionId, profileIsOn: inAuth0.profileIsOn,
+    notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
+    service: inGoogle.service, caps: inGoogle.caps, neonProjectId: inNeon.projectId,
+  };
+}
+
+const refusal = (reasons: readonly string[]) => refused(`Refused, and nothing was changed:\n${reasons.map((r) => `- ${r}`).join('\n')}`);
+
+async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: string[]) {
+  const { config, address, names, auth0 } = options;
+  const [settings, clients, apis, actions, connection] = await Promise.all([
+    auth0.settings(), auth0.clients(), auth0.apis(), auth0.actions(), auth0.connectionNamed(config.owner.connection),
+  ]);
+  if (connection === undefined) throw badInput(`owner.connection: the tenant has no connection named ${config.owner.connection}.`);
+  if (settings.flags?.enable_dynamic_client_registration === true) {
+    reasons.push('Dynamic client registration is on in the Auth0 tenant, so anyone could register an app. Turn it off.');
+  }
+  if (settings.default_audience) reasons.push('The Auth0 tenant has a default audience. Clear it.');
+
+  const account = `Auth0 ${config.auth0.domain}`;
+  const found: Found[] = [];
+  const notFound: string[] = [];
+  let missing = { actions: 0, apps: 0, apis: 0 };
+  const one = <T>(kind: string, name: string, matches: readonly T[]): T | undefined => {
+    if (matches.length > 1) reasons.push(`Auth0 has ${matches.length} of the kind ${kind} named ${name}, so the setup can't tell which is its own.`);
+    return matches[0];
+  };
+
+  const isOurCheck = (client: Auth0Client): boolean => client.name === names.check.name;
+  for (const [address_, name] of [['auth0_client.owner', names.ownerApp], ['auth0_client.script', names.scriptApp]] as const) {
+    const recorded = saved.attributes(address_)?.['id'] as string | undefined;
+    if (recorded !== undefined) {
+      if (!clients.some((client) => client.client_id === recorded)) missing.apps++;
+      continue;
+    }
+    const app = one('app', name, clients.filter((client) => client.name === name));
+    if (app === undefined) {
+      missing.apps++;
+      notFound.push(`${account}: the app ${name}`);
+      continue;
+    }
+    const imports: ImportTarget[] = [
+      { address: address_, id: app.client_id },
+      { address: address_.replace('auth0_client.', 'auth0_client_credentials.'), id: app.client_id },
+    ];
+    if (address_ === 'auth0_client.owner' && (await auth0.connectionClients(connection.id)).includes(app.client_id)) {
+      imports.push({ address: 'auth0_connection_client.owner', id: `${connection.id}::${app.client_id}` });
+    }
+    found.push({ account, kind: 'the app', name, id: app.client_id, madeAt: undefined, root: 'auth0', imports });
+  }
+
+  const recordedApis = new Set(saved.keys('auth0_resource_server.service'));
+  const unrecorded = apis.filter((api) => !recordedApis.has(api.identifier) && (api.identifier === address.audience || api.name === names.service));
+  const api = one<Auth0Api>('API', names.service, unrecorded);
+  if (api !== undefined && api.identifier !== address.audience) {
+    reasons.push(`Auth0's API ${names.service} has the audience ${api.identifier}, and this config gives ${address.audience}.`);
+  } else if (api !== undefined) {
+    const key = `["${address.audience}"]`;
+    const imports: ImportTarget[] = [
+      { address: `auth0_resource_server.service${key}`, id: api.id },
+      { address: `auth0_resource_server_scopes.service${key}`, id: api.identifier },
+    ];
+    const apps = {
+      owner: { id: appId(saved, found, 'auth0_client.owner'), subject: 'user' },
+      script: { id: appId(saved, found, 'auth0_client.script'), subject: 'client' },
+    };
+    for (const grant of await auth0.grants(api.identifier)) {
+      for (const [app, { id, subject }] of Object.entries(apps)) {
+        if (grant.client_id !== undefined && grant.client_id === id && (grant.subject_type ?? 'client') === subject) {
+          imports.push({ address: `auth0_client_grant.${app}${key}`, id: grant.id });
+        }
+      }
+    }
+    found.push({ account, kind: 'the API', name: api.name ?? names.service, id: api.id, madeAt: undefined, root: 'auth0', imports });
+  }
+  if (!apis.some((a) => a.identifier === address.audience)) {
+    missing.apis++;
+    if (!recordedApis.has(address.audience)) notFound.push(`${account}: the API ${address.audience}`);
+  }
+
+  for (const [address_, name, trigger] of [
+    ['auth0_action.post_login', names.postLogin, 'post-login'],
+    ['auth0_action.credentials_exchange', names.credentialsExchange, 'credentials-exchange'],
+  ] as const) {
+    const recorded = saved.attributes(address_)?.['id'] as string | undefined;
+    if (recorded !== undefined) {
+      if (!actions.some((action) => action.id === recorded)) missing.actions++;
+      continue;
+    }
+    const action = one('Action', name, actions.filter((a) => a.name === name));
+    if (action === undefined) {
+      missing.actions++;
+      notFound.push(`${account}: the Action ${name}`);
+      continue;
+    }
+    const imports: ImportTarget[] = [{ address: address_, id: action.id }];
+    if ((await auth0.bindings(trigger)).some((binding) => binding.action.id === action.id)) {
+      imports.push({ address: address_.replace('auth0_action.', 'auth0_trigger_action.'), id: `${trigger}::${action.id}` });
+    }
+    found.push({ account, kind: 'the Action', name, id: action.id, madeAt: action.created_at, root: 'auth0', imports });
+  }
+
+  // What an earlier check left behind is deleted before this one makes its own.
+  const apps = clients.filter((client) => !isOurCheck(client)).length + missing.apps + 1;
+  const apiCount = apis.filter((a) => !a.identifier.startsWith(names.check.apiPrefix)).length + missing.apis + 1;
+  if (apps > FREE.apps) reasons.push(`The Auth0 tenant would have ${apps} apps, with the one the check makes and deletes, and its free plan has ${FREE.apps}.`);
+  if (apiCount > FREE.apis) reasons.push(`The Auth0 tenant would have ${apiCount} APIs, with the one the check makes and deletes, and its free plan has ${FREE.apis}.`);
+  if (actions.length + missing.actions > FREE.actions) {
+    reasons.push(`The Auth0 tenant would have ${actions.length + missing.actions} Actions, and its free plan has ${FREE.actions}.`);
+  }
+  return { found, notFound, connectionId: connection.id, profileIsOn: settings.resource_parameter_profile === 'compatibility' };
+}
+
+const appId = (saved: SavedState, found: readonly Found[], address: string): string | undefined =>
+  (saved.attributes(address)?.['id'] as string | undefined) ??
+  found.flatMap((f) => f.imports).find((target) => target.address === address)?.id;
+
+async function lookAtNeon(options: LookOptions, saved: SavedState, reasons: string[]) {
+  const { config, names, neon } = options;
+  const plan = await neon.plan(config.neon.organization);
+  if (!isFreePlan(plan)) reasons.push(`Neon says the organisation ${config.neon.organization} is on the plan "${plan}", and not on the free one.`);
+  const recorded = saved.attributes('neon_project.service')?.['id'] as string | undefined;
+  const notFound: string[] = [];
+  const found: Found[] = [];
+  if (recorded !== undefined) {
+    if (!(await neon.projectExists(recorded))) {
+      reasons.push(`Neon no longer has the project ${recorded}, which held the service's data. No run puts an empty database in its place. Restore it in Neon.`);
+    }
+    return { found, notFound, projectId: recorded };
+  }
+  const projects: NeonProject[] = await neon.projectsNamed(config.neon.organization, names.service);
+  if (projects.length > 1) reasons.push(`Neon has ${projects.length} projects named ${names.service}, so the setup can't tell which is its own.`);
+  const project = projects[0];
+  if (project !== undefined) {
+    found.push({
+      account: `Neon ${config.neon.organization}`, kind: 'the project', name: names.service, id: project.id, madeAt: project.createdAt,
+      root: 'neon', imports: [{ address: 'neon_project.service', id: project.id }],
+    });
+  } else if (options.adopt) {
+    reasons.push(`Neon has no project named ${names.service} in ${config.neon.organization}. --adopt never puts an empty database in place of one with data.`);
+  }
+  return { found, notFound, projectId: project?.id };
+}
+
+async function lookAtGoogle(options: LookOptions, saved: Look['saved'], oldRegions: readonly Region[], reasons: string[]) {
+  const { config, names, google } = options;
+  const { project, region, spendCap } = config.google;
+  const secretNames = Object.values(names.secrets);
+  const [versions, accountThere, exclusionThere, service, caps] = await Promise.all([
+    google.activeSecretVersions(),
+    google.serviceAccountExists(names.accountEmail),
+    google.logExclusionExists(names.logExclusion),
+    google.service(region, names.service),
+    google.spendCaps(options.projectNumber),
+  ]);
+  const account = `Google Cloud ${project}`;
+  const found: Found[] = [];
+  const notFound: string[] = [];
+  const add = (there: boolean, recorded: boolean, item: Omit<Found, 'account'>): void => {
+    if (recorded) return;
+    if (there) found.push({ account, ...item });
+    else notFound.push(`${account}: ${item.kind} ${item.name}`);
+  };
+
+  add(accountThere, saved.google.has('google_service_account.service'), {
+    kind: 'the service account', name: names.accountEmail, id: names.accountEmail, madeAt: undefined, root: 'google',
+    imports: [{ address: 'google_service_account.service', id: `projects/${project}/serviceAccounts/${names.accountEmail}` }],
+  });
+  for (const [key, name] of [
+    ['database_url', names.secrets.databaseUrl], ['direct_database_url', names.secrets.directDatabaseUrl],
+    ['script_credential', names.secrets.scriptCredential],
+  ] as const) {
+    const there = versions.has(name);
+    const recorded = saved.google.has(`google_secret_manager_secret.service["${key}"]`);
+    add(there, recorded, {
+      kind: 'the secret', name, id: `projects/${project}/secrets/${name}`,
+      madeAt: there && !recorded ? await google.secretCreatedAt(name) : undefined, root: 'google',
+      imports: [{ address: `google_secret_manager_secret.service["${key}"]`, id: `projects/${project}/secrets/${name}` }],
+    });
+  }
+  add(exclusionThere, saved.google.has('google_logging_project_exclusion.requests'), {
+    kind: 'the log exclusion', name: names.logExclusion, id: `projects/${project}/exclusions/${names.logExclusion}`, madeAt: undefined, root: 'google',
+    imports: [{ address: 'google_logging_project_exclusion.requests', id: `projects/${project}/exclusions/${names.logExclusion}` }],
+  });
+  const servicePath = `projects/${project}/locations/${region}/services/${names.service}`;
+  const serviceIsOurs = saved.cloudRun.has(SERVICE);
+  add(service !== undefined, serviceIsOurs, {
+    kind: 'the Cloud Run service', name: names.service, id: servicePath, madeAt: service?.createdAt, root: 'cloud-run',
+    imports: [{ address: SERVICE, id: servicePath }],
+  });
+  // With a lost folder, a service left in another region would be forgotten there, and stay open.
+  for (const other of REGIONS) {
+    if (other === region || oldRegions.includes(other)) continue;
+    if ((await google.service(other, names.service)) !== undefined) {
+      reasons.push(`Cloud Run has a service ${names.service} in ${other} that the setup has no record of. Delete it, or set google.region to ${other}.`);
+    }
+  }
+
+  const domain = config.service.customDomain;
+  if (domain !== undefined) {
+    const mapping = await google.domainMapping(region, domain);
+    if (mapping !== undefined && mapping.service !== names.service) {
+      reasons.push(`The domain ${domain} is mapped to the Cloud Run service ${mapping.service}.`);
+    } else if (options.adopt && !serviceIsOurs) {
+      if (mapping === undefined) notFound.push(`${account}: the domain mapping ${domain}`);
+      else found.push({ account, kind: 'the domain mapping', name: domain, id: `${region}/${domain}`, madeAt: undefined, root: 'cloud-run', imports: [] });
+    }
+  }
+
+  const others = [...versions].filter(([name]) => !secretNames.includes(name)).reduce((sum, [, list]) => sum + list.length, 0);
+  if (others + secretNames.length > FREE.secretVersions) {
+    reasons.push(`Secret Manager would hold ${others + secretNames.length} active versions in ${project}, and ${FREE.secretVersions} are free.`);
+  }
+  const problem = spendCapProblem(caps, spendCap);
+  if (problem !== undefined) reasons.push(problem);
+  return { found, notFound, service, caps };
+}
+
+/** Why the caps there don't do, or undefined. No cap at all is fine: the setup makes one. */
+export function spendCapProblem(caps: readonly SpendCap[] | 'unknown', wanted: number): string | undefined {
+  if (caps === 'unknown' || caps.length === 0 || caps.some((cap) => cap.amount <= wanted)) return undefined;
+  const lowest = [...caps].sort((a, b) => a.amount - b.amount)[0]!;
+  return `The spend cap on Cloud Run is ${lowest.amount} ${lowest.currency} a month, above google.spend-cap, ${wanted}. Lower it in Google's console, or raise google.spend-cap.`;
+}

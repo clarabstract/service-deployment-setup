@@ -138,7 +138,7 @@ export async function stopCluster(): Promise<void> {
   await fs.rm(INFO_FILE, { force: true });
 }
 
-async function clusterInfo(): Promise<ClusterInfo> {
+export async function clusterInfo(): Promise<ClusterInfo> {
   const fromEnv = process.env[ENV_KEY];
   if (fromEnv) return JSON.parse(fromEnv) as ClusterInfo;
   const fromFile = await fs.readFile(INFO_FILE, 'utf8').catch(() => undefined);

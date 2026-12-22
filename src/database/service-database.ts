@@ -2,7 +2,7 @@ import { IDEMPOTENCY_KEY_TABLE_SQL } from 'graphql-command-runner';
 import type { Sql, TransactionSql } from 'postgres';
 import { EXIT, SetupError, checkFailed } from '../setup-error.ts';
 import { errorCode } from './connection.ts';
-import { KEY_TABLE, LOGIN_SETTING, SETUP_SCHEMA, loginProblems, rightsFingerprint, setLoginRights, type RightsTarget } from './login-rights.ts';
+import { KEY_TABLE, LOGIN_SETTINGS, SETUP_SCHEMA, loginProblems, rightsFingerprint, setLoginRights, type RightsTarget } from './login-rights.ts';
 import type { AppliedMigration, MigrationFile } from './migration-files.ts';
 import { quoteIdentifier as id, quoteLiteral } from './sql-text.ts';
 
@@ -91,22 +91,24 @@ export class ServiceDatabase {
     return left();
   }
 
-  /** The one setting and the attributes the login has, put right where they differ. */
+  /** The login's own settings, put right where they differ. */
   async setLoginSettings(): Promise<void> {
     const login = id(this.#target.login);
     const rows = await this.#sql<{ database: string | null; settings: string[] }[]>`
       select d.datname as database, s.setconfig as settings from pg_catalog.pg_db_role_setting s
         left join pg_catalog.pg_database d on d.oid = s.setdatabase
       where s.setrole = (select oid from pg_catalog.pg_roles where rolname = ${this.#target.login})`;
-    if (rows.length === 1 && rows[0]!.database === null && rows[0]!.settings.join() === LOGIN_SETTING) return;
+    if (rows.length === 1 && rows[0]!.database === null && [...rows[0]!.settings].sort().join() === [...LOGIN_SETTINGS].sort().join()) return;
     await this.#sql.begin(async (tx) => {
       for (const { database } of rows) {
         await tx.unsafe(`ALTER ROLE ${login}${database === null ? '' : ` IN DATABASE ${id(database)}`} RESET ALL`);
       }
-      const [name, value] = LOGIN_SETTING.split('=');
-      await tx.unsafe(`ALTER ROLE ${login} SET ${name} = '${value}'`);
+      for (const setting of LOGIN_SETTINGS) {
+        const [name, value] = setting.split('=');
+        await tx.unsafe(`ALTER ROLE ${login} SET ${name} = '${value}'`);
+      }
     });
-    this.#changes.push(`set ${LOGIN_SETTING} on the login`);
+    this.#changes.push(`set ${LOGIN_SETTINGS.join(' and ')} on the login`);
   }
 
   /** Applies the files in order, each in a transaction that also records it. Stops at the first that fails. */

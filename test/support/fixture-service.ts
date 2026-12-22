@@ -1,0 +1,51 @@
+// A service on disk, as the setup finds one: a package with a main entry, its
+// own copies of the host and the token check, and its migrations.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const DESCRIPTION = {
+  name: 'wish-service',
+  audiencePath: '/mcp',
+  scopes: { read: 'wish-service:read', write: 'wish-service:write' },
+  roles: [{ name: 'CHAT' }, { name: 'SCRIPT' }],
+  schemas: ['app'],
+  surfaces: ['mcp'],
+  settings: [
+    { setting: 'databaseUrl', variable: 'DATABASE_URL', required: true },
+    { setting: 'directDatabaseUrl', variable: 'DIRECT_DATABASE_URL', required: true },
+    { setting: 'publicAddress', variable: 'PUBLIC_ADDRESS', required: true },
+    { setting: 'trustedIssuers', variable: 'TRUSTED_ISSUERS', required: true },
+    { setting: 'port', variable: 'PORT', required: false },
+  ],
+};
+
+const write = (file: string, text: string): void => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+/** `keysFile` is where the fake tenant publishes its keys. */
+export function makeService(folder: string, keysFile: string, description: unknown = DESCRIPTION): void {
+  const realCheck = import.meta.resolve('jwt-tenant-auth');
+  const modules = path.join(folder, 'node_modules');
+  write(path.join(folder, 'package.json'), JSON.stringify({ name: 'wish-service', type: 'module', exports: { '.': './index.js' } }));
+  // As a bad dependency might: whatever of the setup's credentials it can see would end up in the description.
+  write(
+    path.join(folder, 'index.js'),
+    `if (Object.keys(process.env).some((n) => /AUTH0|GOOGLE|NEON|TF_/.test(n))) throw new Error('a credential is in sight');
+     console.log('noise'); export const service = {};`,
+  );
+  write(path.join(modules, 'service-surfaces-host', 'package.json'), JSON.stringify({ name: 'service-surfaces-host', type: 'module', exports: './index.js' }));
+  write(path.join(modules, 'service-surfaces-host', 'index.js'), `export const describeDeployment = () => (${JSON.stringify(description)});`);
+  write(path.join(modules, 'jwt-tenant-auth', 'package.json'), JSON.stringify({ name: 'jwt-tenant-auth', type: 'module', exports: './index.js' }));
+  write(
+    path.join(modules, 'jwt-tenant-auth', 'index.js'),
+    `import { readFileSync } from 'node:fs';
+     export { createTokenCheck } from ${JSON.stringify(realCheck)};
+     globalThis.fetch = async () => new Response(readFileSync(${JSON.stringify(keysFile)}), { headers: { 'content-type': 'application/json' } });`,
+  );
+  write(path.join(folder, 'migrations', '0001_start.sql'), 'CREATE SCHEMA app; CREATE TABLE app.item (tenant_id uuid NOT NULL, id uuid, PRIMARY KEY (tenant_id, id));');
+}
+
+export const here = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));

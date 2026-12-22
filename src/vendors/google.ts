@@ -178,6 +178,29 @@ export class GoogleCloud {
     };
   }
 
+  /** The domains mapped to the service in one region. */
+  async domainsOf(region: string, service: string): Promise<string[]> {
+    const path = `/v1/projects/${this.#project}/locations/${region}/domainmappings`;
+    const found = await this.#ifOn<Record<string, any>>({}, () => this.#apis.run.get(path));
+    return ((found['items'] ?? []) as { metadata?: { name?: string }; spec?: { routeName?: string } }[])
+      .filter((mapping) => mapping.spec?.routeName === service)
+      .map((mapping) => String(mapping.metadata?.name));
+  }
+
+  /** Maps the domain to the service. With `takeOver`, also while it is mapped to one in another region. */
+  async mapDomain(region: string, service: string, domain: string, takeOver: boolean): Promise<void> {
+    await this.#apis.run.request('POST', `/v1/projects/${this.#project}/locations/${region}/domainmappings`, {
+      apiVersion: 'domains.cloudrun.com/v1',
+      kind: 'DomainMapping',
+      metadata: { name: domain, namespace: this.#project },
+      spec: { routeName: service, certificateMode: 'AUTOMATIC', forceOverride: takeOver },
+    });
+  }
+
+  async unmapDomain(region: string, domain: string): Promise<void> {
+    await this.#apis.run.request('DELETE', `/v1/projects/${this.#project}/locations/${region}/domainmappings/${domain}`);
+  }
+
   /** The names of every secret in the project, with their versions that aren't destroyed. */
   async activeSecretVersions(): Promise<Map<string, SecretVersion[]>> {
     return this.#ifOn(new Map<string, SecretVersion[]>(), async () => {
@@ -224,9 +247,11 @@ export class GoogleCloud {
   }
 
   async destroySecretVersions(secret: string): Promise<void> {
-    for (const { version } of await this.secretVersions(secret)) {
-      await this.#apis.secretManager.request('POST', `/projects/${this.#project}/secrets/${secret}/versions/${version}:destroy`, {});
-    }
+    for (const version of await this.secretVersions(secret)) await this.destroySecretVersion(version);
+  }
+
+  async destroySecretVersion({ secret, version }: SecretVersion): Promise<void> {
+    await this.#apis.secretManager.request('POST', `/projects/${this.#project}/secrets/${secret}/versions/${version}:destroy`, {});
   }
 
   async serviceAccountExists(email: string): Promise<boolean> {

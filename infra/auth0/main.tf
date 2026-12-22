@@ -53,14 +53,21 @@ variable "stub_code" { type = string }
 
 variable "stub_runtime" { type = string }
 
-variable "stub_secrets_version" { type = number }
-
 variable "script_secret_version" { type = number }
 
 variable "script_secret" {
   description = "Only sent when script_secret_version changes."
   type        = string
   ephemeral   = true
+}
+
+# None of the stub's values is secret, so a change of one shows as another
+# version, which is what makes the provider send them again.
+locals {
+  stub_secrets_version = 1 + parseint(substr(sha256(jsonencode([
+    var.namespace, var.audience, var.household_id, var.owner_auth0_user_id, var.owner_user_id, var.script_user_id,
+    auth0_client.script.id,
+  ])), 0, 7), 16)
 }
 
 resource "terraform_data" "identity" {
@@ -223,7 +230,7 @@ resource "auth0_action" "post_login" {
     name  = "OWNER_USER_ID"
     value = var.owner_user_id
   }
-  secrets_wo_version = var.stub_secrets_version
+  secrets_wo_version = local.stub_secrets_version
 }
 
 resource "auth0_action" "credentials_exchange" {
@@ -259,7 +266,7 @@ resource "auth0_action" "credentials_exchange" {
     name  = "SCRIPT_USER_ID"
     value = var.script_user_id
   }
-  secrets_wo_version = var.stub_secrets_version
+  secrets_wo_version = local.stub_secrets_version
 }
 
 # Each adds one binding after those that are there, and touches no other.

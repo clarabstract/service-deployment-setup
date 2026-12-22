@@ -79,6 +79,8 @@ test('the login gets its rights by kind of object, and the read-back passes', as
   }
   const login = db.connect(LOGIN, { password: 'aB3-xyz_12345', max: 1 });
   assert.equal((await login`show idle_in_transaction_session_timeout`)[0]!['idle_in_transaction_session_timeout'], '1min');
+  assert.equal((await login`show statement_timeout`)[0]!['statement_timeout'], '1min');
+  assert.equal((await owner`show statement_timeout`)[0]!['statement_timeout'], '0');
   await assert.rejects(login`create temporary table x (i int)`, { code: '42501' });
   await assert.rejects(login`select * from service_deployment_setup.applied_migrations`, { code: '42501' });
 });
