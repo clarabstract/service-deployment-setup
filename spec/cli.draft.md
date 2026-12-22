@@ -317,11 +317,15 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   fails stops the run, and the files before it stay applied.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Neon: the key table`: the runner's `idempotency_key` table, in the
-  first schema the description names. It is made after the migrations,
-  as the role that owns the tables, with `search_path` set to that
-  schema. A table that is already there is left as it is. If the
-  service's own copy of the runner expects another table, the new
-  revision refuses to start, which is code `4`.
+  first schema the description names. If there is none, it is made
+  after the migrations, as the role that owns the tables, with
+  `search_path` set to that schema. One that is already there is kept
+  with its rows, whoever made it: the setup never alters, drops or
+  makes it again, also when the setup's copy of the runner is a later
+  version with other SQL. The service's own startup check judges
+  whether the table fits its runner. If it doesn't, the new revision
+  refuses to start, which is code `4`, and stderr names the table as
+  the reason.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Google Cloud: the credentials`: three in Secret Manager, the
   service's login's pooled address, its direct address and the
@@ -382,7 +386,7 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   past the free 1 GiB, which Google doesn't say the cap counts; and
   reads of the two database addresses, one each every time an instance
   starts, past the free 10,000 a month.
-  @spec(partly: "framework-runtime:requirements.deploy.stays-free")
+  @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: the log exclusion`: Cloud Run's request logs aren't
   stored in the project, so a flood of requests can't use up the
   free log allowance. What the service itself logs is stored.
