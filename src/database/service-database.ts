@@ -22,8 +22,8 @@ export class ServiceDatabase {
   }
 
   /** What was changed, for stdout. */
-  get changes(): readonly string[] {
-    return this.#changes;
+  takeChanges(): string[] {
+    return this.#changes.splice(0);
   }
 
   /** What the record says was applied; nothing when there is no record yet. Only reads. */
@@ -76,21 +76,6 @@ export class ServiceDatabase {
     this.#changes.push(verb === 'CREATE' ? `made the login ${this.#target.login}` : `gave the login ${this.#target.login} a new password`);
   }
 
-  /** Ends the login's sessions where this role may. Gives how many are left. */
-  async endLoginSessions(): Promise<number> {
-    const left = async (): Promise<number> => {
-      const rows = await this.#sql`select 1 from pg_catalog.pg_stat_activity where usename = ${this.#target.login}`;
-      return rows.length;
-    };
-    try {
-      await this.#sql`select pg_catalog.pg_terminate_backend(pid) from pg_catalog.pg_stat_activity where usename = ${this.#target.login}`;
-    } catch {
-      return left();
-    }
-    for (let i = 0; i < 20 && (await left()) > 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    return left();
-  }
-
   /** The login's own settings, put right where they differ. */
   async setLoginSettings(): Promise<void> {
     const login = id(this.#target.login);
@@ -122,6 +107,8 @@ export class ServiceDatabase {
         try {
           await connection.unsafe('BEGIN');
           try {
+            // The file was parsed with this on. A default an earlier file set could make the server read its strings differently.
+            await connection.unsafe('SET LOCAL standard_conforming_strings = on');
             await connection.unsafe(file.sql);
             await connection.unsafe('RESET ROLE');
             await connection`

@@ -66,7 +66,10 @@ export function checkDescription(value: unknown): ServiceDescription {
       const setting = entry?.['setting'];
       if (NEEDED_SETTINGS.includes(setting as NeededSetting)) {
         const variable = entry['variable'];
-        if (typeof variable === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) variables[setting as NeededSetting] = variable;
+        if (typeof variable !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) continue;
+        // https://docs.cloud.google.com/run/docs/configuring/services/environment-variables
+        if (/^(PORT$|K_|X_GOOGLE_|CLOUD_RUN_)/.test(variable)) problems.push(`the setting ${String(setting)} is in ${variable}, which Cloud Run keeps for itself`);
+        variables[setting as NeededSetting] = variable;
       } else if (entry?.['required'] === true) {
         problems.push(`the service requires the setting ${String(setting)}, which the setup can't give`);
       }

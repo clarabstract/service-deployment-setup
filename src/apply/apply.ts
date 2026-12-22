@@ -18,7 +18,7 @@ import type { Auth0Management, Auth0SignIn } from '../vendors/auth0.ts';
 import { CLOSED, NEEDED_APIS, type GoogleCloud, type SecretVersion } from '../vendors/google.ts';
 import type { Neon } from '../vendors/neon.ts';
 import type { World } from '../world.ts';
-import { DatabaseStep, newestSecret, type NewAddresses } from './database-step.ts';
+import { DatabaseStep, newestSecret } from './database-step.ts';
 import { signInSubject, type LastApply } from './last-apply.ts';
 import { cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
 import { OutsideCheck, type ScriptCredential } from './outside-check.ts';
@@ -210,16 +210,13 @@ class ApplyRun {
     const projectId = readSavedState(state.stateFile('neon')).attributes('neon_project.service')?.['id'] as string;
     this.#database ??= await this.#openDatabase(projectId);
     const remake = this.#p.options.remake.has('database') || this.#p.options.adopt;
-    const addresses = await this.#database.setUp(remake);
+    const toRemake = await this.#database.setUp(remake);
 
-    // Step 6.
-    const versions = await this.#storeCredentials(imports, addresses, auth0);
-    const roles = await google.projectRoles(names.accountEmail);
-    if (roles.length > 0) {
-      throw checkFailed(`The service's account ${names.accountEmail} has ${roles.join(', ')} on the project, and it may have no role there. Take it away.`);
-    }
-    report.line("Check: the service's account has no role on the project: passed");
+    // Step 6. All that can refuse the run comes before the login's old password ends.
+    await this.#setUpGoogle(imports);
+    await this.#checkGoogleRoles();
     await this.#setSpendCap();
+    const versions = await this.#storeCredentials(toRemake, auth0);
     await this.#startRevision(imports, versions, auth0);
 
     // Step 7.
@@ -420,10 +417,8 @@ class ApplyRun {
     return { ownerClientId, script: { clientId: scriptClientId, clientSecret }, scriptWasRemade: credential === undefined, proven };
   }
 
-  async #storeCredentials(
-    imports: ReadonlyMap<RootName, ImportTarget[]>, addresses: NewAddresses | undefined, auth0: Auth0Result,
-  ): Promise<{ databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }> {
-    const { config, names, google, secrets, report, world } = this.#p;
+  async #setUpGoogle(imports: ReadonlyMap<RootName, ImportTarget[]>): Promise<void> {
+    const { config, names, world } = this.#p;
     for (let attempt = 1; ; attempt++) {
       try {
         await this.#root('google', 'google', imports, {
@@ -441,6 +436,27 @@ class ApplyRun {
         await world.sleep(30_000);
       }
     }
+  }
+
+  /** Who can read the credentials, or act as the service's account. OpenTofu only adds its own bindings, so one it didn't make would stay unseen. */
+  async #checkGoogleRoles(): Promise<void> {
+    const { names, google, report } = this.#p;
+    const problems = (await google.projectRoles(names.accountEmail)).map((role) => `the service's account ${names.accountEmail} has ${role} on the project`);
+    const reader = `roles/secretmanager.secretAccessor for serviceAccount:${names.accountEmail}`;
+    const { databaseUrl, directDatabaseUrl, scriptCredential } = names.secrets;
+    for (const [secret, wanted] of [[databaseUrl, [reader]], [directDatabaseUrl, [reader]], [scriptCredential, []]] as const) {
+      for (const role of await google.secretRoles(secret)) {
+        if (!(wanted as readonly string[]).includes(role)) problems.push(`the secret ${secret} has ${role}`);
+      }
+    }
+    for (const way of await google.waysToActAs(names.accountEmail)) problems.push(`the service's account ${names.accountEmail} has ${way}`);
+    if (problems.length > 0) throw checkFailed(`Google Cloud isn't as it has to be. Take these away:\n${problems.map((p) => `- ${p}`).join('\n')}`);
+    report.line("Check: the service's account has no role on the project: passed");
+    report.line('Check: only the service reads its database addresses, and nobody was given its account: passed');
+  }
+
+  async #storeCredentials(toRemake: boolean, auth0: Auth0Result): Promise<{ databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }> {
+    const { names, google, secrets, report } = this.#p;
     const store = async (secret: string, value: string | undefined): Promise<SecretVersion> => {
       if (value !== undefined) {
         const made = await google.replaceSecret(secret, value);
@@ -454,6 +470,7 @@ class ApplyRun {
     };
     const script = secrets.add(JSON.stringify({ client_id: auth0.script.clientId, client_secret: auth0.script.clientSecret }));
     await store(names.secrets.scriptCredential, auth0.scriptWasRemade ? script : undefined);
+    const addresses = toRemake ? await this.#database!.remakeAddresses() : undefined;
     return {
       databaseUrl: await store(names.secrets.databaseUrl, addresses?.pooled),
       directDatabaseUrl: await store(names.secrets.directDatabaseUrl, addresses?.direct),
@@ -469,9 +486,9 @@ class ApplyRun {
       caps = await google.spendCaps(projectNumber);
     }
     if (caps === 'unknown') throw new SetupError(EXIT.other, "Google's Budget API isn't on yet. Run apply again in some minutes.");
-    // Only possible when the API was off until this run turned it on.
+    // Only possible when the API was off until this run turned it on, so it isn't a refusal that changed nothing.
     const problem = spendCapProblem(caps, wanted);
-    if (problem !== undefined) throw refused(problem);
+    if (problem !== undefined) throw new SetupError(EXIT.other, problem);
     if (caps.length === 0) {
       await google.makeSpendCap(wanted);
       report.line(`Set a spend cap on Cloud Run in ${config.google.project}: ${wanted} a month, in the billing account's currency.`);

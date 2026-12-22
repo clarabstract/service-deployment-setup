@@ -47,6 +47,8 @@ function ruleBroken(kind: string, node: Node): string | undefined {
       return options(node['options']).some(({ name }) => MEMBERSHIP_OPTIONS.has(String(name)))
         ? 'grants a role, and only the setup grants rights'
         : undefined;
+    case 'AlterExtensionContentsStmt':
+      return 'changes what an extension owns, which the check of SECURITY DEFINER functions goes by';
     case 'CopyStmt':
       return node['filename'] === undefined && node['is_program'] !== true
         ? 'copies to or from the client, which sends nothing but the file itself'

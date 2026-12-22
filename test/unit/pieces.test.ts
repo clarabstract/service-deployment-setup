@@ -127,6 +127,7 @@ test('a description is held to the contract', () => {
   for (const change of [
     { audiencePath: '/' }, { schemas: ['service_deployment_setup'] }, { schemas: [] }, { roles: [{ name: 'CHAT' }] }, { scopes: { read: 'a', write: 'a' } },
     { settings: without('trustedIssuers') }, { settings: [...DESCRIPTION.settings, { setting: 'mail', variable: 'MAIL', required: true }] }, { surfaces: undefined },
+    { settings: DESCRIPTION.settings.map((s) => (s.setting === 'publicAddress' ? { ...s, variable: 'K_SERVICE' } : s)) },
   ]) {
     assert.throws(() => checkDescription({ ...DESCRIPTION, ...change }), { code: 2 }, JSON.stringify(change));
   }

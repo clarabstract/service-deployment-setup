@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Sql } from 'postgres';
-import { loginProblems } from '../../src/database/login-rights.ts';
 import type { MigrationFile } from '../../src/database/migration-files.ts';
 import { ServiceDatabase } from '../../src/database/service-database.ts';
 import { clusterSql, createTestDatabase, type TestDatabase } from '../support/cluster.ts';
@@ -91,7 +90,7 @@ test('a second run changes nothing and leaves no mark', async () => {
   assert.equal(await first.isMarkedChanged(), true);
   await first.clearMark();
   const second = await setUp([]);
-  assert.deepEqual(second.changes, []);
+  assert.deepEqual(second.takeChanges(), []);
   assert.equal(await second.isMarkedChanged(), false);
 });
 
@@ -149,6 +148,7 @@ const wrong: [string, string, RegExp][] = [
   ['a column right', `GRANT UPDATE (code) ON app.country TO "${LOGIN}"`, /UPDATE on column app\.country\.code/],
   ['a right to grant', `GRANT SELECT ON app.country TO "${LOGIN}" WITH GRANT OPTION`, /may grant/],
   ['a right outside the named schemas', `CREATE SCHEMA other; CREATE TABLE other.t (i int); GRANT SELECT ON other.t TO "${LOGIN}"`, /right on table other\.t/],
+  ['a right through PUBLIC outside the named schemas', 'CREATE SCHEMA other; CREATE TABLE other.t (i int); GRANT SELECT ON other.t TO PUBLIC', /SELECT on other\.t through PUBLIC/],
   ['a right on the record', 'GRANT USAGE ON SCHEMA service_deployment_setup TO PUBLIC', /USAGE on schema service_deployment_setup/],
   ['a definer function', "CREATE FUNCTION app.d() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'select 1'", /app\.d\(\) is SECURITY DEFINER/],
   ['a lost right', `REVOKE DELETE ON app.item FROM "${LOGIN}"`, /lacks DELETE/],
@@ -172,11 +172,11 @@ test('a password in a failed statement is not in the error', async () => {
   });
 });
 
-test('ending the login’s sessions', async () => {
-  const service = await setUp([migration(TABLES)]);
-  const login = db.connect(LOGIN, { password: 'aB3-xyz_12345', max: 1 });
-  await login`select 1`;
-  const left = await service.endLoginSessions();
-  assert.ok(left === 0 || left === 1);
-  assert.deepEqual(await loginProblems(owner, target), []);
+test('a database default can’t make the server read a file’s strings differently', async () => {
+  const sql = String.raw`SELECT 'x\' || ' ; COMMIT; CREATE TABLE public.escaped (id int); BEGIN; SELECT ' || ' ';`;
+  await setUp([migration(TABLES)]);
+  await db.asSuperuser(`ALTER DATABASE "${db.name}" SET standard_conforming_strings = off`);
+  const fresh = db.connect(ownerRole, { max: 1, prepare: false });
+  await new ServiceDatabase(fresh, target).migrate([{ name: '0009_escape.sql', sql, hash: 'h' }]);
+  assert.equal((await owner`select 1 from pg_class where relname = 'escaped'`).length, 0);
 });

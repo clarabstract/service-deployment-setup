@@ -292,6 +292,37 @@ test('a role on the project for the service’s account is code 5', async () => 
   assert.match(result.err, /roles\/viewer/);
 });
 
+test('a role on a secret, or a key of the service’s account, is code 5', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  const secret = `${w.name}-script-credential`;
+  w.google.roles.set(secret, [{ role: 'roles/secretmanager.secretAccessor', members: ['allAuthenticatedUsers'] }]);
+  const read = await w.apply();
+  assert.equal(read.code, 5);
+  assert.match(read.err, /script-credential has roles\/secretmanager\.secretAccessor for allAuthenticatedUsers/);
+  w.google.roles.delete(secret);
+  w.google.accountKeys = ['abc'];
+  const key = await w.apply();
+  assert.equal(key.code, 5);
+  assert.match(key.err, /the key abc/);
+});
+
+test('a run that fails before the end leaves the running service its password', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  const url = w.secret('database-url');
+  await w.database.asSuperuser('CREATE TABLE public.open (id int); GRANT SELECT ON public.open TO PUBLIC');
+  const result = await w.apply('--remake', 'database');
+  assert.equal(result.code, 5);
+  assert.match(result.err, /SELECT on public\.open through PUBLIC/);
+  assert.equal(w.secret('database-url'), url);
+  const service = w.database.connect(`${w.name}-login`, { password: new URL(url).password, max: 1 });
+  await service`select 1`;
+  await w.database.asSuperuser('DROP TABLE public.open');
+  assert.equal((await w.apply('--remake', 'database')).code, 0);
+  assert.notEqual(w.secret('database-url'), url);
+});
+
 test('a new API replaces the old one last, and a run that fails leaves it', async () => {
   const w = await makeWorld();
   await w.apply();

@@ -41,6 +41,7 @@ test('SQL a migration may not hold', async () => {
     'grant select on t to x', 'grant a to b', 'create schema s create table t(i int) grant select on t to x',
     'alter default privileges grant select on tables to x', 'alter default privileges revoke all on tables from x',
     'create role a in role b', 'create role a role b', 'create role a admin b', 'alter group g add user u',
+    'alter extension x add function f()', 'alter extension x drop table t',
     'copy t from stdin', 'copy t to stdout', '\\d', 'selec 1',
   ]) {
     assert.notDeepEqual(await migrationProblems(sql), [], sql);

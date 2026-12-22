@@ -269,6 +269,21 @@ export class GoogleCloud {
       .map((binding) => binding.role);
   }
 
+  /** Who has a role on a secret itself, as `<role> for <member>`. */
+  async secretRoles(secret: string): Promise<string[]> {
+    return rolesIn(await this.#apis.secretManager.get(`/projects/${this.#project}/secrets/${secret}:getIamPolicy?options.requestedPolicyVersion=3`));
+  }
+
+  /** Every way to act as an account that is given on the account itself: roles, and keys someone made. */
+  async waysToActAs(email: string): Promise<string[]> {
+    const account = `/projects/${this.#project}/serviceAccounts/${email}`;
+    const [policy, keys] = await Promise.all([
+      this.#apis.iam.request('POST', `${account}:getIamPolicy?options.requestedPolicyVersion=3`),
+      this.#apis.iam.get(`${account}/keys?keyTypes=USER_MANAGED`),
+    ]);
+    return [...rolesIn(policy), ...((keys['keys'] ?? []) as { name: string }[]).map((key) => `the key ${last(key.name)}`)];
+  }
+
   async logExclusionExists(name: string): Promise<boolean> {
     return (await this.#ifOn(undefined, () => this.#apis.logging.find(`/projects/${this.#project}/exclusions/${name}`))) !== undefined;
   }
@@ -304,14 +319,14 @@ export class GoogleCloud {
       const budgets = await this.#pages<any>(this.#apis.budgets, `/${account}/budgets?pageSize=100&scope=${encodeURIComponent(`projects/${projectNumber}`)}`, 'budgets');
       const projects = [`projects/${projectNumber}`, `projects/${this.#project}`];
       return budgets
-        .filter((b) => b.spendCap?.inputState !== undefined || b.spendCap?.outputState !== undefined)
+        .filter((b) => capState(b) !== undefined)
         .filter((b) => (b.budgetFilter?.projects ?? []).some((p: string) => projects.includes(p)))
         .filter((b) => (b.budgetFilter?.services ?? []).includes(CLOUD_RUN))
         .map((b) => ({
           name: String(b.name),
           amount: amountOf(b.amount?.specifiedAmount),
           currency: String(b.amount?.specifiedAmount?.currencyCode ?? ''),
-          lifted: (b.spendCap.outputState ?? b.spendCap.inputState) === 'AWAITING_NEXT_PERIOD',
+          lifted: capState(b) === 'AWAITING_NEXT_PERIOD',
         }));
     });
   }
@@ -333,3 +348,11 @@ export class GoogleCloud {
     });
   }
 }
+
+const CAP_STATES = ['CONFIGURED', 'ENFORCED', 'AWAITING_NEXT_PERIOD'];
+/** A budget's cap as it stands, or undefined when it has none that counts. */
+const capState = (budget: any): string | undefined =>
+  [budget.spendCap?.outputState, budget.spendCap?.inputState].find((state) => CAP_STATES.includes(state));
+
+const rolesIn = (policy: any): string[] =>
+  ((policy['bindings'] ?? []) as { role: string; members?: string[] }[]).flatMap(({ role, members }) => (members ?? []).map((member) => `${role} for ${member}`));

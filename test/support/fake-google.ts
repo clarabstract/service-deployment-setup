@@ -32,6 +32,9 @@ export class FakeGoogle {
   logs: Row[] = [];
   /** Every change of ingress, in order. */
   readonly ingressChanges: string[] = [];
+  /** Roles on one secret or account, by its name. */
+  roles = new Map<string, Row[]>();
+  accountKeys: string[] = [];
   faults = { ingressFails: false };
 
   service(region = 'us-west1', name = 'wish-service'): FakeService | undefined {
@@ -87,6 +90,7 @@ export class FakeGoogle {
       case 'secretmanager.googleapis.com': {
         const rest = path.replace(/^\/v1\/projects\/[^/]+\/secrets/, '');
         if (rest === '') return json(200, { secrets: [...this.secrets.keys()].map((s) => ({ name: `projects/${this.number}/secrets/${s}` })) });
+        if (rest.endsWith(':getIamPolicy')) return json(200, { bindings: this.roles.get(rest.slice(1, -':getIamPolicy'.length)) });
         m = /^\/([^/:]+)(?:(:addVersion)|\/versions(?:\/(\d+):(access|destroy))?)?$/.exec(rest);
         const versions = this.secrets.get(m?.[1] ?? '');
         if (m === null || versions === undefined) return missing();
@@ -104,6 +108,8 @@ export class FakeGoogle {
         return json(200, { createTime: '2026-01-02T03:04:05Z' });
       }
       case 'iam.googleapis.com':
+        if (path.endsWith(':getIamPolicy')) return json(200, { bindings: this.roles.get(path.slice(path.lastIndexOf('/') + 1, -':getIamPolicy'.length)) });
+        if (path.endsWith('/keys')) return json(200, { keys: this.accountKeys.map((key) => ({ name: `a/keys/${key}` })) });
         return this.accounts.has(path.slice(path.lastIndexOf('/') + 1)) ? json(200, {}) : missing();
       case 'logging.googleapis.com':
         if (path === '/v2/entries:list') return json(200, { entries: this.logs });

@@ -37,6 +37,8 @@ export class DatabaseStep {
   readonly #neon: NeonDatabase;
   readonly #owner: ReturnType<Connect>;
   readonly #service: ServiceDatabase;
+  /** The password of a login this run made, which nobody has used yet. */
+  #firstPassword: string | undefined;
 
   private constructor(options: DatabaseStepOptions, neon: NeonDatabase, owner: ReturnType<Connect>) {
     this.#o = options;
@@ -67,22 +69,34 @@ export class DatabaseStep {
     return pendingMigrations(this.#o.files, await this.#service.appliedMigrations());
   }
 
-  /** Step 5, up to the read-back. Gives the login's addresses if they had to be made again. */
-  async setUp(remake: boolean): Promise<NewAddresses | undefined> {
+  /**
+   * Step 5, up to the read-back. Says whether the login's addresses have to
+   * be made again. A login that is there keeps its password until then, so a
+   * run that ends in between leaves the service that is answering as it was.
+   */
+  async setUp(remake: boolean): Promise<boolean> {
     const pending = await this.pending();
     try {
       await this.#service.prepareRecord();
       await this.#service.migrate(pending);
       await this.#service.requireSchemas();
       await this.#service.makeKeyTable();
-      const made = remake || !(await this.#addressesWork()) ? await this.#remakeLogin() : undefined;
+      const toRemake = remake || !(await this.#addressesWork());
+      if (!(await this.#service.loginExists())) {
+        this.#firstPassword = this.#o.secrets.add(newPassword());
+        await this.#service.setLoginPassword(this.#firstPassword);
+      }
       await this.#service.setLoginSettings();
       await this.#service.setRights();
       await this.#service.checkRights();
-      return made;
+      return toRemake;
     } finally {
-      for (const change of this.#service.changes) this.#o.report.line(`Database: ${change}.`);
+      this.#tellChanges();
     }
+  }
+
+  #tellChanges(): void {
+    for (const change of this.#service.takeChanges()) this.#o.report.line(`Database: ${change}.`);
   }
 
   isMarkedChanged(): Promise<boolean> {
@@ -128,12 +142,17 @@ export class DatabaseStep {
     return true;
   }
 
-  async #remakeLogin(): Promise<NewAddresses> {
+  /**
+   * Gives the login a new password, which ends the old one at once, and gives
+   * its addresses for Secret Manager. The endpoint is then restarted: its
+   * pooler can hold a client that no list of the database's sessions shows.
+   */
+  async remakeAddresses(): Promise<NewAddresses> {
     const { secrets, neon, report } = this.#o;
-    const password = secrets.add(newPassword());
-    const existed = await this.#service.loginExists();
-    await this.#service.setLoginPassword(password);
-    if (existed && (await this.#service.endLoginSessions()) > 0) {
+    const password = this.#firstPassword ?? secrets.add(newPassword());
+    if (this.#firstPassword === undefined) {
+      await this.#service.setLoginPassword(password);
+      this.#tellChanges();
       await neon.restart(this.#neon);
       report.line("Restarted the database's endpoint, to end the login's old sessions.");
       await this.#reachAgain();

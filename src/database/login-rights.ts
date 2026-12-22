@@ -239,11 +239,34 @@ export async function loginProblems(db: Db, target: RightsTarget): Promise<strin
   // Rights given to the login itself anywhere the comparison above doesn't look.
   const seen = new Set(held.filter((h) => h.through === 'login').map((h) => h.oid));
   const elsewhere = await db<{ oid: string; object: string }[]>`
-    select d.objid::text as oid, pg_catalog.pg_describe_object(d.classid, d.objid, d.objsubid) as object
+    select d.objid::text as oid,
+      case when d.dbid in (0, (select oid from pg_catalog.pg_database where datname = current_database()))
+        then pg_catalog.pg_describe_object(d.classid, d.objid, d.objsubid) else 'something in another database' end as object
     from pg_catalog.pg_shdepend d
-    where d.refclassid = 'pg_catalog.pg_authid'::regclass and d.refobjid = ${role.oid}::oid and d.deptype = 'a'
-      and d.dbid in (0, (select oid from pg_catalog.pg_database where datname = current_database()))`;
-  for (const { oid, object } of elsewhere) if (!seen.has(oid)) problems.push(`the login has a right on ${object}`);
+    where d.refclassid = 'pg_catalog.pg_authid'::regclass and d.refobjid = ${role.oid}::oid and d.deptype = 'a'`;
+  for (const { oid, object } of elsewhere) if (!seen.has(oid) || object === 'something in another database') problems.push(`the login has a right on ${object}`);
+
+  // What PUBLIC may do in the other schemas, beyond Postgres's own defaults and what extensions bring.
+  const open = await db<{ right: string; object: string }[]>`
+    with other as (
+      select oid, nspname, nspacl from pg_catalog.pg_namespace
+      where nspname !~ '^pg_' and nspname <> 'information_schema' and nspname <> all(${[...target.schemas, SETUP_SCHEMA]})
+    ), object as (
+      select 'pg_namespace'::regclass as catalog, oid, 'schema ' || nspname as object, nspacl as acl from other
+      union all
+      select 'pg_class'::regclass, c.oid, n.nspname || '.' || c.relname, c.relacl
+      from pg_catalog.pg_class c join other n on n.oid = c.relnamespace where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+      union all
+      select 'pg_class'::regclass, c.oid, 'column ' || n.nspname || '.' || c.relname || '.' || a.attname, a.attacl
+      from pg_catalog.pg_attribute a join pg_catalog.pg_class c on c.oid = a.attrelid join other n on n.oid = c.relnamespace
+      where not a.attisdropped
+    )
+    select x.privilege_type as right, o.object from object o cross join lateral pg_catalog.aclexplode(o.acl) x
+    where x.grantee = 0 and not (o.catalog = 'pg_namespace'::regclass and x.privilege_type = 'USAGE')
+      and not exists (select 1 from pg_catalog.pg_depend d
+        where d.classid = o.catalog and d.objid = o.oid and d.refclassid = 'pg_catalog.pg_extension'::regclass and d.deptype = 'e')
+    order by 2, 1`;
+  for (const { right, object } of open) problems.push(`the login has ${right} on ${object} through PUBLIC`);
 
   const definers = await db<{ name: string }[]>`
     select p.oid::regprocedure::text as name from pg_catalog.pg_proc p

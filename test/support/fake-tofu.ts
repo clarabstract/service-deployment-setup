@@ -157,6 +157,11 @@ export class FakeTofu implements Infrastructure {
     for (const [key, name] of Object.entries(v['secrets'] as Record<string, string>)) {
       upsert(`google_secret_manager_secret.service["${key}"]`, () => g.secrets.has(name), () => (g.secrets.set(name, []), name));
     }
+    for (const key of ['database_url', 'direct_database_url']) {
+      const bindings = g.roles.get(v['secrets'][key]) ?? [];
+      const member = `serviceAccount:${email}`;
+      if (!bindings.some((b) => b['members'].includes(member))) g.roles.set(v['secrets'][key], [...bindings, { role: 'roles/secretmanager.secretAccessor', members: [member] }]);
+    }
     upsert('google_logging_project_exclusion.requests', () => g.exclusions.has(v['log_exclusion']), () => (g.exclusions.add(v['log_exclusion']), v['log_exclusion']));
     return undefined;
   }

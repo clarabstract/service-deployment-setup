@@ -65,11 +65,15 @@ first run on real accounts has to settle:
 - **OpenTofu:** that the configurations under `infra` are valid with the pinned
   providers, that an import and a change work in one `apply`, and that a
   write-only secret is sent when only its version changes. There are no
-  dependency lock files, so provider checksums aren't pinned.
+  dependency lock files, so provider checksums aren't pinned. After the first
+  run, search every `*.tfstate` and its backup in `state-dir` for each of the
+  credentials: that none is in them rests on the providers' documentation.
 - **Neon:** that Node's own certificate list trusts its servers under
   `verify-full`, the error code for a wrong password on the direct and the
-  pooled address, what its API calls the free plan, and that its provider, a
-  beta, can import a project.
+  pooled address, what its API calls the free plan, that its provider, a
+  beta, can import a project, that restarting the endpoint ends sessions held
+  by its pooler too, and that a new database has no `SECURITY DEFINER` function
+  outside an extension, which would end every run with code `5`.
 - **Auth0:** what it answers to a scope that wasn't granted, to an app with no
   grant and to a refused registration; whether the listed Management API scopes
   are enough for its provider; and what a new tenant answers for Rules and
