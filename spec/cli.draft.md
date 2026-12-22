@@ -66,7 +66,7 @@ The owner sees to these, which the setup doesn't do:
 | --- | --- | --- | --- | --- |
 | `init` | one of the three | none | Writes `<config>` with every key, its explanation, and three new IDs for `owner.user-id`, `owner.household-id` and `script.user-id`. Refuses with code `2` if the file exists. Needs no environment and contacts nobody | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `apply` | one of the three | none | Sets the service up, or brings it in line with the config, the code and `--image`. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `confirm-sign-in` | one of the three | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second login that isn't the owner's. Last, the owner types `yes` to confirm that their Auth0 user has no linked identity they don't control, and that nothing on the tenant links accounts automatically. Needs no environment | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `confirm-sign-in` | one of the three | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second login that isn't the owner's. Last, the owner types `yes` to confirm that their Auth0 user has no linked identity they don't control, and that nothing on the tenant links accounts automatically. Of the environment it uses only `GOOGLE_OAUTH_ACCESS_TOKEN` | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--image <ref>` | with `apply` | none | The service's image, by digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in both of the login's addresses, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
@@ -74,16 +74,16 @@ The owner sees to these, which the setup doesn't do:
 
 ## Environment
 
-The credentials `apply` runs with. They are read from the environment
-only, never from an argument or the config, and are used for this run
-and not kept. No child process that loads the service's code gets
-any of them.
+The credentials the commands run with. They are read from the
+environment only, never from an argument or the config, and are used
+for this run and not kept. No child process that loads the service's
+code gets any of them.
 
 | Variable | Required | Meaning | Serves |
 | --- | --- | --- | --- |
 | `AUTH0_CLIENT_ID` | with `apply` | The Auth0 app the setup calls the Management API as | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `AUTH0_CLIENT_SECRET` | with `apply` | That app's secret. Its grant lists exactly the scopes the setup uses, which `init` lists in a comment in `<config>`. The run is refused if one is missing, if there are others, or if it has `read:client_keys` or `read:client_credentials` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
-| `GOOGLE_OAUTH_ACCESS_TOKEN` | with `apply` | A short-lived access token of the owner's, such as `gcloud auth print-access-token` prints. For the spend cap it needs only `resourcemanager.projects.get`, `billing.resourcebudgets.read`, `billing.resourcebudgets.write` and `billing.resourcebudgets.configureSpendCap` on the project, and never Billing Account Administrator | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `GOOGLE_OAUTH_ACCESS_TOKEN` | with `apply`, and wanted by `confirm-sign-in` | A short-lived access token of the owner's, such as `gcloud auth print-access-token` prints. For the spend cap it needs only `resourcemanager.projects.get`, `billing.resourcebudgets.read`, `billing.resourcebudgets.write` and `billing.resourcebudgets.configureSpendCap` on the project, and never Billing Account Administrator. `confirm-sign-in` uses it for one thing, to close the service if a stranger gets in. Without it, it says before the first sign-in that it couldn't do that | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `NEON_API_KEY` | with `apply` | A Neon API key that may make projects in `neon.organization` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `AUTH0_DEBUG` | no | Debug logging, which can print credentials. The setup removes them from what it starts | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 
@@ -230,8 +230,9 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
 - `<config>`: by `init` only.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `state-dir`: the OpenTofu state and its backup, a lock while a run
-  is using it, the config that `apply` last ended with `0` for, and
-  the record of the last sign-in check. No credential is in any of
+  is using it, the config of the last `apply` that passed every
+  check it could make without calling the service, the sign-in
+  record and the failed sign-in record. No credential is in any of
   them, nor in a plan file, encrypted or not.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the sign-in record`: by `confirm-sign-in`, in `state-dir`, only
@@ -239,7 +240,12 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   was passed for: `owner.auth0-user-id`, `owner.user-id`,
   `owner.household-id`, the owner's app, the namespace, the audience
   and the stub's code. `apply` reports the stub as proven only while
-  all of these are still the same.
+  all of these are still the same and no failed sign-in record is
+  newer.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `the failed sign-in record`: by `confirm-sign-in`, in `state-dir`,
+  when the second login's token holds a claim in the namespace. It
+  holds the date and what was found, and no token.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: the API`: its identifier is the audience. Its scopes are the
   two the description gives. User access and client access are both
@@ -345,17 +351,23 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   Manager and the others are plain values. With a custom domain, a
   Cloud Run domain mapping too.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `Google Cloud: closing the service`: `apply` sets the Cloud Run
-  service to take no traffic from the internet, then ends with code
-  `5`, when a check finds a way in for a stranger: something the
-  check from outside expects to be refused gets through, or the
-  read-back of Auth0 finds a grant, Action, Rule or Hook that is
-  neither the setup's nor in `auth0.known-items`. It stays closed
-  until an `apply` whose checks all pass. That run first makes every
-  check that needs no call to the service, then opens it, makes the
-  calls, and closes it again if one that should be refused gets
-  through or any of them fails. A check that couldn't run never
-  closes a service that was open.
+- `Google Cloud: closing the service`: the Cloud Run service is set to
+  take no traffic from the internet, and the run ends with code `5`,
+  when a check finds a way in for a stranger. `apply` does so when
+  something the check from outside expects to be refused gets through,
+  or the read-back of Auth0 finds a grant, Action, Rule or Hook that
+  is neither the setup's nor in `auth0.known-items`. `confirm-sign-in`
+  does so when it writes the failed sign-in record. If it can't, for
+  want of a token or otherwise, it says plainly that the service is
+  open to a stranger and that the owner has to close it. A closed
+  service is opened by an `apply`, for the checks that call it, once
+  every other check has passed. It is closed again before the run ends
+  if any check fails. While the failed sign-in record is newer than
+  the sign-in record, `apply` doesn't open the service, closes it if
+  it is open, makes no call to it, says why and ends with code `5`. So
+  after that a `confirm-sign-in` has to pass, and then an `apply`. A
+  service that is open when a run starts is never closed only to run
+  the checks, nor because a check couldn't run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Google Cloud: the spend cap`: one monthly cap on Cloud Run for the
   project, of 1 in the billing account's currency, shared by every
@@ -397,33 +409,42 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   role `CHAT` alone, for this audience. For the second login's token
   the check gives `unauthenticated`, and the token holds no claim
   whose name starts with the namespace. A second login that is the
-  owner's fails the check. It listens on `127.0.0.1` only, and only
-  while it waits for a sign-in, and fails if it can't have port 8976.
-  Each sign-in has a fresh `state`, which it checks. The second login
-  asks for no refresh token. At the end the owner's refresh tokens are
-  revoked. Before that it tells the owner that, if Auth0's Refresh
-  Token Revocation Deletes Grant setting is on, this also ends their
-  other refresh tokens for the same app and audience, such as a
-  working chat sign-in.
+  owner's, or that gets no token, fails the check. It listens on
+  `127.0.0.1` only, and only while it waits for a sign-in, and fails
+  if it can't have port 8976. Each sign-in has a fresh `state`, which
+  it checks. The second login asks for no refresh token. The owner's
+  latest refresh token is revoked when the check ends, however it
+  ends. If that fails, it says so and where in Auth0 to do it. Before
+  the first sign-in it tells the owner that, if Auth0's Refresh Token
+  Revocation Deletes Grant setting is on, this also ends their other
+  refresh tokens for the same app and audience, such as a working chat
+  sign-in.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `the service's own token check`: `authenticate` of the check that
   `createTokenCheck` makes, from the copy of jwt-tenant-auth that the
   service in `service.folder` has installed, in production mode. It
   gets the audience, the issuer, the namespace and the keys at
   `https://<auth0.domain>/.well-known/jwks.json` from the setup, never
-  from the description, and no `Tenant-Id` header. It finds a caller
-  only when its result is `ok`. It runs in a child process that gets
-  one access token, through standard input, and never a refresh token,
-  a secret or a variable under Environment, and that ends with the
-  check. Decoding a token never replaces the token check. For the
-  script's token and both of the owner's, after the check finds the
-  caller, the setup decodes the token and sees that the household is
-  marked as the default tenant. The second login's token, received
-  straight from Auth0 in this run, must give `unauthenticated` from
-  the check. The setup also decodes it and sees that its issuer is the
-  tenant's, its audience includes the service's, it hasn't expired,
-  its subject isn't `owner.auth0-user-id`, and no claim's name starts
-  with the namespace.
+  from the description, and no `Tenant-Id` header. `createTokenCheck`
+  is first run on these before step 4 of `apply`, and settings it
+  refuses end the run with code `2`. It finds a caller only when its
+  result is `ok`. It runs in a child process that gets one access
+  token, through standard input, and never a refresh token, a secret
+  or a variable under Environment, and that ends with the check.
+  Decoding a token never replaces the token check. For the script's
+  token and both of the owner's, after the check finds the caller, the
+  setup decodes the token and sees that the household is marked as the
+  default tenant, and that the claims in the namespace are the three
+  of the stub's contract, with the expected values, and no others. The
+  second login's token, received straight from Auth0 in this run, must
+  give `unauthenticated` from the check. The setup also decodes it and
+  sees that its issuer is the tenant's, its audience includes the
+  service's, it hasn't expired, its subject isn't
+  `owner.auth0-user-id`, and no claim's name starts with the
+  namespace. If the keys can't be fetched, it tries again, and if they
+  still can't the check couldn't run. A token is only ever held in
+  memory: it is in no file, argument, environment variable, OpenTofu
+  value or output.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `nothing else`: no change to the service's code, schema or
   migrations, no image built, and nothing written to any repo.
@@ -437,7 +458,7 @@ and the next `apply` carries on from there.
 | Code | Meaning | Serves |
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` has ended with `0` for this config. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; the cap has tripped this month; something has a name the setup needs and it has no record of making it; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute or a right beyond Writes, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. A custom domain whose certificate isn't ready after 15 minutes ends this way too | @spec(framework-runtime:requirements.deploy.only-intended-callers) |

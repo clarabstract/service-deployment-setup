@@ -29,7 +29,7 @@ Runner notes 1 and 2 are consistent with the plan. They weren't checked against 
 - **D2. The service's login is made with SQL,** not Neon's API, console or provider role resource. Roles made those ways join `neon_superuser`, which has `BYPASSRLS`. The login isn't a member of any other role, has no `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, `TEMPORARY` or schema `CREATE`, and gets only the table rights it needs. The setup revokes `TEMPORARY` from `PUBLIC`.
 - **D3. [plan] The direct address given to the service carries the service's login,** never the migration login. Both addresses come from one endpoint. The plan's "the direct one for migrations and the startup wall check" can be read as one shared secret. Reword: "the pooled and direct database addresses for the service's login, and a direct one for migrations".
 - **D4. Own identity on Google Cloud.** The service runs as its own service account, with no project roles and read access only to its own secrets.
-- **D5. The billing stop has only the rights it needs:** unlink billing from its own project. Not Billing Account Administrator, which Google's example grants. Its trigger isn't public.
+- **D5.** Retired on 2026-12-22 and replaced by D8 (see below): there is no billing stop any more.
 - **D6. Migrate, then start a new revision,** so the wall check runs against the migrated tables before it serves. If the check fails, the run fails and the earlier revision isn't called good.
 - **D7. The service starts in production mode.** The setup never sets a development or testing setting, and deploys the image by digest.
 
@@ -99,3 +99,229 @@ The owner's part needs a browser, so it is a manual step. This fits O3, which al
 Plan. A11 already bars Actions, Rules and Hooks that link accounts. Add to A14:
 
 > At the same time, the owner confirms in Auth0 that their user has no linked identity they don't control, and that nothing links accounts automatically.
+
+
+Copied as written from the security review of 2026-12-16, whose decisions are final. Ones marked [plan] are already in the plan. Not to be edited. The review of 2026-12-22, further down, amends V1, keeps V8 in a new form as T4, and replaces L3 to L5 with K3 and K4.
+
+## Answers to the two questions
+
+**1. No, "as the least" isn't enough: the plan should name D2's other rules.** They belong in the setup's own `owns` line, because most of them are the setup's and not pg-tenant-guard's. The startup wall check lets through a login that breaks D2. It doesn't look at `CREATEROLE`, at `CREATEDB` or at most table rights. It also accepts membership of any role that isn't a superuser, has no `BYPASSRLS` and owns no tenant table. L1 and L2 give the wording.
+
+**2. Yes, it's fine, and the token check runs in the setup's own process.**
+
+- **D1 isn't touched.** D1 keeps the *service's* code away from the setup's credentials. jwt-tenant-auth is here the setup's own dependency, loaded from the setup's own install (V1). The child process that describes the service has ended by then, and never gets a token.
+- **A real token is a credential, but using one in a run isn't keeping it.** Until it expires, whoever holds it can call the service as that caller. The no-credential-kept rule therefore covers it. Holding it in memory for the check is allowed. Writing it anywhere isn't (V5, V6).
+
+## solution-spec.connections.setup-proves-tokens
+
+**Approved with conditions.** Using the real check, and not a copy of its rules, is right. But its result alone can't prove everything A14 asks for (V4).
+
+- **V1. The setup uses its own copy of jwt-tenant-auth,** pinned in its own lock file. It never loads the copy in the service's folder, which would run the service's dependencies beside the setup's credentials. The setup reads the version the service's lock file names, as data. If the two versions differ, the stub stays reported as unproven and the output names both.
+- **V2. [plan] Use the setup's own values.** A bad dependency could make the description name another issuer, other keys or development mode. So the audience, issuer, key address and namespace come from what the setup itself configured, and the description can't replace them. The setup gives the service the same values. It passes no `mode` and none of the test hooks (`now`, `elapsed`, `fetch`).
+- **V3. The settings are checked early.** `createTokenCheck` runs on them before the setup creates anything, so a bad namespace or issuer stops the run while nothing exists.
+- **V4. [plan] Check the claims too, not only the result.** The token check can't show two things A14 requires:
+  - *The household is marked as default.* With one tenant listed and no default marked, `authenticate` still gives that tenant.
+  - *A second login's token has no claim in the namespace.* `unauthenticated` is also the result for a token that is expired, meant for another service or badly signed.
+
+  So the setup also decodes the payload of each token it got directly from Auth0 over TLS:
+  - **The script's token, and both of the owner's (from the sign-in and from the refresh):** the check must return the expected caller, with no `Tenant-Id` header sent. The claims in the namespace must be exactly the three expected, with the expected values.
+  - **Second login's token:** `iss`, `aud` and `exp` must be right for this service, the result must be `unauthenticated`, and no claim's name may start with the namespace. If Auth0 gives no token, this part is unproven, not passed.
+
+  Decoding only adds to the check and never replaces it. An `IssuerKeysUnavailableError` proves nothing: retry, then leave the stub unproven.
+- **V5. Tokens stay in memory.** No token, client secret, authorization code or PKCE verifier goes into a file, command argument, environment variable, OpenTofu value, log, error text or output. A failed check names the claim that was wrong and prints no token. The test in C4 searches for these too.
+- **V6. The owner's latest refresh token is revoked when the check ends,** whether it passed or failed, and also if the refresh step itself failed. It outlives the access token, and after a failure nobody would know it exists. If revoking fails, the run says so and tells the owner where to do it. With one Auth0 tenant setting on, revoking also ends every other refresh token the owner has for the same app and service, so their working chat connection would have to sign in again. The setup says this before the sign-in starts. Access tokens can't be revoked, so they end by expiry (one hour, A6).
+- **V7. The script's credential is read where the script itself reads it,** on each run and into memory only. The setup makes no second copy, and OpenTofu doesn't read it back (C2).
+- **V8. The sign-ins for the check are locked down.** They use the authorization code flow with PKCE and a fresh `state` that is checked on return. The redirect goes to one exact address on `127.0.0.1` (A5), where the setup listens only while it waits. That address is added to the app for the check and removed when it ends, failed or not. The second login's sign-in asks for no refresh token.
+
+**[plan]** The `uses` become:
+
+> - set up the token check in production mode, with the same settings the setup gives the service
+> - authenticate a request's headers
+> - the names and shapes of the claims, and the forms of an ID and of the claims' namespace
+
+**[plan]** In service-deployment-setup's `does-not`, replace "keep a credential past a run, or write one into its state" with:
+
+> keep past a run a credential it runs with or a token it gets for its checks, or write any credential into its state
+
+## solution-spec.connections.setup-follows-login-rules
+
+**Approved with conditions.** Taking pg-tenant-guard's list as a minimum is right: a login it refuses would stop the service from starting.
+
+- **L1. [plan] Name the setup's own rules in its `owns`.** Replace "the service's login, made without a way past the wall or the right to make tables, temporary ones included" with:
+
+  > the service's login, made with SQL and a member of no other role, with no way past the wall, no right to make roles, databases, schemas or tables, temporary ones included, and only the table rights the service needs
+
+- **L2. [plan] Reword the connection's `uses`:**
+
+  > what the startup wall check refuses in a service's login, which the setup's login must pass as well as meeting the setup's own rules
+
+- **L3. Least rights.** On tables, the login gets no more than `SELECT`, `INSERT`, `UPDATE` and `DELETE`, only on the service's own tables. It never gets `TRUNCATE`, `REFERENCES`, `TRIGGER`, `MAINTAIN`, the right to grant, or any right on the table that records migrations. Besides those it has only `CONNECT` on its database, `USAGE` on the service's schemas, and the use of sequences its tables need. If the contract gives a service a way to ask for fewer table rights, the setup grants only those.
+- **L4. Read the login back on every run,** after the migrations and before the new revision starts, because a migration can grant rights too. The run fails if the catalogue shows a role membership, `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, `REPLICATION`, or a right beyond L3 on the database, a schema, a table or a sequence, including one given through `PUBLIC`. Postgres's own catalogue schemas, and functions, are outside this comparison (L5 covers functions). The service's own startup check still runs (D6) and doesn't replace this.
+- **L5. No function that walks round the wall.** The same step fails the run if the database has a `SECURITY DEFINER` function owned by a superuser or a `BYPASSRLS` role, unless Postgres or an extension put it there. pg-tenant-guard's contract says it doesn't check these, and that such a function gets round the forced policy. The setup makes this likely: if the role that runs the migrations is made through Neon's API, it has `BYPASSRLS` through `neon_superuser`, and any function its migrations make is open to every login by default.
+
+Why the gap matters: on Postgres 15, a login with `CREATEROLE` can grant itself the role that owns the tables. Postgres also has built-in roles, such as `pg_execute_server_program`, that aren't superusers but can be used to become one. The startup check would accept a login with either.
+
+
+Copied as written from the security review of 2026-12-22, whose decisions are final. Ones marked [plan] are already in the plan, and ones marked [contract] change this package's contract. Not to be edited.
+
+| Item | Decision | Conditions |
+| --- | --- | --- |
+| Question 1: does D5 still apply? Who may lift or raise the cap, and what rights setting it needs | D5 retired, replaced by D8 | D8 |
+| billing-stop-differs-from-d5 | Settled by D8. The draft at eb2c669 already says no unlink identity is made | D8 |
+| secret-access-ops-uncapped | No change to how secrets are delivered. The cost is a stays-free matter for Clara | B1 |
+| spend-cap-coverage-unverified | Agreed, and met by the draft at eb2c669, except for one check | B2 |
+| Plan: the setup's `owns` lines on the role, login, migrations, key table and grants | Approved with conditions | K1 to K7 |
+| Plan: connections.setup-makes-key-table | Approved with conditions | K1, K2 |
+| The three key-table questions | Answered below | K1 to K7 |
+| Credentials made once, remade only when missing or broken | Approved with conditions | R1 |
+| D6 when a rerun starts no new revision | Holds, with one condition | D6a |
+| Migrations recorded in `applied_migrations` | Approved with conditions | K5 |
+| Added: the service's own token check | Approved with conditions. V1 amended | T1 to T3 |
+| Added: the sign-in check's loopback address | V8 kept in a new form | T4 |
+
+## D5, the spend cap and the rights around it
+
+**D5 is retired, not met.** D5 limited an identity that unlinks billing, and kept its trigger from being public. The setup now makes neither, so D5 has nothing to bind. Its purpose carries over to the cap:
+
+> **D8. The spend cap replaces the billing stop.**
+> - The setup makes no identity, function or trigger with any billing or budget permission.
+> - It sets the cap with the owner's own run credential, and never lifts a tripped cap or raises one.
+> - Nothing it makes can raise or remove the cap. The service's account has no role on the project (D4), and the setup reads that back on every run.
+> - Setting the cap needs only the project-level budget permissions Google lists: `resourcemanager.projects.get`, `billing.resourcebudgets.read`, `billing.resourcebudgets.write` and `billing.resourcebudgets.configureSpendCap`. The contract names these as the least the owner's credential needs, and never asks for Billing Account Administrator.
+>
+> D5 no longer applies.
+
+**Accepted, and the contract should say it in its cap entry.** Anyone can trip the cap with traffic, and then every service in the project stops answering until the next month. requirements.deploy.stays-free asks for exactly this, and the owner accepted the cap alone on 2026-12-22. That the cap covers only Cloud Run, acts after a delay and sets no limit on overage are stays-free matters for Clara.
+
+## secret-access-ops-uncapped
+
+The finding's first suggestion wouldn't help. Google says an environment-variable secret is read at instance start, and a mounted one each time the file is read. Either way, every new instance reads it at least once.
+
+- **B1.** The database addresses stay in Secret Manager. They are never written into the service's settings to save reads, because such a value lands in OpenTofu's state (against C2) and in the revision's configuration, which project viewers can read. Mounted files and pinned environment variables are equally acceptable.
+
+The draft at eb2c669 now names this third possible charge. Accepting it, or bounding it some other way, is Clara's decision.
+
+## spend-cap-coverage-unverified
+
+The draft at eb2c669 already says Google compares the cap with estimated list prices without credits, and lists what can still be charged. The remaining condition:
+
+- **B2.** The check from outside also measures the body of the refusal to a request with no token. It fails if the body is over 1 KiB. This bounds the egress strangers can cause whether or not the cap counts it. Keeping that body small is the runtime host's job, and this check is how the setup holds the host to it.
+
+## The key table, grants and migrations
+
+### Question: must the key table's SQL come from the setup's own pinned copy of the runner?
+
+**No.** Either copy is acceptable, and the contract may choose.
+
+- **K1.** The SQL is taken as a file and never by importing the runner's code. Wherever it comes from, it runs as the table owner, so it is trusted exactly as the service's migrations are. The contract says this outright. The key table gets at most what K2 allows, whatever the runner's file names.
+
+### Question: does every table get SELECT, INSERT, UPDATE and DELETE?
+
+**No.** The draft at eb2c669 grants all four on "every table" in the named schemas. That has to change.
+
+- **K2. Grants by kind of object, in the schemas the description names:**
+  - **Tenant tables** (ordinary or partitioned tables with `tenant_id`): `SELECT`, `INSERT`, `UPDATE` and `DELETE`, and the use of their sequences.
+  - **Other ordinary or partitioned tables:** `SELECT` only, since a write there is seen by every household.
+  - **Views:** `SELECT` only, and only on views with `security_invoker` on. A view without it runs as its owner, and that owner may bypass the wall.
+  - **The key table:** what the runner names, at most `SELECT` and `INSERT`, since keys are never changed or forgotten.
+  - **Materialized views, foreign tables and the migrations' record:** nothing.
+
+  Besides those, the login has only `CONNECT` on the database and `USAGE` on the named schemas, plus what `PUBLIC` has by default on Postgres's own catalogues and built-in functions. It never gets `TRUNCATE`, `REFERENCES`, `TRIGGER`, `MAINTAIN` or the right to grant.
+
+**[plan]** Replace the key-table line in the setup's `owns` with:
+
+> making the runner's key table, and making every grant to the service's login, so that no migration grants anything. The grants are: select, insert, update and delete on tenant tables in the schemas the service names, and use of their sequences; select only on those schemas' other tables and invoker-rights views; on the key table what the runner states, at most select and insert; nothing on the migrations' own record
+
+**[contract]** The draft's entry for the service's login says the same in place of "may select, insert, update and delete in every table, and may use every sequence".
+
+### Question: may a service's SQL files run as the role that owns the tables?
+
+**Yes, and that doesn't contradict tenant-wall.** That constraint says the service connects as a role that owns no tables and migrations run as *another*. The table owner is that other role, and the draft keeps its credential from the running service. The draft at eb2c669 also no longer runs any service code to migrate, which settles D1 for that step.
+
+- **K3. Revoke, re-grant, read back.** After the migrations, the setup revokes everything from the login in the named schemas, grants K2, and reads the result back. The read-back covers the database, the named schemas and every object in them. The run ends with code `5` if the login:
+  - owns any object;
+  - is a member of any role;
+  - has `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`; or
+  - holds a right beyond K2, including through `PUBLIC`.
+
+  A grant takes effect at once for the revision already serving, so code `5` ("must not be relied on") is the right outcome, not `4`. This replaces L3 and L4.
+- **K4. No `SECURITY DEFINER` function.** The run fails if the database holds a `SECURITY DEFINER` function that no extension owns, judged by its `pg_depend` entry. The contract tells service authors that no migration and no runner SQL may make one. The role that runs them is, or can become, a `BYPASSRLS` role, so such a function would get round the wall, and pg-tenant-guard doesn't check them. This replaces L5.
+- **K5. The migrations' record.**
+  - The `service_deployment_setup` schema is never one the description names. If the description names it, the run is refused.
+  - The login has no right on that schema or anything in it.
+  - If an applied file's hash differs from the one recorded, the run stops before any file runs, and that file is neither run again nor skipped.
+  - A file that is recorded but missing from the folder also stops the run.
+- **K6.** The migration files are read only from the one folder the plan names, as data, in name order. A name that leaves the folder, through a link or otherwise, is refused.
+- **K7.** The startup wall check still runs before the new revision serves (D6), and it doesn't replace K3 or K4.
+
+## Credentials made once, remade only when missing or broken
+
+**Approved with conditions.** For one owner, no routine rotation is acceptable. A suspected leak still has to be answerable.
+
+- **R1. The owner can force a remake** of each of the three credentials, by an option of `apply`. A remake voids the old credential at once: a new password on the service's login, a new Auth0 client secret, and the old Secret Manager version destroyed. A new revision then starts, so the running service stops using the old one.
+
+## D6 when a rerun starts no new revision
+
+**It holds when nothing in the database changed.** The draft at eb2c669 starts a new revision only when the image, a setting or a credential differs.
+
+- **D6a.** A run that applies any migration, or changes the key table or any grant, also starts a new revision, even with the same image. Only a new revision runs the startup wall check against the changed tables.
+
+## Added: the service's own token check
+
+The draft runs the service's own copy of jwt-tenant-auth in a child process that gets the token and none of the setup's credentials. **V1 is amended to allow this.** In such a child, D1's worry doesn't arise. A dependency that lied there could fake a pass only if the service's code were already compromised, and then no check of the setup's would help.
+
+- **T1.** The child gets only access tokens, through standard input. It never gets a refresh token or a secret, and it ends when the check ends. It gets the issuer, audience and namespace from the setup (A10, V2), never from the description.
+- **T2. [contract]** The draft says that with no `Tenant-Id` header "the tenant it finds is the default". That's not so: with one tenant listed and no default marked, the check still finds that tenant. A14 asks for the default to be marked. Replace "Decoding a token never counts as finding a caller." with:
+
+  > Decoding a token never replaces the token check. For the script's token and both of the owner's, after the check finds the caller, the setup decodes the token and sees that the household is marked as the default tenant. The second login's token, received straight from Auth0 in this run, must give `unauthenticated` from the check. The setup also decodes it and sees that its issuer is the tenant's, its audience includes the service's, it hasn't expired, its subject isn't `owner.auth0-user-id`, and no claim's name starts with the namespace.
+
+- **T3.** Before `confirm-sign-in` revokes the refresh tokens, it tells the owner one thing. With Auth0's "Refresh Token Revocation Deletes Grant" setting on, revoking also ends the owner's other refresh tokens for the same app and audience, such as a working chat sign-in.
+
+## Added: the sign-in check's loopback address
+
+The draft keeps `http://127.0.0.1:8976/callback` registered on the owner's app for good. The app is public and has no secret. A stranger can start a sign-in with its client ID, this address and their own PKCE challenge, and send the owner the link. Whatever program holds port 8976 on the owner's machine then gets a code the stranger can redeem. That program may belong to another user of the same machine. With consent skipped there is no prompt. The setup is a public package, so this can't be dismissed as a single-user PC.
+
+- **T4.** `apply` registers the address only while the stub is unproven, and the next `apply` after a sign-in record exists removes it. `confirm-sign-in` listens on `127.0.0.1` only, and only while it waits. It fails if it can't bind the port. It sends a fresh `state` and checks it. The second login asks for no refresh token.
+
+## Addendum: the 2026-12-21 choices in the draft at 58a8b3f
+
+The draft asked whether "earlier conditions stand" covers these choices. Each is ruled on here.
+
+| Choice | Ruling |
+| --- | --- |
+| Namespace derived from the address (the address followed by `/`) | Approved. It is unique per service and meets jwt-tenant-auth's namespace rules. Each of these changes the namespace, so each triggers a new sign-in check: a change of address under `--new-api`, or adding or removing a custom domain. The sign-in record already includes the namespace |
+| The setup's Auth0 credential with exactly the scopes it uses | Approved. It goes beyond A6, which asked only for no more than it uses. It keeps C2's refusal of `read:client_keys` and `read:client_credentials` |
+| The script's secret made by the setup and kept in Secret Manager | Approved. C1 allows it. The service's account can't read it (D4). It is set through a write-only route (C2). R1's forced remake covers it |
+| The resource parameter compatibility profile turned on from Auth0's default, while a tenant with dynamic registration on or a default audience is refused | Approved. A9 names the profile, and A2 and A4 call for the two refusals. The profile is tenant-wide, so stdout says the setup changed it, and the setup never turns it off again |
+| `apply` ending `0` while the stub is unproven | Approved, as A14 decided: the script's path is proven on every run, and stdout puts "unproven" first. Code `0` means only that the service is online |
+| A failed check leaving the service running | **Change required: F1** |
+| Refresh tokens ending after 15 days idle, 30 in all | Approved. They rotate (A6), and access tokens still last one hour |
+| Cloud Run's request logs not stored | Approved as an accepted risk. Refused requests leave no trace in the project, apart from what the service itself logs. That record is kept for stays-free |
+
+- **F1. A check that finds a stranger getting in closes the service.** It applies when a part of the check from outside that should be refused gets through. That covers a token for an app with no grant, an ungranted scope, a token for another API, and a registered client. It also applies when the read-back finds a grant, Action, Rule or Hook that isn't the setup's and isn't named. In those cases the run sets the Cloud Run service to take no traffic from the internet before it ends with code `5`. The next `apply` whose checks all pass opens it again. A check that merely couldn't run, such as when a vendor's API is down, still ends with code `5` and leaves the service running. Code `5` alone leaves open the very door the check found, and Auth0's settings are shared, so rolling back to the previous revision wouldn't close it.
+
+## Addendum: the key table conflict with the runner's contract
+
+The runner's contract (in the service-surfaces-host bundle) says `IDEMPOTENCY_KEY_TABLE_SQL` is an exported string. It also says the login needs `SELECT`, `INSERT` and `UPDATE` on the table, and fails `key_table_unusable` otherwise. Both conflict with K1 and K2 above, which are amended here:
+
+- **K1, amended. Where the key table's SQL comes from.** The setup takes the string from one of two places:
+  - from its own pinned copy of graphql-command-runner, imported in the setup's process, which is the setup's own dependency like any other; or
+  - from the description, printed by the child process that has none of the setup's credentials (D1).
+
+  It never imports the copy in the service's folder into a process that holds credentials. "Read as a file" is withdrawn. The SQL runs as the table owner with `search_path` set to the first schema the description names, and is trusted exactly as the service's migrations are. If the setup's copy and the service's copy differ, the service's startup check refuses the table (`key_table_unusable`), so the mismatch fails closed.
+- **K2, amended. The key table gets `SELECT`, `INSERT` and `UPDATE`,** as the runner's contract states, and never `DELETE`, `TRUNCATE` or anything else in K2's "never" list. `UPDATE` stays inside the tenant wall, since the table is a tenant table with the forced policy, so it reaches only the calling household's keys. The plan wording in K2 becomes "on the key table what the runner states, never delete", in place of "at most select and insert".
+- **K3** compares the login against K2 as amended.
+
+The runner's own text, "Running it, and the grant, are the service's migrations'", conflicts with the plan line that the setup makes the key table and every grant "so that no migration has to". The runner's contract should follow the plan. That is a note for the runner's thread, not a security condition.
+
+## Addendum: F1 in the draft at 5c780dd
+
+- **(1) Opening the service only for the checks that call it: acceptable, with an order.**
+  - If the service was closed by an earlier F1, the run opens it only after every check that doesn't call the service has passed: the Auth0 read-back, and the token refusals that need only Auth0.
+  - It opens for the calls alone, and closes again before ending if any F1 failure is found, in those calls or earlier.
+  - A service that was open at the start is never closed and reopened just to run the checks.
+- **(2) `confirm-sign-in` closes the service too.** A stranger's token carrying claims in the namespace means someone else holds the household's rights. Telling the owner isn't enough, because the service would stay open to that stranger until the owner acts.
+  - `confirm-sign-in` takes `GOOGLE_OAUTH_ACCESS_TOKEN` from the environment, as `apply` does, used for this run and not kept. It uses it for one thing only: on this failure, to set the service to take no internet traffic.
+  - It also writes a failed-check record in `state-dir`, holding no token. While that record is newer than the last passed sign-in check, `apply` keeps the service closed and reports why.
+  - The service opens again only after a later `confirm-sign-in` passes, followed by an `apply`.
+  - If the token is missing or can't close the service, `confirm-sign-in` still ends with code `5`, says plainly that the service is open to a stranger, and tells the owner to close it.
