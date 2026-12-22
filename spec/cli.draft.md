@@ -158,10 +158,15 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   `service.folder` without starting it, in a child process that has
   none of the variables under Environment. It gives the roles the
   service declares, its read scope and its write scope, its database
-  schemas, the variables the service reads its settings from, and
-  the command that runs its migrations with the variable that
-  command reads the database address from. Nothing here is asked of
-  the owner. If any of it is missing, the run ends with code `2`.
+  schemas, and the name and variable of each setting the service
+  reads, the two database addresses included. Nothing here is asked
+  of the owner. If any of it is missing, the run ends with code `2`.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the migration files`: every `.sql` file directly in the folder
+  `migrations` of `service.folder`, in the byte order of their names.
+  Each is plain SQL with no client commands, and no statement that
+  begins or ends a transaction or can't run inside one. Without the
+  folder, or with no file in it, the run ends with code `2`.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `contracts.auth0-membership-stub.cli`: the stub's one file, its
   runtime and triggers, the names of its secrets and the roles
@@ -259,11 +264,14 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   no other right, so no `TRUNCATE`. These are granted again after the
   migrations of every run, so they cover new tables.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `Neon: the service's migrations`: run as they are, by the command
-  the description gives, as the role that owns the tables, before a
-  revision starts. The child process gets that role's direct address
-  in the variable the description names, and none of the variables
-  under Environment.
+- `Neon: the service's migrations`: the setup sends each migration
+  file that hasn't been applied to the database as it is, as the
+  role that owns the tables, before a revision starts. None of the
+  service's code runs. Each file has its own transaction, which also
+  records its name and SHA-256 hash in the table
+  `service_deployment_setup.applied_migrations`. The service's login
+  has no right on that table or its schema. The first file that
+  fails stops the run, and the files before it stay applied.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Google Cloud: the credentials`: three in Secret Manager, the
   service's login's pooled address, its direct address and the
@@ -350,7 +358,7 @@ and the next `apply` carries on from there.
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` has ended with `0` for this config. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; the cap has tripped this month; something has a name the setup needs and it has no record of making it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; the cap has tripped this month; something has a name the setup needs and it has no record of making it; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. Or a part of the check from outside or the sign-in check failed or couldn't run. A custom domain whose certificate isn't ready after 15 minutes ends this way too | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
