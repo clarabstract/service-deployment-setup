@@ -1,0 +1,41 @@
+{
+  "name": "service-deployment-setup",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Puts one service built on the runtime online from its own code: its address, its Auth0 sign-in, its Neon database and its Cloud Run hosting, then checks from outside who can get in",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "service-deployment-setup": "dist/main.js"
+  },
+  "files": [
+    "dist",
+    "infra"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm run build && npm run typecheck && node --test --test-global-setup=test/support/global-setup.ts \"test/**/*.test.ts\"",
+    "test:unit": "node --test \"test/unit/*.test.ts\""
+  },
+  "dependencies": {
+    "auth0-membership-stub": "file:../auth0-membership-stub",
+    "graphql": "16.15.0",
+    "graphql-command-runner": "file:../graphql-command-runner",
+    "libpg-query": "18.3.0",
+    "postgres": "4.1.1",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@embedded-postgres/windows-x64": "18.7.0-beta.19",
+    "@types/node": "22.20.7",
+    "embedded-postgres": "18.7.0-beta.19",
+    "jwt-tenant-auth": "file:../jwt-tenant-auth",
+    "service-surfaces-host": "file:../service-surfaces-host",
+    "typescript": "6.0.3"
+  }
+}

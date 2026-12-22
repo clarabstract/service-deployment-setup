@@ -1,0 +1,257 @@
+import { type Api, VendorError } from '../http.ts';
+
+/** Exactly what the setup calls, by itself and through OpenTofu's provider. `init` lists them. */
+export const MANAGEMENT_SCOPES = [
+  'read:resource_servers', 'create:resource_servers', 'update:resource_servers', 'delete:resource_servers',
+  'read:clients', 'create:clients', 'update:clients', 'delete:clients', 'update:client_keys',
+  'read:client_grants', 'create:client_grants', 'update:client_grants', 'delete:client_grants',
+  'read:actions', 'create:actions', 'update:actions', 'delete:actions',
+  'read:connections', 'update:connections',
+  'read:tenant_settings', 'update:tenant_settings',
+  'read:rules', 'read:hooks',
+] as const;
+
+export interface Auth0Client {
+  readonly client_id: string;
+  readonly name: string;
+  readonly global?: boolean;
+  readonly is_first_party?: boolean;
+  readonly app_type?: string;
+  readonly grant_types?: readonly string[];
+  readonly callbacks?: readonly string[];
+  readonly token_endpoint_auth_method?: string;
+  readonly refresh_token?: Readonly<Record<string, unknown>>;
+  readonly client_metadata?: Readonly<Record<string, string>>;
+}
+
+export interface Auth0Api {
+  readonly id: string;
+  readonly identifier: string;
+  readonly name?: string;
+  readonly is_system?: boolean;
+  readonly scopes?: readonly { readonly value: string }[];
+  readonly signing_alg?: string;
+  readonly token_lifetime?: number;
+  readonly token_lifetime_for_web?: number;
+  readonly enforce_policies?: boolean;
+  readonly token_dialect?: string;
+  readonly skip_consent_for_verifiable_first_party_clients?: boolean;
+  readonly subject_type_authorization?: { readonly user?: { readonly policy?: string }; readonly client?: { readonly policy?: string } };
+}
+
+export interface Auth0Grant {
+  readonly id: string;
+  readonly client_id?: string;
+  readonly audience: string;
+  readonly scope?: readonly string[];
+  readonly subject_type?: string;
+  readonly allow_all_scopes?: boolean;
+  readonly default_for?: string;
+}
+
+export interface Auth0Action {
+  readonly id: string;
+  readonly name: string;
+  readonly code?: string;
+  readonly runtime?: string;
+  readonly status?: string;
+  readonly created_at?: string;
+  readonly all_changes_deployed?: boolean;
+  readonly supported_triggers?: readonly { readonly id: string; readonly version: string }[];
+  readonly dependencies?: readonly unknown[];
+  readonly secrets?: readonly { readonly name: string }[];
+  readonly deployed_version?: {
+    readonly code?: string;
+    readonly runtime?: string;
+    readonly secrets?: readonly { readonly name: string }[];
+    readonly dependencies?: readonly unknown[];
+  };
+}
+
+export interface Auth0Binding {
+  readonly id: string;
+  readonly display_name?: string;
+  readonly action: { readonly id: string; readonly name?: string };
+}
+
+export interface TenantSettings {
+  readonly default_audience?: string | null;
+  readonly resource_parameter_profile?: string;
+  readonly flags?: { readonly enable_dynamic_client_registration?: boolean };
+}
+
+export type Trigger = 'post-login' | 'credentials-exchange';
+
+const id = encodeURIComponent;
+
+/** Auth0's Management API for one tenant. */
+export class Auth0Management {
+  readonly #api: Api;
+  constructor(api: Api) {
+    this.#api = api;
+  }
+
+  async #all<T>(path: string, key: string): Promise<T[]> {
+    const found: T[] = [];
+    for (let page = 0; ; page++) {
+      const answer = await this.#api.get<any>(`${path}${path.includes('?') ? '&' : '?'}per_page=50&page=${page}&include_totals=true`);
+      const items = (Array.isArray(answer) ? answer : answer[key]) as T[] | undefined;
+      if (!Array.isArray(items)) throw new VendorError(`Auth0, GET ${path.split('?')[0]}`, 200, '', 'the answer has no list');
+      found.push(...items);
+      if (Array.isArray(answer) || typeof answer.total !== 'number' ? items.length < 50 : found.length >= answer.total || items.length === 0) {
+        return found;
+      }
+    }
+  }
+
+  settings(): Promise<TenantSettings> {
+    return this.#api.get<TenantSettings>('/tenants/settings');
+  }
+  async turnOnResourceParameter(): Promise<void> {
+    await this.#api.request('PATCH', '/tenants/settings', { resource_parameter_profile: 'compatibility' });
+  }
+
+  /** Every app but the tenant's own global one. */
+  async clients(): Promise<Auth0Client[]> {
+    return (await this.#all<Auth0Client>('/clients', 'clients')).filter((client) => client.global !== true);
+  }
+  client(clientId: string): Promise<Auth0Client | undefined> {
+    return this.#api.find<Auth0Client>(`/clients/${id(clientId)}`);
+  }
+  createClient(body: unknown): Promise<Auth0Client & { readonly client_secret?: string }> {
+    return this.#api.request('POST', '/clients', body);
+  }
+  async deleteClient(clientId: string): Promise<void> {
+    await this.#delete(`/clients/${id(clientId)}`);
+  }
+
+  /** Every API but Auth0's own. */
+  async apis(): Promise<Auth0Api[]> {
+    return (await this.#all<Auth0Api>('/resource-servers', 'resource_servers')).filter((api) => api.is_system !== true);
+  }
+  createApi(body: unknown): Promise<Auth0Api> {
+    return this.#api.request('POST', '/resource-servers', body);
+  }
+  async deleteApi(apiId: string): Promise<void> {
+    await this.#delete(`/resource-servers/${id(apiId)}`);
+  }
+
+  grants(audience: string): Promise<Auth0Grant[]> {
+    return this.#all<Auth0Grant>(`/client-grants?audience=${id(audience)}`, 'client_grants');
+  }
+  createGrant(body: unknown): Promise<Auth0Grant> {
+    return this.#api.request('POST', '/client-grants', body);
+  }
+
+  actions(): Promise<Auth0Action[]> {
+    return this.#all<Auth0Action>('/actions/actions', 'actions');
+  }
+  action(actionId: string): Promise<Auth0Action | undefined> {
+    return this.#api.find<Auth0Action>(`/actions/actions/${id(actionId)}`);
+  }
+  bindings(trigger: Trigger): Promise<Auth0Binding[]> {
+    return this.#all<Auth0Binding>(`/actions/triggers/${trigger}/bindings`, 'bindings');
+  }
+  async enabledRules(): Promise<{ readonly id: string; readonly name: string }[]> {
+    return (await this.#all<{ id: string; name: string; enabled?: boolean }>('/rules', 'rules')).filter((rule) => rule.enabled !== false);
+  }
+  async enabledHooks(): Promise<{ readonly id: string; readonly name: string }[]> {
+    return (await this.#all<{ id: string; name: string; enabled?: boolean }>('/hooks', 'hooks')).filter((hook) => hook.enabled !== false);
+  }
+
+  async connectionNamed(name: string): Promise<{ readonly id: string } | undefined> {
+    const found = await this.#all<{ id: string; name: string }>(`/connections?name=${id(name)}`, 'connections');
+    return found.find((connection) => connection.name === name);
+  }
+  async connectionClients(connectionId: string): Promise<string[]> {
+    const found: string[] = [];
+    let from = '';
+    do {
+      const page = await this.#api.get(`/connections/${id(connectionId)}/clients?take=100${from === '' ? '' : `&from=${id(from)}`}`);
+      found.push(...((page['clients'] ?? []) as { client_id: string }[]).map((client) => client.client_id));
+      from = String(page['next'] ?? '');
+    } while (from !== '');
+    return found;
+  }
+
+  async #delete(path: string): Promise<void> {
+    try {
+      await this.#api.request('DELETE', path);
+    } catch (error) {
+      if (!(error instanceof VendorError && error.status === 404)) throw error;
+    }
+  }
+}
+
+export interface TokenAnswer {
+  readonly status: number;
+  readonly accessToken: string | undefined;
+  readonly refreshToken: string | undefined;
+  /** Auth0's `scope`, when it gives one. */
+  readonly scope: string | undefined;
+  readonly error: string;
+}
+
+/** Auth0's sign-in endpoints for one tenant. No token or secret reaches an error from here. */
+export class Auth0SignIn {
+  readonly #domain: string;
+  readonly #fetch: typeof globalThis.fetch;
+  readonly #remember: (secret: string) => void;
+  constructor(domain: string, fetch: typeof globalThis.fetch, remember: (secret: string) => void) {
+    this.#domain = domain;
+    this.#fetch = fetch;
+    this.#remember = remember;
+  }
+
+  async #post(path: string, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
+    let response: Response;
+    let text: string;
+    try {
+      response = await this.#fetch(`https://${this.#domain}${path}`, {
+        method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body),
+        redirect: 'error', signal: AbortSignal.timeout(30_000),
+      });
+      text = await response.text();
+    } catch {
+      return { status: 0, body: {} };
+    }
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return { status: response.status, body: typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {} };
+    } catch {
+      return { status: response.status, body: {} };
+    }
+  }
+
+  async token(body: Record<string, unknown>): Promise<TokenAnswer> {
+    const answer = await this.#post('/oauth/token', body);
+    const textOf = (key: string): string | undefined => (typeof answer.body[key] === 'string' ? (answer.body[key] as string) : undefined);
+    for (const key of ['access_token', 'refresh_token', 'id_token']) {
+      const value = textOf(key);
+      if (value !== undefined) this.#remember(value);
+    }
+    return {
+      status: answer.status, accessToken: textOf('access_token'), refreshToken: textOf('refresh_token'), scope: textOf('scope'),
+      error: /^[a-z_]{1,60}$/.test(textOf('error') ?? '') ? textOf('error')! : '',
+    };
+  }
+
+  clientCredentials(clientId: string, clientSecret: string, audience: string, scope?: string): Promise<TokenAnswer> {
+    return this.token({
+      grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret, audience, ...(scope === undefined ? {} : { scope }),
+    });
+  }
+
+  /** Tries to register a client, as a stranger would. */
+  async register(name: string): Promise<{ status: number; clientId: string | undefined }> {
+    const answer = await this.#post('/oidc/register', { client_name: name, redirect_uris: ['https://setup-check.invalid/callback'] });
+    if (typeof answer.body['client_secret'] === 'string') this.#remember(answer.body['client_secret']);
+    return { status: answer.status, clientId: typeof answer.body['client_id'] === 'string' ? answer.body['client_id'] : undefined };
+  }
+
+  /** Whether Auth0 took the refresh token back. */
+  async revoke(clientId: string, refreshToken: string): Promise<boolean> {
+    const answer = await this.#post('/oauth/revoke', { client_id: clientId, token: refreshToken });
+    return answer.status === 200;
+  }
+}

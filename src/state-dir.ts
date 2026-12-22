@@ -1,0 +1,173 @@
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import path from 'node:path';
+import { SetupError, badInput, refused } from './setup-error.ts';
+
+/** What `confirm-sign-in` passed for. The stub is proven only while all of it is still the same. */
+export interface SignInSubject {
+  readonly ownerAuth0UserId: string;
+  readonly ownerUserId: string;
+  readonly householdId: string;
+  readonly ownerClientId: string;
+  readonly namespace: string;
+  readonly audience: string;
+  /** SHA-256 of the stub's file. */
+  readonly stubHash: string;
+}
+
+export interface SignInRecord {
+  readonly date: string;
+  readonly passedFor: SignInSubject;
+}
+
+export interface FailedSignInRecord {
+  readonly date: string;
+  readonly found: string;
+}
+
+const RECORDS = {
+  lastApply: 'last-apply.json',
+  signIn: 'sign-in.json',
+  failedSignIn: 'failed-sign-in.json',
+} as const;
+const LOCK = 'lock';
+
+function insideGitTree(folder: string): boolean {
+  for (let at = folder; ; at = path.dirname(at)) {
+    if (existsSync(path.join(at, '.git'))) return true;
+    if (path.dirname(at) === at) return false;
+  }
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** The setup's saved state for one service. Nothing written here holds a credential. */
+export class StateDir {
+  readonly folder: string;
+  #locked = false;
+
+  constructor(folder: string) {
+    this.folder = folder;
+    if (insideGitTree(folder)) {
+      throw badInput(`state-dir: ${folder} is inside a git working tree. Give a folder outside one.`);
+    }
+  }
+
+  /** Whether an earlier run left any state here. */
+  get isEmpty(): boolean {
+    return !existsSync(this.folder) || readdirSync(this.folder).every((name) => name === LOCK);
+  }
+
+  stateFile(name: string): string {
+    return path.join(this.folder, `${name}.tfstate`);
+  }
+
+  /** The names of the OpenTofu states here that start with `prefix`. */
+  stateNames(prefix: string): string[] {
+    if (!existsSync(this.folder)) return [];
+    return readdirSync(this.folder)
+      .filter((name) => name.startsWith(prefix) && name.endsWith('.tfstate'))
+      .map((name) => name.slice(0, -'.tfstate'.length))
+      .sort();
+  }
+
+  removeState(name: string): void {
+    rmSync(this.stateFile(name), { force: true });
+    rmSync(`${this.stateFile(name)}.backup`, { force: true });
+  }
+
+  /** Keeps other runs out until the function it gives is called. */
+  lock(): () => void {
+    mkdirSync(this.folder, { recursive: true });
+    const file = path.join(this.folder, LOCK);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const handle = openSync(file, 'wx');
+        writeSync(handle, String(process.pid));
+        closeSync(handle);
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+          throw new SetupError(1, `${this.folder} can't be written to (${(error as NodeJS.ErrnoException).code}).`);
+        }
+        const pid = Number(readFileSync(file, 'utf8'));
+        if (attempt > 0 || !Number.isInteger(pid) || pid <= 0 || isRunning(pid)) {
+          throw refused(`Another run is using ${this.folder}. If none is, delete ${file}.`);
+        }
+        // The run that made it is gone.
+        rmSync(file, { force: true });
+      }
+    }
+    this.#locked = true;
+    return () => {
+      if (this.#locked) rmSync(file, { force: true });
+      this.#locked = false;
+    };
+  }
+
+  #read<T>(record: keyof typeof RECORDS): T | undefined {
+    const file = path.join(this.folder, RECORDS[record]);
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw refused(`${file} can't be read.`);
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw refused(`${file} isn't as the setup wrote it.`);
+    }
+  }
+
+  #write(record: keyof typeof RECORDS, value: unknown): void {
+    mkdirSync(this.folder, { recursive: true });
+    const file = path.join(this.folder, RECORDS[record]);
+    writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 2)}\n`);
+    renameSync(`${file}.new`, file);
+  }
+
+  /** The config of the last `apply` that passed every check it could make without calling the service. */
+  lastApply<T>(): T | undefined {
+    return this.#read<T>('lastApply');
+  }
+  writeLastApply(value: unknown): void {
+    this.#write('lastApply', value);
+  }
+
+  signIn(): SignInRecord | undefined {
+    return this.#read<SignInRecord>('signIn');
+  }
+  writeSignIn(record: SignInRecord): void {
+    this.#write('signIn', record);
+  }
+
+  failedSignIn(): FailedSignInRecord | undefined {
+    return this.#read<FailedSignInRecord>('failedSignIn');
+  }
+  writeFailedSignIn(record: FailedSignInRecord): void {
+    this.#write('failedSignIn', record);
+  }
+
+  /** The failed sign-in that no passed one has followed. One of the same moment counts as newer. */
+  standingFailure(): FailedSignInRecord | undefined {
+    const failed = this.failedSignIn();
+    if (failed === undefined) return undefined;
+    const passed = this.signIn();
+    return passed !== undefined && Date.parse(passed.date) > Date.parse(failed.date) ? undefined : failed;
+  }
+
+  /** Whether the stub is proven for exactly `subject`. */
+  isProvenFor(subject: SignInSubject): boolean {
+    const record = this.signIn();
+    if (record === undefined || this.standingFailure() !== undefined) return false;
+    return (Object.keys(subject) as (keyof SignInSubject)[]).every((key) => record.passedFor?.[key] === subject[key]);
+  }
+}

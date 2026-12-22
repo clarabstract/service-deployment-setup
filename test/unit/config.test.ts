@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { workOutAddress } from '../../src/address.ts';
+import { parseConfig, redirectUrlProblem, serviceNameProblem } from '../../src/config.ts';
+import { SetupError } from '../../src/setup-error.ts';
+import { isWireId, newWireId } from '../../src/wire-id.ts';
+
+const A = '01jdq8m2k4t9v6x3c5b7n0p2r4';
+const B = '01jdq8m2k4t9v6x3c5b7n0p2r5';
+const C = '01jdq8m2k4t9v6x3c5b7n0p2r6';
+const yaml = (extra = '', script = C): string => `
+service: { folder: ./svc }
+state-dir: ./state
+google: { project: my-project }
+neon: { organization: org-abc-123 }
+auth0: { domain: example.eu.auth0.com }
+owner:
+  auth0-user-id: auth0|abc
+  connection: Username-Password-Authentication
+  user-id: ${A}
+  household-id: ${B}
+  redirect-urls: [https://claude.ai/api/mcp/auth_callback]
+script: { user-id: ${script} }
+${extra}`;
+
+const refusal = (source: string): string => {
+  try {
+    parseConfig(source, '/base');
+  } catch (error) {
+    assert.ok(error instanceof SetupError);
+    assert.equal(error.code, 2);
+    return error.message;
+  }
+  return assert.fail('accepted');
+};
+
+test('defaults are the contract’s', () => {
+  const config = parseConfig(yaml(), '/base');
+  assert.equal(config.google.region, 'us-west1');
+  assert.equal(config.google.spendCap, 1);
+  assert.equal(config.auth0.allFirstPartyAppsAreMine, false);
+  assert.deepEqual(config.auth0.knownItems, []);
+  assert.equal(config.script.access, 'read');
+  assert.equal(config.service.name, undefined);
+});
+
+test('an unknown key, a missing key and a shared user ID are each refused', () => {
+  assert.match(refusal(yaml('colour: red')), /colour: isn't a key/);
+  assert.match(refusal(yaml('__proto__: { x: 1 }')), /isn't a key/);
+  assert.match(refusal(yaml().replace('state-dir: ./state', '')), /state-dir: is required/);
+  assert.match(refusal(yaml('', A)), /must differ/);
+});
+
+test('an email address is no auth0 user id', () => {
+  assert.match(refusal(yaml().replace('auth0|abc', 'me@example.org')), /auth0-user-id/);
+});
+
+test('redirect addresses', () => {
+  for (const good of ['https://a.example/cb', 'http://127.0.0.1:7777/cb', 'http://[::1]:80/cb', 'https://a.example:444/x?y=1']) {
+    assert.equal(redirectUrlProblem(good), undefined, good);
+  }
+  for (const bad of [
+    'http://127.0.0.1:8976/callback', 'http://127.1:8976/callback', 'http://127.0.0.1/cb', 'http://localhost:7777/cb',
+    'http://a.example/cb', 'https://*.example/cb', 'https://a.example/cb#f', 'https://u:p@a.example/', 'myapp://cb', '/cb',
+  ]) {
+    assert.notEqual(redirectUrlProblem(bad), undefined, bad);
+  }
+});
+
+test('service names', () => {
+  assert.equal(serviceNameProblem('media-wishlist'), undefined);
+  for (const bad of ['', '1a', 'a-', 'A', 'a_b', 'a'.repeat(50)]) assert.notEqual(serviceNameProblem(bad), undefined, bad);
+});
+
+test('the address is worked out once, with and without a custom domain', () => {
+  const plain = workOutAddress(parseConfig(yaml(), '/base'), 'wish', '123');
+  assert.equal(plain.audience, 'https://wish-123.us-west1.run.app/mcp');
+  assert.equal(plain.namespace, 'https://wish-123.us-west1.run.app/');
+  const own = workOutAddress(parseConfig(yaml().replace('folder: ./svc', 'folder: ./svc, custom-domain: w.example.org'), '/base'), 'wish', '123');
+  assert.equal(own.audience, 'https://w.example.org/mcp');
+  assert.equal(own.runAppOrigin, 'https://wish-123.us-west1.run.app');
+  assert.throws(() => workOutAddress(parseConfig(yaml(), '/base'), 'a'.repeat(49), '1'.repeat(14)), { code: 2 });
+});
+
+test('new IDs are in wire form', () => {
+  for (let i = 0; i < 200; i++) assert.ok(isWireId(newWireId()));
+});

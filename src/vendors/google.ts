@@ -1,0 +1,310 @@
+import { type Api, VendorError } from '../http.ts';
+
+export type Ingress = 'INGRESS_TRAFFIC_ALL' | 'INGRESS_TRAFFIC_INTERNAL_ONLY';
+export const OPEN: Ingress = 'INGRESS_TRAFFIC_ALL';
+export const CLOSED: Ingress = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
+
+/** Cloud Run, as the Billing Catalog names it. */
+const CLOUD_RUN = 'services/152E-C115-5142';
+
+export const NEEDED_APIS = [
+  'serviceusage.googleapis.com',
+  'cloudresourcemanager.googleapis.com',
+  'iam.googleapis.com',
+  'secretmanager.googleapis.com',
+  'run.googleapis.com',
+  'logging.googleapis.com',
+  'cloudbilling.googleapis.com',
+  'billingbudgets.googleapis.com',
+  'artifactregistry.googleapis.com',
+] as const;
+
+export interface CloudRunService {
+  readonly ingress: string;
+  readonly latestReadyRevision: string | undefined;
+  readonly latestCreatedRevision: string | undefined;
+  readonly settled: boolean;
+  readonly failure: string | undefined;
+  readonly createdAt: string | undefined;
+}
+
+export interface SecretVersion {
+  readonly secret: string;
+  readonly version: string;
+}
+
+export interface DomainMapping {
+  readonly service: string;
+  readonly records: readonly { readonly type: string; readonly name: string; readonly value: string }[];
+}
+
+export interface SpendCap {
+  readonly name: string;
+  readonly amount: number;
+  readonly currency: string;
+  /** Lifted by the owner until next month. */
+  readonly lifted: boolean;
+}
+
+export interface GoogleApis {
+  readonly run: Api;
+  readonly secretManager: Api;
+  readonly iam: Api;
+  readonly resourceManager: Api;
+  readonly serviceUsage: Api;
+  readonly billing: Api;
+  readonly budgets: Api;
+  readonly artifactRegistry: Api;
+  readonly logging: Api;
+}
+
+export const GOOGLE_BASES: Readonly<Record<keyof GoogleApis, string>> = {
+  run: 'https://run.googleapis.com',
+  secretManager: 'https://secretmanager.googleapis.com/v1',
+  iam: 'https://iam.googleapis.com/v1',
+  resourceManager: 'https://cloudresourcemanager.googleapis.com/v3',
+  serviceUsage: 'https://serviceusage.googleapis.com/v1',
+  billing: 'https://cloudbilling.googleapis.com/v1',
+  budgets: 'https://billingbudgets.googleapis.com/v1',
+  artifactRegistry: 'https://artifactregistry.googleapis.com/v1',
+  logging: 'https://logging.googleapis.com/v2',
+};
+
+const last = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
+
+const apiIsOff = (error: unknown): boolean => error instanceof VendorError && error.code === 'SERVICE_DISABLED';
+
+const amountOf = (money: { units?: string; nanos?: number } | undefined): number => Number(money?.units ?? 0) + (money?.nanos ?? 0) / 1e9;
+
+export class GoogleCloud {
+  readonly #apis: GoogleApis;
+  readonly #project: string;
+  readonly #sleep: (ms: number) => Promise<void>;
+  constructor(apis: GoogleApis, project: string, sleep: (ms: number) => Promise<void>) {
+    this.#apis = apis;
+    this.#project = project;
+    this.#sleep = sleep;
+  }
+
+  async #pages<T>(api: Api, path: string, key: string): Promise<T[]> {
+    const found: T[] = [];
+    let token = '';
+    do {
+      const joint = path.includes('?') ? '&' : '?';
+      const page = await api.get(`${path}${token === '' ? '' : `${joint}pageToken=${encodeURIComponent(token)}`}`);
+      found.push(...((page[key] ?? []) as T[]));
+      token = String(page['nextPageToken'] ?? '');
+    } while (token !== '');
+    return found;
+  }
+
+  /** What `read` gives, or `otherwise` when the project hasn't turned that API on, so that nothing can be there. */
+  async #ifOn<T>(otherwise: T, read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      if (apiIsOff(error)) return otherwise;
+      throw error;
+    }
+  }
+
+  /** The project's number. Service Usage gives it even while every other API is off. */
+  async projectNumber(): Promise<string> {
+    const found = await this.#apis.serviceUsage.get(`/projects/${this.#project}/services/run.googleapis.com`);
+    const number = /^projects\/(\d+)$/.exec(String(found['parent']))?.[1] ?? /^projects\/(\d+)\//.exec(String(found['name']))?.[1];
+    if (number === undefined) throw new Error("Google didn't give the project's number.");
+    return number;
+  }
+
+  #servicePath(region: string, name: string): string {
+    return `/v2/projects/${this.#project}/locations/${region}/services/${name}`;
+  }
+
+  async service(region: string, name: string): Promise<CloudRunService | undefined> {
+    const found = await this.#ifOn(undefined, () => this.#apis.run.find(this.#servicePath(region, name)));
+    if (found === undefined) return undefined;
+    const terminal = found['terminalCondition'] as { state?: string; message?: string; reason?: string; revisionReason?: string } | undefined;
+    const failed = terminal?.state === 'CONDITION_FAILED';
+    return {
+      ingress: String(found['ingress']),
+      latestReadyRevision: found['latestReadyRevision'] === undefined ? undefined : last(String(found['latestReadyRevision'])),
+      latestCreatedRevision: found['latestCreatedRevision'] === undefined ? undefined : last(String(found['latestCreatedRevision'])),
+      settled: found['reconciling'] !== true,
+      failure: failed ? (terminal?.revisionReason ?? terminal?.reason ?? 'unknown reason') : undefined,
+      createdAt: found['createTime'] as string | undefined,
+    };
+  }
+
+  /** Lets the internet reach the service, or stops it. Returns once Google says it's done. */
+  async setIngress(region: string, name: string, ingress: Ingress): Promise<void> {
+    const started = await this.#apis.run.request('PATCH', `${this.#servicePath(region, name)}?updateMask=ingress`, { ingress });
+    let operation = started;
+    for (let i = 0; operation['done'] !== true; i++) {
+      if (i > 150) throw new VendorError("Google Cloud, changing the service's ingress", 0, '', 'it took too long');
+      await this.#sleep(2000);
+      operation = await this.#apis.run.get(`/v2/${String(started['name'])}`);
+    }
+    if (operation['error'] !== undefined) {
+      throw new VendorError("Google Cloud, changing the service's ingress", 0, String(operation['error'].code ?? ''), '');
+    }
+    if ((await this.service(region, name))?.ingress !== ingress) {
+      throw new VendorError("Google Cloud, changing the service's ingress", 0, '', "the service doesn't show the change");
+    }
+  }
+
+  /** Whether a revision's own log names the idempotency table, which is how its startup check refuses one. */
+  async revisionBlamesKeyTable(revision: string): Promise<boolean> {
+    try {
+      const found = await this.#apis.logging.request('POST', '/entries:list', {
+        resourceNames: [`projects/${this.#project}`],
+        filter: `resource.type="cloud_run_revision" AND resource.labels.revision_name="${revision}"`,
+        orderBy: 'timestamp desc',
+        pageSize: 100,
+      });
+      return /key_table_unusable|idempotency_key/.test(JSON.stringify(found['entries'] ?? []));
+    } catch {
+      return false;
+    }
+  }
+
+  async domainMapping(region: string, domain: string): Promise<DomainMapping | undefined> {
+    const path = `/v1/projects/${this.#project}/locations/${region}/domainmappings/${domain}`;
+    const found = await this.#ifOn<Record<string, any> | undefined>(undefined, () => this.#apis.run.find(path));
+    if (found === undefined) return undefined;
+    const records = (found['status']?.resourceRecords ?? []) as { type?: string; name?: string; rrdata?: string }[];
+    return {
+      service: String(found['spec']?.routeName),
+      records: records.map((r) => ({ type: String(r.type), name: r.name ?? '', value: String(r.rrdata) })),
+    };
+  }
+
+  /** The names of every secret in the project, with their versions that aren't destroyed. */
+  async activeSecretVersions(): Promise<Map<string, SecretVersion[]>> {
+    return this.#ifOn(new Map<string, SecretVersion[]>(), async () => {
+      const secrets = await this.#pages<{ name: string }>(this.#apis.secretManager, `/projects/${this.#project}/secrets?pageSize=100`, 'secrets');
+      const found = new Map<string, SecretVersion[]>();
+      for (const { name } of secrets) {
+        const secret = last(name);
+        found.set(secret, await this.secretVersions(secret));
+      }
+      return found;
+    });
+  }
+
+  async secretVersions(secret: string): Promise<SecretVersion[]> {
+    const versions = await this.#pages<{ name: string; state: string }>(
+      this.#apis.secretManager, `/projects/${this.#project}/secrets/${secret}/versions?pageSize=100`, 'versions',
+    );
+    return versions.filter((v) => v.state !== 'DESTROYED').map((v) => ({ secret, version: last(v.name) }));
+  }
+
+  async secretCreatedAt(secret: string): Promise<string | undefined> {
+    return (await this.#apis.secretManager.find(`/projects/${this.#project}/secrets/${secret}`))?.['createTime'] as string | undefined;
+  }
+
+  /** A credential's text, for this run's memory only. Undefined when that version can't be read as enabled. */
+  async readSecret(version: SecretVersion): Promise<string | undefined> {
+    const path = `/projects/${this.#project}/secrets/${version.secret}/versions/${version.version}:access`;
+    try {
+      const found = await this.#apis.secretManager.get(path);
+      return Buffer.from(String(found['payload']?.data ?? ''), 'base64').toString('utf8');
+    } catch (error) {
+      if (error instanceof VendorError && (error.status === 404 || error.code === 'FAILED_PRECONDITION')) return undefined;
+      throw error;
+    }
+  }
+
+  /** Destroys what the secret holds, then adds `value`, so that it never has two active versions. */
+  async replaceSecret(secret: string, value: string): Promise<SecretVersion> {
+    await this.destroySecretVersions(secret);
+    const added = await this.#apis.secretManager.request('POST', `/projects/${this.#project}/secrets/${secret}:addVersion`, {
+      payload: { data: Buffer.from(value).toString('base64') },
+    });
+    return { secret, version: last(String(added['name'])) };
+  }
+
+  async destroySecretVersions(secret: string): Promise<void> {
+    for (const { version } of await this.secretVersions(secret)) {
+      await this.#apis.secretManager.request('POST', `/projects/${this.#project}/secrets/${secret}/versions/${version}:destroy`, {});
+    }
+  }
+
+  async serviceAccountExists(email: string): Promise<boolean> {
+    return (await this.#ifOn(undefined, () => this.#apis.iam.find(`/projects/${this.#project}/serviceAccounts/${email}`))) !== undefined;
+  }
+
+  /** The roles an account has on the project, those given to everyone counted. */
+  async projectRoles(email: string): Promise<string[]> {
+    const policy = await this.#apis.resourceManager.request('POST', `/projects/${this.#project}:getIamPolicy`, {
+      options: { requestedPolicyVersion: 3 },
+    });
+    const members = new Set([`serviceaccount:${email}`.toLowerCase(), 'allusers', 'allauthenticatedusers']);
+    return ((policy['bindings'] ?? []) as { role: string; members?: string[] }[])
+      .filter((binding) => (binding.members ?? []).some((member) => members.has(member.toLowerCase())))
+      .map((binding) => binding.role);
+  }
+
+  async logExclusionExists(name: string): Promise<boolean> {
+    return (await this.#ifOn(undefined, () => this.#apis.logging.find(`/projects/${this.#project}/exclusions/${name}`))) !== undefined;
+  }
+
+  /** What Artifact Registry holds for the project, everywhere, in bytes. */
+  async storedImageBytes(): Promise<number> {
+    return this.#ifOn(0, async () => {
+      const locations = await this.#pages<{ locationId: string }>(this.#apis.artifactRegistry, `/projects/${this.#project}/locations?pageSize=100`, 'locations');
+      const sizes = await Promise.all(
+        locations.map(async ({ locationId }) => {
+          const repositories = await this.#pages<{ sizeBytes?: string }>(
+            this.#apis.artifactRegistry, `/projects/${this.#project}/locations/${locationId}/repositories?pageSize=100`, 'repositories',
+          );
+          return repositories.reduce((sum, repository) => sum + Number(repository.sizeBytes ?? 0), 0);
+        }),
+      );
+      return sizes.reduce((sum, size) => sum + size, 0);
+    });
+  }
+
+  async #billingAccount(): Promise<string> {
+    const info = await this.#apis.billing.get(`/projects/${this.#project}/billingInfo`);
+    if (info['billingEnabled'] !== true || !/^billingAccounts\/[A-Z0-9-]+$/.test(String(info['billingAccountName']))) {
+      throw new VendorError('Google Cloud', 0, 'BILLING_DISABLED', 'the project has no billing account');
+    }
+    return String(info['billingAccountName']);
+  }
+
+  /** The caps on this project's Cloud Run use, or `unknown` while the APIs that tell are off. */
+  async spendCaps(projectNumber: string): Promise<SpendCap[] | 'unknown'> {
+    return this.#ifOn<SpendCap[] | 'unknown'>('unknown', async () => {
+      const account = await this.#billingAccount();
+      const budgets = await this.#pages<any>(this.#apis.budgets, `/${account}/budgets?pageSize=100&scope=${encodeURIComponent(`projects/${projectNumber}`)}`, 'budgets');
+      const projects = [`projects/${projectNumber}`, `projects/${this.#project}`];
+      return budgets
+        .filter((b) => b.spendCap?.inputState !== undefined || b.spendCap?.outputState !== undefined)
+        .filter((b) => (b.budgetFilter?.projects ?? []).some((p: string) => projects.includes(p)))
+        .filter((b) => (b.budgetFilter?.services ?? []).includes(CLOUD_RUN))
+        .map((b) => ({
+          name: String(b.name),
+          amount: amountOf(b.amount?.specifiedAmount),
+          currency: String(b.amount?.specifiedAmount?.currencyCode ?? ''),
+          lifted: (b.spendCap.outputState ?? b.spendCap.inputState) === 'AWAITING_NEXT_PERIOD',
+        }));
+    });
+  }
+
+  async makeSpendCap(amount: number): Promise<void> {
+    const units = Math.floor(amount);
+    await this.#apis.budgets.request('POST', `/${await this.#billingAccount()}/budgets`, {
+      displayName: `Cloud Run in ${this.#project}`.slice(0, 60),
+      budgetFilter: {
+        projects: [`projects/${this.#project}`],
+        services: [CLOUD_RUN],
+        creditTypesTreatment: 'EXCLUDE_ALL_CREDITS',
+        calendarPeriod: 'MONTH',
+      },
+      amount: { specifiedAmount: { units: String(units), nanos: Math.round((amount - units) * 1e9) } },
+      thresholdRules: [{ thresholdPercent: 0.5 }, { thresholdPercent: 0.8 }, { thresholdPercent: 1.0 }],
+      notificationsRule: { enableProjectLevelRecipients: true },
+      spendCap: { inputState: 'CONFIGURED' },
+    });
+  }
+}

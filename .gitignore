@@ -4,3 +4,7 @@ review/*
 !review/attention.json
 !review/ticks.yaml
 findings/
+node_modules/
+dist/
+.data/
+.tmp/
