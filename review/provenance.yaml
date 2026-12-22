@@ -8,6 +8,14 @@ arguments-and-options.<config>:
   origin: own
 arguments-and-options.--image <ref>:
   origin: own
+arguments-and-options.--remake <credential>:
+  origin: specialist
+  specialist: security
+  decision: "the owner can force each credential to be made again, which voids the old one at once and starts a new revision (R1)"
+  why: "without routine rotation, a suspected leak still has to be answerable"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 arguments-and-options.--new-api:
   origin: own
 environment.AUTH0_CLIENT_ID:
@@ -75,7 +83,21 @@ reads.script.access:
 reads.the service's description:
   origin: own
 reads.the migration files:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "files come only from the one folder, as data, in name order, make no SECURITY DEFINER function and grant nothing (K4, K6)"
+  why: "they run as a role that can get round the tenant wall"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
+reads.the key table's SQL:
+  origin: specialist
+  specialist: security
+  decision: "the key table's SQL is read as a file, never by loading the runner's code, and is trusted as the migrations are (K1)"
+  why: "it runs as the role that owns the tables, wherever it comes from"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 reads.contracts.auth0-membership-stub.cli:
   origin: own
 reads.Auth0 settings:
@@ -86,6 +108,22 @@ reads.Auth0 settings:
   checked:
     - spec/conventions/security-conditions.md
   date: 2026-12-15
+reads.the login's rights:
+  origin: specialist
+  specialist: security
+  decision: "rights, attributes, memberships, ownership and SECURITY DEFINER functions are read back after every grant, and the run fails on any excess (K3, K4)"
+  why: "a grant takes effect at once for the revision already serving, and the wall check doesn't cover such functions"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
+reads.the service account's roles:
+  origin: specialist
+  specialist: security
+  decision: "the service's account has no role on the project, read back on every run (D8)"
+  why: "so nothing the setup makes can raise or remove the spend cap"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 reads.the script's credential:
   origin: own
 writes.stdout:
@@ -101,7 +139,13 @@ writes.the sign-in record:
 "writes.Auth0: the API":
   origin: own
 "writes.Auth0: the owner's app":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "the loopback address is registered only while the stub is unproven (T4)"
+  why: "the app has no secret, so a stranger could use the address with the owner's sign-in link"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Auth0: the script's app":
   origin: own
 "writes.Auth0: the grants":
@@ -113,13 +157,34 @@ writes.the sign-in record:
 "writes.Neon: the project":
   origin: own
 "writes.Neon: the service's login":
+  origin: specialist
+  specialist: security
+  decision: "rights by kind of object, revoked and granted again on every run (K2, K3)"
+  why: "a write to a table without tenant_id is seen by every household, and a view without security_invoker gets round the wall"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
+"writes.Neon: the key table":
   origin: own
 "writes.Neon: the service's migrations":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "files may run as the role that owns the tables; the record is out of the login's reach, and a changed or missing applied file stops the run (K5)"
+  why: "the service connects as another role, and the owner's credential is kept from it"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Google Cloud: the credentials":
   origin: told
   quote: "thats all fine (to: three secrets per service, so the free plans fit two services)"
   date: 2026-12-22
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: "no routine rotation is acceptable for one owner if a remake can be forced (R1), and the addresses stay in Secret Manager (B1)"
+    checked:
+      - spec/cli.draft.md
+    date: 2026-12-22
 "writes.Google Cloud: the service's account":
   origin: specialist
   specialist: security
@@ -134,16 +199,42 @@ writes.the sign-in record:
   origin: told
   quote: "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)"
   date: 2026-12-22
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: "the cap replaces the billing stop, and nothing the setup makes may change it (D8 replaces D5)"
+    checked:
+      - spec/cli.draft.md
+    date: 2026-12-22
 "writes.Google Cloud: the log exclusion":
   origin: own
 "writes.Google Cloud: APIs":
   origin: own
 writes.the check from outside:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "it also fails if the refusal to a call with no token has a body over 1 KiB (B2)"
+  why: "that bounds the traffic strangers can cause whether or not the cap counts it"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 writes.the sign-in check:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "it listens on the loopback address only while it waits, checks a fresh state, and warns before it revokes refresh tokens (T3, T4)"
+  why: "another program on the machine could otherwise receive a code meant for the owner's app"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 writes.the service's own token check:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "the service's copy of the check runs in a child that gets one access token and no credential, and the setup also decodes the tokens for the default tenant and the second login (T1, T2)"
+  why: "the check also finds a sole tenant that isn't marked as the default"
+  checked:
+    - spec/cli.draft.md
+    - spec/contracts/jwt-tenant-auth/api.d.ts
+  date: 2026-12-22
 writes.nothing else:
   origin: from-solution
   requirements:
