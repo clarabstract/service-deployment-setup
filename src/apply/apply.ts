@@ -126,6 +126,11 @@ class ApplyRun {
   #database: DatabaseStep | undefined;
   /** What the owner has to do when the service should be closed and couldn't be. */
   #stillOpen: string | undefined;
+  /** Whether an earlier run left the service to be closed by this one. */
+  #mustClose = false;
+  #closed = false;
+  /** From the login's old password ending until a revision has the new one, when stopping would leave the service down. */
+  #mustGoOn = false;
 
   constructor(parts: Parts) {
     this.#p = parts;
@@ -134,28 +139,28 @@ class ApplyRun {
   async go(): Promise<ExitCode> {
     const { config, state, names, google, report, options } = this.#p;
     // Known before anything is read: a stranger got in, or a run was cut short with the service open for its checks.
-    const mustClose = state.standingFailure() !== undefined || state.openedForChecks;
+    this.#mustClose = state.standingFailure() !== undefined || state.openedForChecks;
     let access: PublicAccess | undefined;
     try {
       const seen = await look({ ...this.#p, newApi: options.newApi, adopt: options.adopt });
       access = new PublicAccess(google, names.service, [config.google.region, ...seen.oldRegions], report);
       // Before all that can fail. With --adopt, nothing changes until the owner has typed yes.
-      if (mustClose && !options.adopt) await this.#close(access);
+      if (this.#mustClose && !options.adopt) await this.#close(access);
       if (seen.neonProjectId !== undefined) {
         this.#database = await this.#openDatabase(seen.neonProjectId);
         // Refuses here, before anything changes, when the record and the folder disagree.
         await this.#database.pending();
       }
       const imports = options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
-      if (mustClose && options.adopt) await this.#close(access);
+      if (this.#mustClose && options.adopt) await this.#close(access);
       const credential = await this.#scriptCredential(seen);
       if (options.adopt) this.#noteWhatAdoptingLost(seen);
-      const closedAtTheStart = mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
+      const closedAtTheStart = this.#mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
       return await this.#setUp(seen, imports, credential, access, closedAtTheStart);
     } catch (error) {
-      if (access !== undefined && (error instanceof WayIn || state.openedForChecks)) await this.#closeOnce(access);
+      if (access !== undefined && error instanceof WayIn) await this.#closeOnce(access);
       if (this.#stillOpen !== undefined) throw new SetupError(EXIT.checkFailed, `${message(error)}\n${this.#stillOpen}`);
-      if (mustClose && !this.#closed) {
+      if (this.#mustClose && !this.#closed) {
         const warning = `This run ended before it could close ${names.service}, which an earlier run found has to be closed. If it is open, close it in Google Cloud's console.`;
         throw new SetupError(error instanceof SetupError ? error.code : EXIT.other, `${message(error)}\n${warning}`);
       }
@@ -165,7 +170,6 @@ class ApplyRun {
     }
   }
 
-  #closed = false;
   async #close(access: PublicAccess): Promise<void> {
     this.#stillOpen = await access.close();
     this.#closed = this.#stillOpen === undefined;
@@ -177,7 +181,7 @@ class ApplyRun {
 
   /** Ctrl+C ends the run between two steps, and at once while the service is open for the checks. */
   #goOn(): void {
-    if (this.#p.world.stop.aborted) throw new SetupError(EXIT.other, STOPPED);
+    if (this.#p.world.stop.aborted && !this.#mustGoOn) throw new SetupError(EXIT.other, STOPPED);
   }
   async #unlessStopped<T>(work: Promise<T>): Promise<T> {
     const { stop } = this.#p.world;
@@ -218,6 +222,7 @@ class ApplyRun {
     await this.#setSpendCap();
     const versions = await this.#storeCredentials(toRemake, auth0);
     await this.#startRevision(imports, versions, auth0);
+    this.#mustGoOn = false;
 
     // Step 7.
     this.#tellWhatThereIs(auth0);
@@ -249,7 +254,16 @@ class ApplyRun {
       }
       const ready = await this.#unlessStopped(this.#callTheService(outside));
       if (!ready) return EXIT.domainNotReady;
-    } catch (error) {
+    } catch (thrown) {
+      let error = thrown;
+      if (outside.strangerGotIn) {
+        // Whatever ended the checks, such as Ctrl+C, what they had found counts.
+        try {
+          this.#stopOnFailures(outside);
+        } catch (wayIn) {
+          error = wayIn;
+        }
+      }
       // Before the clean-up, which can take a while.
       if (error instanceof WayIn || state.openedForChecks) await this.#closeOnce(access);
       throw error;
@@ -258,6 +272,8 @@ class ApplyRun {
       if (left.length > 0) report.line(`Couldn't delete ${left.join(' and ')} in Auth0. The next apply does, or delete them yourself.`);
     }
     state.openedForChecks = false;
+    this.#mustClose = false;
+    this.#stillOpen = undefined;
     await this.#deleteWhatIsOld(seen, auth0, versions);
     report.line('Every check passed. The service is online.');
     return EXIT.ok;
@@ -470,6 +486,8 @@ class ApplyRun {
     };
     const script = secrets.add(JSON.stringify({ client_id: auth0.script.clientId, client_secret: auth0.script.clientSecret }));
     await store(names.secrets.scriptCredential, auth0.scriptWasRemade ? script : undefined);
+    this.#goOn();
+    this.#mustGoOn = toRemake;
     const addresses = toRemake ? await this.#database!.remakeAddresses() : undefined;
     return {
       databaseUrl: await store(names.secrets.databaseUrl, addresses?.pooled),
@@ -482,7 +500,7 @@ class ApplyRun {
     const wanted = config.google.spendCap;
     let caps = await google.spendCaps(projectNumber);
     for (let i = 0; caps === 'unknown' && i < 10; i++) {
-      await world.sleep(30_000);
+      await this.#unlessStopped(world.sleep(30_000));
       caps = await google.spendCaps(projectNumber);
     }
     if (caps === 'unknown') throw new SetupError(EXIT.other, "Google's Budget API isn't on yet. Run apply again in some minutes.");

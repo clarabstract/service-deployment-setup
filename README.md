@@ -74,7 +74,7 @@ first run on real accounts has to settle:
   beta, can import a project, that restarting the endpoint ends sessions held
   by its pooler too, and that a new database has no `SECURITY DEFINER` function
   outside an extension, which would end every run with code `5`.
-- **Auth0:** what it answers to a scope that wasn't granted, to an app with no
+- **Auth0:** that it lists grants by each kind the setup asks for; what it answers to a scope that wasn't granted, to an app with no
   grant and to a refused registration; whether the listed Management API scopes
   are enough for its provider; and what a new tenant answers for Rules and
   Hooks.

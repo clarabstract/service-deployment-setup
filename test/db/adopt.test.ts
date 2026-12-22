@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { worlds } from '../support/worlds.ts';
 
@@ -29,6 +29,18 @@ test('a lost folder refuses the run, and --adopt takes everything back after a y
   assert.notEqual(w.secret('database-url'), old.database);
   assert.notEqual(w.secret('script-credential'), old.script);
   assert.equal((await w.apply()).code, 0);
+});
+
+test('refusing to adopt closes nothing, even when an earlier run was cut short', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  rmSync(w.stateDir, { recursive: true });
+  mkdirSync(w.stateDir);
+  writeFileSync(`${w.stateDir}/opened-for-checks.json`, '{}');
+  const result = await w.apply('--adopt');
+  assert.equal(result.code, 3);
+  assert.match(result.err, /ended before it could close/);
+  assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
 });
 
 test('a service found closed stays closed until a sign-in check has passed', async () => {

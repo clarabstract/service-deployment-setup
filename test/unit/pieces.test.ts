@@ -90,6 +90,7 @@ test('the state folder', () => {
   const done = next.lock();
   assert.equal(next.openedForChecks, true);
   next.openedForChecks = false;
+  assert.equal(next.openedForChecks, false);
   done();
   assert.equal(existsSync(lock), false);
 

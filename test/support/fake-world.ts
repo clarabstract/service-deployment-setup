@@ -85,6 +85,8 @@ export class FakeWorld {
   onOutput: (text: string) => void = () => {};
   #clock = 0;
   stop = new AbortController();
+  /** Runs as the database's endpoint restarts. */
+  onRestart: () => void = () => {};
 
   private constructor(folder: string, name: string, database: TestDatabase) {
     this.folder = folder;
@@ -93,8 +95,8 @@ export class FakeWorld {
     mkdirSync(folder, { recursive: true });
     const keysFile = path.join(folder, 'keys.json');
     this.auth0 = new FakeAuth0(keysFile);
-    this.neon = new FakeNeon(() =>
-      clusterSql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${database.name}'`));
+    this.neon = new FakeNeon(() => (this.onRestart(),
+      clusterSql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${database.name}'`)));
     this.tofu = new FakeTofu(this);
     this.environment = {
       ...process.env, AUTH0_CLIENT_ID: this.auth0.setup.id, AUTH0_CLIENT_SECRET: this.auth0.setup.secret,
@@ -203,7 +205,7 @@ export class FakeWorld {
     };
     const code = await run(args, world);
     this.#searchForSecrets(out, err);
-    if (!this.google.faults.ingressFails) assert.ok(!existsSync(path.join(this.stateDir, 'lock')), 'the lock is gone');
+    assert.ok(!existsSync(path.join(this.stateDir, 'lock')), 'the lock is gone');
     assert.deepEqual(this.auth0.clients.filter((c) => c['name'].endsWith('setup-check')), [], 'no temporary app is left');
     assert.deepEqual(this.auth0.apis.filter((a) => a['identifier'].startsWith('https://setup-check')), [], 'no temporary API is left');
     return { code, out, err };
