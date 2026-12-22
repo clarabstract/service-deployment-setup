@@ -95,7 +95,9 @@ code gets any of them.
 Dotted names are keys of the config file. A key is required unless
 its line gives a default. An unknown key is refused. An ID in wire
 form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
-`u`, the first of them `0` to `7`.
+`u`, the first of them `0` to `7`. `service.name`, `google.project`,
+`neon.organization` and `auth0.domain` can't change after the first
+run, as code `3` says.
 
 - `service.folder`: path of the service's code, relative to the
   config file, with its dependencies installed.
@@ -119,7 +121,7 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   working tree. Losing it means a later run refuses, because it
   doesn't take over things it has no record of making, and it has no
   way to take them back in. So the owner keeps a copy of the folder,
-  which holds no credential.
+  made again after each run. It holds no credential.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `google.project`: the project's ID. The setup looks up its number.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
