@@ -21,7 +21,13 @@ arguments-and-options.--new-api:
 environment.AUTH0_CLIENT_ID:
   origin: own
 environment.AUTH0_CLIENT_SECRET:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "the setup's Auth0 credential has exactly the scopes it uses, and never read:client_keys or read:client_credentials"
+  why: "those two would put secrets into OpenTofu's state"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 environment.GOOGLE_OAUTH_ACCESS_TOKEN:
   origin: own
 environment.NEON_API_KEY:
@@ -135,13 +141,19 @@ writes.<config>:
 writes.state-dir:
   origin: own
 writes.the sign-in record:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "the namespace follows from the address, and a change of either calls for a new sign-in check"
+  why: "the namespace is unique to the service and part of what the check proved"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Auth0: the API":
   origin: own
 "writes.Auth0: the owner's app":
   origin: specialist
   specialist: security
-  decision: "the loopback address is registered only while the stub is unproven (T4)"
+  decision: "the loopback address is registered only while the stub is unproven (T4); refresh tokens end after 15 days unused or 30 in all"
   why: "the app has no secret, so a stranger could use the address with the owner's sign-in link"
   checked:
     - spec/cli.draft.md
@@ -153,7 +165,13 @@ writes.the sign-in record:
 "writes.Auth0: the membership stub":
   origin: own
 "writes.Auth0: tenant settings":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "the compatibility profile is turned on and never off again; open client registration or a default audience is refused"
+  why: "MCP sign-in needs the profile, and the settings are shared by the whole tenant"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Neon: the project":
   origin: own
 "writes.Neon: the service's login":
@@ -195,6 +213,14 @@ writes.the sign-in record:
   date: 2026-12-10
 "writes.Google Cloud: the Cloud Run service":
   origin: own
+"writes.Google Cloud: closing the service":
+  origin: specialist
+  specialist: security
+  decision: "a check that finds a stranger getting in closes the service to the internet until an apply whose checks all pass (F1)"
+  why: "code 5 alone leaves open the door the check found, and an earlier revision would share it"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Google Cloud: the spend cap":
   origin: told
   quote: "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)"
@@ -207,7 +233,13 @@ writes.the sign-in record:
       - spec/cli.draft.md
     date: 2026-12-22
 "writes.Google Cloud: the log exclusion":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "not storing Cloud Run's request logs is an accepted risk"
+  why: "refused requests then leave no trace beyond the service's own logs, in return for staying free"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Google Cloud: APIs":
   origin: own
 writes.the check from outside:
@@ -240,7 +272,13 @@ writes.nothing else:
   requirements:
     - framework-runtime:requirements.deploy.one-run-from-code
 exit-codes.0:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "apply may end with 0 while the stub is unproven"
+  why: "the script's path is proven on every run, and stdout puts unproven first"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 exit-codes.2:
   origin: own
 exit-codes.3:
@@ -248,6 +286,12 @@ exit-codes.3:
 exit-codes.4:
   origin: own
 exit-codes.5:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "a check that couldn't run leaves the service running; one that found a stranger getting in closes it (F1)"
+  why: "a vendor's outage is no reason to go offline, an open door is"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 exit-codes.1:
   origin: own
