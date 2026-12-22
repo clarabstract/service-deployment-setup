@@ -163,8 +163,12 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
 - `owner.household-id`: the household's tenant ID, in wire form.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `owner.redirect-urls`: the exact addresses the owner's app may
-  return to after sign-in, one at least. Each is `https`, or `http`
-  on a loopback address, with no wildcard.
+  return to after sign-in, one at least. Each is `https`, or `http` on
+  a loopback address with an exact port, with no wildcard.
+  `http://127.0.0.1:8976/callback` can't be listed. For each http
+  address listed, `apply` warns that a program on that machine
+  listening on its port could receive a sign-in code without a prompt.
+  `init` writes no http address here.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `script.user-id`: the script's internal user ID, in wire form. It
   differs from `owner.user-id`.
@@ -235,10 +239,16 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   Google Cloud project. Code `5` if it has any role there.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the login's two addresses`: from Secret Manager, on every `apply`,
-  to try whether they still work. They are held in memory only.
+  to try whether they still work. They are held in memory only, with
+  no second copy anywhere. The setup connects to them as `verify-full`
+  says and closes the connections before the run ends. Of an error
+  while trying one, it keeps only the error's code. Only a child
+  process that needs one gets it.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the script's credential`: from Secret Manager, on every `apply`,
-  for the check from outside.
+  for the check from outside. It is held in memory only, with no
+  second copy anywhere, and only a child process that needs it gets
+  it.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 
 ## Writes
@@ -249,9 +259,11 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   script's credential, and the scopes the script's app has; each
   first-party app in the Auth0 tenant; each item in
   `auth0.known-items`; what was made or changed, the tenant's
-  compatibility profile and a closed or reopened service included; and
-  each check and how it ended. It never holds a credential, a token,
-  an authorization code or a PKCE verifier.
+  compatibility profile and a closed or reopened service included;
+  each check and how it ended; the address the check from outside
+  called; and the warning for each http address in
+  `owner.redirect-urls`. It never holds a credential, a token, an
+  authorization code or a PKCE verifier.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `stderr`: for a person. Why a run was refused or failed, and what to
   do. It never holds a credential, a token, an authorization code, a
@@ -450,19 +462,22 @@ form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
   role `SCRIPT` alone, and a call made with it is let in. A call is
   `GET /`, which runs no operation and needs no role, scope or
   surface: `404` with no body is let in, `401` is refused, and
-  anything else fails the check. Each of these is refused: a call with
-  no token, a call with a token for another API, an app with no grant
-  asking for a token, the script's app asking for a scope it wasn't
-  granted (the write scope, or with `read-and-write` one the API
-  doesn't have), and registering a client. A scope counts as refused
-  when Auth0 gives no token, or one without that scope. For these it
-  makes a temporary app and API in Auth0. It deletes everything the
-  check made, a registered client too, however the check ends. The
-  `401` to the call with no token has a body of 1 KiB at most, or the
-  check fails. It uses at most four of the 1,000 machine tokens a
-  month of Auth0's free plan. A check that can't run, as when those
-  are used up, has failed. While a custom domain isn't ready, the
-  calls go to the run.app address.
+  anything else fails the check. The `404` counts only if the call
+  with no token gets its `401` in the same run. Each of these is
+  refused: a call with no token, a call with a token for another API,
+  an app with no grant asking for a token, the script's app asking for
+  a scope it wasn't granted (the write scope, or with `read-and-write`
+  one the API doesn't have), and registering a client. A scope counts
+  as refused when Auth0 gives no token, or one without that scope, and
+  any token it gives holds no scope beyond the app's grant, or the
+  check fails. For these it makes a temporary app and API in Auth0. It
+  deletes everything the check made, a registered client too, however
+  the check ends. The `401` to the call with no token has a body of 1
+  KiB at most, or the check fails. It uses at most four of the 1,000
+  machine tokens a month of Auth0's free plan. A check that can't run,
+  as when those are used up, has failed. While a custom domain isn't
+  ready, the calls go to the run.app address, and after that to the
+  domain.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `the sign-in check`: by `confirm-sign-in`. The service's own token
   check finds in the owner's first token and in the refreshed one
