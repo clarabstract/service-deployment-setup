@@ -29,7 +29,13 @@ environment.AUTH0_CLIENT_SECRET:
     - spec/cli.draft.md
   date: 2026-12-22
 environment.GOOGLE_OAUTH_ACCESS_TOKEN:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "the cap needs only four project-level permissions, and confirm-sign-in uses the token only to close the service (D8, F1)"
+  why: "telling the owner leaves the service open to the stranger until they act"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 environment.NEON_API_KEY:
   origin: own
 "environment.TF_LOG, TF_LOG_CORE, TF_LOG_PROVIDER, AUTH0_DEBUG":
@@ -149,6 +155,14 @@ writes.the sign-in record:
   checked:
     - spec/cli.draft.md
   date: 2026-12-22
+writes.the failed sign-in record:
+  origin: specialist
+  specialist: security
+  decision: "confirm-sign-in records a failure without the token, and apply keeps the service closed while that record is the newer one (F1, addendum)"
+  why: "a stranger's token with claims in the namespace means someone else holds the household's rights"
+  checked:
+    - spec/cli.draft.md
+  date: 2026-12-22
 "writes.Auth0: the API":
   origin: own
 "writes.Auth0: the owner's app":
@@ -225,7 +239,7 @@ writes.the sign-in record:
 "writes.Google Cloud: closing the service":
   origin: specialist
   specialist: security
-  decision: "a check that finds a stranger getting in closes the service to the internet until an apply whose checks all pass (F1)"
+  decision: "apply and confirm-sign-in both close the service when a stranger gets in, and it opens only for the calls once every other check has passed (F1, addendum)"
   why: "code 5 alone leaves open the door the check found, and an earlier revision would share it"
   checked:
     - spec/cli.draft.md
