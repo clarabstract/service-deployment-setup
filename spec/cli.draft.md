@@ -73,7 +73,7 @@ The owner sees to these, which the setup doesn't do:
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--image <ref>` | with `apply` | none | The service's image, by digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in both of the login's addresses, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
-| `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its ID, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other, so whatever differs from Writes is put right and every check runs. What `state-dir` already records is left as it is. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its account, its ID and, where the vendor records it, when it was made, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other. Every setting the setup sets is written again on what was taken in and read back, so nothing found there is kept because it was there before, and every check runs. It makes all three credentials again, as `--remake database --remake script` would, so the owner has to fetch the script's new one. What `state-dir` already records isn't taken in twice. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and the old Cloud Run service if the region changed, are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again | @spec(framework-runtime:requirements.deploy.audience-is-address) |
 
 ## Environment
@@ -263,10 +263,13 @@ run, as code `3` says.
   first-party app in the Auth0 tenant; each item in
   `auth0.known-items`; what was made or changed, the tenant's
   compatibility profile and a closed or reopened service included;
-  each check and how it ended; the address the check from outside
-  called; and the warning for each http address in
-  `owner.redirect-urls`. It never holds a credential, a token, an
-  authorization code or a PKCE verifier.
+  each check and how it ended; with `--adopt`, if the service is open
+  and there is no sign-in record, that an earlier failed sign-in
+  result may have been lost with the folder, that a stranger may still
+  get in until `confirm-sign-in` passes, and that the owner should run
+  it now; the address the check from outside called; and the warning
+  for each http address in `owner.redirect-urls`. It never holds a
+  credential, a token, an authorization code or a PKCE verifier.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `stderr`: for a person. Why a run was refused or failed, and what to
   do. It never holds a credential, a token, an authorization code, a
@@ -386,15 +389,16 @@ run, as code `3` says.
   text: one host, and `sslmode=verify-full` as its only query
   parameter. Each is made on the first run and kept by later ones. It
   is made again only if it is missing or no longer works, or
-  `--remake` names it. It no longer works when Neon refuses the
-  login's password or Auth0 refuses the script's secret. Any other
-  failure to try it, such as a vendor that doesn't answer, ends the
-  run and remakes nothing. Then the old one stops working at once,
-  with every database session of the login ended too, by restarting
-  the endpoint if need be, and the old version is destroyed before the
-  new one is added, so each has one active version at most. A run that
-  would take the project past six active versions, the free allowance,
-  is refused, so a project holds two services.
+  `--remake` names it or `--adopt` is given. It no longer works when
+  Neon refuses the login's password or Auth0 refuses the script's
+  secret. Any other failure to try it, such as a vendor that doesn't
+  answer, ends the run and remakes nothing. Then the old one stops
+  working at once, with every database session of the login ended too,
+  by restarting the endpoint if need be, and the old version is
+  destroyed before the new one is added, so each has one active
+  version at most. A run that would take the project past six active
+  versions, the free allowance, is refused, so a project holds two
+  services.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `Google Cloud: the service's account`: an identity for this service
   alone, with no role on the project. It may read the two database
