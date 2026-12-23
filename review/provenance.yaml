@@ -8,7 +8,7 @@ arguments-and-options.apply:
 arguments-and-options.confirm-sign-in:
   origin: specialist
   specialist: security
-  decision: "approved as drafted: the second login is another Google account, and both also sign in on the admin page while it is on"
+  decision: "the second login is another Google account, both also sign in on the admin page while it is on, and the owner confirms no linked identity at all, as the stub's contract asks"
   why: "it is the only proof on the real tenant that a stranger is refused there"
   checked:
     - spec/cli.md
@@ -512,8 +512,8 @@ writes.the check from outside:
 writes.the sign-in check:
   origin: specialist
   specialist: security
-  decision: "A14-admin: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; another subject than the owner's fails the check; the rest as in T3 and T4"
-  why: "the only other way to get that app's token is a second return address on the app that holds every role"
+  decision: "A14-admin, T3 and T4: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; the owner looks there for an operation CHAT may not run; a denied sign-in fails the check, and the reason shown comes only from an answer whose state matches, cleaned and cut to 300 characters"
+  why: "the page is the only place the roles in that app's token can be seen, and any local program can send text to the loopback address"
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -709,3 +709,9 @@ finding:admin-app-multi-resource-unsaid:
     - spec/contracts/auth0-membership-stub/cli.md
   date: 2026-12-23
   of: h6tti5fp4MDfFsJ8
+finding:admin-page-extra-click:
+  origin: told
+  quote: "both sound good (to: approve the deployment setup contract; is one extra click OK when Auth0 has forgotten your browser)"
+  date: 2026-12-23
+  decision: the click is accepted, and the contract stays as it is
+  of: y7tdHwshs3-2vaCt

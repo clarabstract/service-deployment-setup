@@ -62,7 +62,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Security approved it as drafted, the second Google account and the admin page sign-ins included"
+          "why": "Security decided it, the second Google account, the admin page sign-ins and no linked identity at all included"
         },
         "uncertainty": {
           "value": "low",
@@ -1817,7 +1817,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "The hand-tried admin page sign-ins and what the check then shows are condition A14-admin, with T3 and T4"
+          "why": "The hand-tried sign-ins, the operation CHAT may not run and the handling of a denied sign-in are security's decision"
         },
         "uncertainty": {
           "value": "low",
