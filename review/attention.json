@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-22",
+  "rated": "2026-12-23",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -58,13 +58,15 @@
     "arguments-and-options.confirm-sign-in": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as the agent's own, though final security condition A14, with F1, settles what it says"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Security approved it as drafted, the second Google account and the admin page sign-ins included"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The steps and the typed confirmation follow the conditions"
+          "why": "Decided by security"
         },
         "impact": {
           "value": "medium",
@@ -78,7 +80,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "arguments-and-options.<config>": {
       "factors": {
@@ -302,6 +304,33 @@
         "impact": {
           "value": "medium",
           "why": "Admin access to the Neon organisation for one run"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "environment.GOOGLE_SIGN_IN_CLIENT_SECRET": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Handling of the secret is decided; when it is needed, rewriting it and a wrong one going unnoticed are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added parts follow from a write-only value that cannot be compared, and the outcome is stated"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A wrong or missing secret is fixed by another run"
         },
         "leverage": {
           "value": "low",
@@ -621,20 +650,22 @@
       "route": "reviewer",
       "step": 1
     },
-    "reads.owner.auth0-user-id": {
+    "reads.auth0.google-client-id": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as the agent's own, though final security condition A3 settles what it says"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Security approved one client per tenant, ID in the config and secret in the environment"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Matching by Auth0 user ID and never by email is the condition"
+          "why": "Decided by security"
         },
         "impact": {
-          "value": "high",
-          "why": "A wrong match puts a stranger in the household"
+          "value": "medium",
+          "why": "Every service in the tenant shares the client"
         },
         "leverage": {
           "value": "low",
@@ -644,32 +675,61 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
-    "reads.owner.connection": {
+    "reads.auth0.other-google-apps": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "The list is the recorded exception for apps no run made"
         },
         "uncertainty": {
           "value": "low",
-          "why": "One named connection for the owner's login and the second one"
+          "why": "Decided by security"
         },
         "impact": {
-          "value": "low",
-          "why": "Easy to change"
+          "value": "medium",
+          "why": "It excuses an app from the refusal; one config line to change"
         },
         "leverage": {
           "value": "low",
-          "why": "Routine, outside the reviewer's specialties"
+          "why": "Security's area, and security decides alone"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
+    },
+    "reads.owner.google-account-id": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Security approved one account named by Google's number, with a new sign-in check on change"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by security"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A wrong number names someone else as the owner"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.owner.user-id": {
       "factors": {
@@ -803,21 +863,21 @@
     "reads.the service's description": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Added: the admin UI follows the description and nothing in the config, and code 2 for a bad adminUi or missing setting"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Follows the approved host contract field by field, and the refusals are stated"
+          "why": "adminUi's two shapes come from the approved host contract"
         },
         "impact": {
-          "value": "high",
-          "why": "Every name, scope and setting the setup writes comes from it"
+          "value": "low",
+          "why": "A config switch can be added later, and the refusals change nothing"
         },
         "leverage": {
           "value": "medium",
-          "why": "An architecture boundary, but the approved host contract already fixes its shape"
+          "why": "Where the admin UI's switch lives is a small architecture choice"
         }
       },
       "specialist": null,
@@ -882,17 +942,17 @@
     "reads.contracts.auth0-membership-stub.cli": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Added: code 2 when the owner's claims would be over the stub's size limit"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Takes the facts from the stub's contract as it stands"
+          "why": "The limit is the stub contract's own, and checking it before any change avoids a failed login"
         },
         "impact": {
-          "value": "medium",
-          "why": "A mismatch would leave tokens without claims"
+          "value": "low",
+          "why": "A refusal that changes nothing and only applies with very many roles"
         },
         "leverage": {
           "value": "low",
@@ -904,18 +964,45 @@
       "route": "reviewer",
       "step": 4
     },
-    "reads.Auth0 settings": {
+    "reads.the issuer's discovery document": {
       "factors": {
         "decided": {
           "value": "partly",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-15",
-          "why": "Adds reading back grant types, return addresses, consent and tenant settings"
+          "date": "2026-12-23",
+          "why": "The check before any change is decided; code 3, the same-origin rule and the hint for a missing sign-out address are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The additions follow conditions O3 and A5"
+          "why": "Standard discovery fields, with a stated outcome for each failure"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The admin page signs in and out through these addresses"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.Auth0 settings": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "The read-back list and the handling of a returned Google secret are the recorded decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by security"
         },
         "impact": {
           "value": "high",
@@ -929,7 +1016,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "reads.the login's rights": {
       "factors": {
@@ -1044,11 +1131,11 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "Recorded as the agent's own; the list of what went into the image comes from security's ruling"
+          "why": "Recorded as the agent's own; adds the admin page's address, who Google sign-in is open to and new keys"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Lists what the image and secret rules need the owner to see"
+          "why": "The added lines report what other items already decide"
         },
         "impact": {
           "value": "low",
@@ -1145,8 +1232,8 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "The fields are those of condition A14, with the recorded namespace rule"
+          "date": "2026-12-23",
+          "why": "Security added the admin UI's app and the roles; the other fields follow condition A14"
         },
         "uncertainty": {
           "value": "low",
@@ -1169,15 +1256,15 @@
     "writes.the failed sign-in record": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Adds that apply writes one when --adopt finds the service closed, which security decided at the closing entry"
+          "date": "2026-12-23",
+          "why": "Writing it before closing and on an admin page let-in are the recorded decision"
         },
         "uncertainty": {
           "value": "low",
-          "why": "It is how the decided rule lasts past the run"
+          "why": "Decided by security"
         },
         "impact": {
           "value": "high",
@@ -1191,7 +1278,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.Auth0: the API": {
       "factors": {
@@ -1222,18 +1309,70 @@
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Adds enabling it on the one connection; the permanent return addresses are rated at their config key"
+          "origin": "own",
+          "why": "Added: 10 seconds of grace for a replaced refresh token; the reviewer agreed to a grace period, not the number"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added part follows from the connection key"
+          "why": "It is the most security accepts, and what goes unnoticed within it is stated"
+        },
+        "impact": {
+          "value": "low",
+          "why": "One setting that can be changed later"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security set the ceiling, and the year and connection are its decision"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Auth0: the admin UI's app": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "App settings and removal order are decided in A5, A7 and A13-admin; how coming back to the page goes is added"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Says coming back takes a click through to Google, though stays-signed-in allows no more than choosing the account"
         },
         "impact": {
           "value": "medium",
-          "why": "A wrong connection stops the owner signing in"
+          "why": "The owner's sign-in on the admin page; an extra click is annoying but harms nothing"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decides alone and covers the whole item"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 3
+    },
+    "writes.Auth0: Google sign-in": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Rewriting options, refusing third-party and marking are decided; takeover without --adopt and tenant-wide keys are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Follows from one Google connection per tenant, and the effect on other services is stated"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Overwrites a tenant-wide connection's options; can be set again by hand"
         },
         "leverage": {
           "value": "low",
@@ -1250,11 +1389,11 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "Recorded as the agent's own, though final security condition A5 settles what it says"
+          "why": "Recorded as the agent's own, though security settles the grant type and the connections"
         },
         "uncertainty": {
           "value": "low",
-          "why": "One grant type, as the condition says"
+          "why": "One grant type and no connection, as conditions and the Google sign-in decision say"
         },
         "impact": {
           "value": "medium",
@@ -1273,13 +1412,15 @@
     "writes.Auth0: the grants": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as the agent's own, though final security condition A1, with A7, settles what it says"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Matches condition A1 as replaced by security, with A7-admin for the admin UI's grant"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Two grants with named scopes and nothing else; which scopes is rated at the script access key"
+          "why": "Decided by security"
         },
         "impact": {
           "value": "high",
@@ -1293,18 +1434,20 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.Auth0: the membership stub": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as the agent's own, though final security condition A12, with A11, settles what it says"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-23",
+          "why": "Telling the stub only after reading the app back, and neither while off, is condition A7-admin"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Follows the stub's contract and the conditions"
+          "why": "Decided by security"
         },
         "impact": {
           "value": "high",
@@ -1318,7 +1461,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.Auth0: tenant settings": {
       "factors": {
@@ -1326,8 +1469,8 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Restates the recorded decision"
+          "date": "2026-12-23",
+          "why": "Restates the recorded decision, the sign-out confirmation included"
         },
         "uncertainty": {
           "value": "low",
@@ -1514,7 +1657,7 @@
           "origin": "told",
           "quote": "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client)",
           "date": "2026-12-22",
-          "why": "Only HTTP/2 was settled; the size and request limits, the four settings and nothing more are added"
+          "why": "Only HTTP/2 was settled; the size and request limits, the fixed list of settings and nothing more are added"
         },
         "uncertainty": {
           "value": "medium",
@@ -1537,19 +1680,19 @@
     "writes.Google Cloud: closing the service": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Adds closing a just-opened service when any check fails; the rule for one found closed is now decided"
+          "date": "2026-12-23",
+          "why": "Matches security's closing rules, stray addresses, origins and grant types included"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added part is stricter than the recorded decision"
+          "why": "Decided by security"
         },
         "impact": {
           "value": "medium",
-          "why": "It can leave a service offline after an unrelated failure"
+          "why": "It can take a service offline until the owner acts"
         },
         "leverage": {
           "value": "low",
@@ -1559,7 +1702,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.Google Cloud: the spend cap": {
       "factors": {
@@ -1673,8 +1816,8 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Follows the recorded decision and conditions A14, V4, V6 and V8"
+          "date": "2026-12-23",
+          "why": "The hand-tried admin page sign-ins and what the check then shows are condition A14-admin, with T3 and T4"
         },
         "uncertainty": {
           "value": "low",
@@ -1779,13 +1922,13 @@
     "exit-codes.2": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; adds an image that can't be put together or isn't there"
+          "why": "Added: also code 2 when the owner's claims would be too large"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Each refusal traces to an item elsewhere in the contract"
+          "why": "Traces to the size check on the stub contract"
         },
         "impact": {
           "value": "low",
@@ -1804,21 +1947,21 @@
     "exit-codes.3": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "Recorded as own; the reviewer approved only saying the 0.5 GB check counts this project alone, not the refusal list"
+          "why": "Added: refusals over the discovery document, sign-out confirmation and who Google sign-in is open to"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Refusing is the safe outcome, and refusing --adopt without the Neon project has a stated reason"
+          "why": "The added refusals follow security decisions and change nothing when they fire"
         },
         "impact": {
           "value": "medium",
-          "why": "The owner cannot rename a service or move it to another project, organisation or tenant; easy to relax later"
+          "why": "A new tenant's first run can be refused until the owner changes Auth0 by hand"
         },
         "leverage": {
           "value": "high",
-          "why": "What the owner may change after the first run is functionality"
+          "why": "What stops a run and what the owner must then do is usability"
         }
       },
       "specialist": null,
@@ -1857,12 +2000,12 @@
           "value": "partly",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Lists every read-back failure besides the recorded rule on closing"
+          "date": "2026-12-23",
+          "why": "Closing rules and multi-resource policies are decided; the list of read-back failures, admin UI leftovers included, is spelled out"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The list mirrors conditions A7, A11 to A13, K3, K4 and D8"
+          "why": "The list mirrors the items it names and the security conditions, A7-admin among them"
         },
         "impact": {
           "value": "high",

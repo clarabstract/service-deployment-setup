@@ -6,7 +6,15 @@ arguments-and-options.apply:
   # That covers only the building. The rest of the item is the drafter's.
   origin: own
 arguments-and-options.confirm-sign-in:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "approved as drafted: the second login is another Google account, and both also sign in on the admin page while it is on"
+  why: "it is the only proof on the real tenant that a stranger is refused there"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 arguments-and-options.<config>:
   origin: own
 arguments-and-options.--image <ref>:
@@ -57,6 +65,16 @@ environment.GOOGLE_OAUTH_ACCESS_TOKEN:
   date: 2026-12-22
 environment.NEON_API_KEY:
   origin: own
+environment.GOOGLE_SIGN_IN_CLIENT_SECRET:
+  origin: specialist
+  specialist: security
+  decision: "it goes to Auth0 by a write-only route or the setup's own call, is in no OpenTofu state, plan, value or output, and only the process that sends it gets it"
+  why: "the secret must not end up in saved state (C2)"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "environment.TF_LOG, TF_LOG_CORE, TF_LOG_PROVIDER, AUTH0_DEBUG":
   origin: specialist
   specialist: security
@@ -109,10 +127,36 @@ reads.auth0.known-items:
   checked:
     - spec/conventions/security-conditions.md
   date: 2026-12-15
-reads.owner.auth0-user-id:
-  origin: own
-reads.owner.connection:
-  origin: own
+reads.auth0.google-client-id:
+  origin: specialist
+  specialist: security
+  decision: "approved as drafted: one client for the whole tenant, its ID in the config and only its secret in the environment"
+  why: "the ID is no secret, and Google's number for an account is the same whichever client asks"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+reads.auth0.other-google-apps:
+  origin: specialist
+  specialist: security
+  decision: "only apps no run of the setup made need listing, because the setup marks its own; the mark excuses from this refusal only"
+  why: "an app with no grant gets no token, and writing the mark takes tenant admin rights"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+reads.owner.google-account-id:
+  origin: specialist
+  specialist: security
+  decision: "approved as drafted: the owner is one Google account, named by Google's number and never by email; a change needs a new sign-in check"
+  why: "matching on Google's number, with the apps on Google sign-in alone, closes the same-email and other-login routes"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 reads.owner.user-id:
   origin: own
 reads.owner.household-id:
@@ -140,6 +184,10 @@ reads.script.access:
   date: 2026-12-22
 reads.the service's description:
   origin: own
+  added: >
+    the admin UI follows the description's adminUi and nothing in the
+    config; code 2 for an adminUi that is neither null nor /admin/, or
+    for a missing setting
 reads.the service's files:
   # The decision is the files rule. The drafter's: nothing compiled or run, what npm always
   # publishes, the start script and engines.node.
@@ -196,14 +244,29 @@ reads.the key table's SQL:
   date: 2026-12-22
 reads.contracts.auth0-membership-stub.cli:
   origin: own
+  added: >
+    code 2 when the owner's claims with every declared role would be
+    over the size the stub allows
+reads.the issuer's discovery document:
+  origin: specialist
+  specialist: security
+  decision: "the issuer and the three endpoints are checked before anything changes, over https and following no redirect"
+  why: "the admin page signs in and out through them"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 reads.Auth0 settings:
   origin: specialist
   specialist: security
-  decision: "the setup reads policies, grants, bindings, stub code and refresh policies back on every run (A7, A11, A12, A13)"
+  decision: "besides A7, A11, A12 and A13: each app's origins and connections, and Google sign-in's client, what it asks for and who it is open to; a Google secret Auth0 returns stays in memory"
   why: "Auth0's defaults are looser than the plan's intent, and settings can be changed outside the setup"
   checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-15
+  date: 2026-12-23
 reads.the login's rights:
   origin: specialist
   specialist: security
@@ -252,43 +315,86 @@ writes.state-dir:
 writes.the sign-in record:
   origin: specialist
   specialist: security
-  decision: "the namespace follows from the address, and a change of either calls for a new sign-in check"
-  why: "the namespace is unique to the service and part of what the check proved"
+  decision: "the admin UI's app and the declared roles are part of what it was passed for, besides the namespace and the address"
+  why: "the stub's contract asks for a new check when either changes"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 writes.the failed sign-in record:
   origin: specialist
   specialist: security
-  decision: "confirm-sign-in records a failure without the token, and apply keeps the service closed while that record is the newer one (F1, addendum); apply writes one too when --adopt finds the service closed"
-  why: "a stranger's token with claims in the namespace means someone else holds the household's rights"
+  decision: "written before the service is closed, and also when the admin page lets the second login in; the rest as in F1, its addendum and W3"
+  why: "a close that fails or is cut short must still keep apply from opening the service"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "writes.Auth0: the API":
   origin: own
 "writes.Auth0: the owner's app":
+  origin: own
+  added: >
+    a replaced refresh token still works for 10 seconds, the most
+    security accepts, so that a lost answer doesn't end the sign-in.
+    Clara agreed on 2026-12-23 with the finding that asked for a
+    period of grace, not with the number. Security decided the rest:
+    the year, Google sign-in as the one connection, and the loopback
+    address only while the stub is unproven (T4)
+"writes.Auth0: the admin UI's app":
   origin: specialist
   specialist: security
-  decision: "the loopback address is registered only while the stub is unproven (T4); refresh tokens end after 15 days unused or 30 in all"
-  why: "the app has no secret, so a stranger could use the address with the owner's sign-in link"
+  decision: "A5-admin, A7-admin and A13-admin: no refresh token, no multi-resource policy, no allowed web origin or origin for CORS, one exact return address, and removed in a fixed order when the admin UI is turned off"
+  why: "any looser app would let a sign-in elsewhere get every role"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+"writes.Auth0: Google sign-in":
+  origin: specialist
+  specialist: security
+  decision: "every option on one taken over is written again; one open to third-party apps is refused and left; the setup's apps are taken off every other connection, and marked"
+  why: "an option or a connection left as found is a way in the setup didn't make"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "writes.Auth0: the script's app":
   origin: own
 "writes.Auth0: the grants":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "A1 of 2026-12-23 and A7-admin: the admin UI's app gets both scopes, by name, for users only"
+  why: "roles, not scopes, decide what the page's sign-in may do"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "writes.Auth0: the membership stub":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "A7-admin: the login Action alone is told the admin UI's app and the roles, once that app's settings are read back, and neither while the admin UI is off"
+  why: "the stub takes the two as a pair, and the service drops a role it doesn't declare"
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "writes.Auth0: tenant settings":
   origin: specialist
   specialist: security
-  decision: "the compatibility profile is turned on and never off again; open client registration or a default audience is refused"
-  why: "MCP sign-in needs the profile, and the settings are shared by the whole tenant"
+  decision: "the compatibility profile is turned on and never off again; open client registration, a default audience, or no sign-out confirmation while the admin UI is on, is refused"
+  why: "the settings are shared by the whole tenant, so one that differs is refused, not overwritten"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "writes.Neon: the project":
   origin: own
 "writes.Neon: the service's login":
@@ -367,11 +473,13 @@ writes.the failed sign-in record:
 "writes.Google Cloud: closing the service":
   origin: specialist
   specialist: security
-  decision: "apply and confirm-sign-in both close the service when a stranger gets in, and it opens only for the calls once every other check has passed (F1, addendum); a service adopted while open stays open, with the stub unproven (W3), and one found closed stays closed until confirm-sign-in and then an apply pass"
-  why: "code 5 alone leaves open the door the check found, and an earlier revision would share it"
+  decision: "as in F1 and W3, and also when an app the setup made has a return address, web origin or grant type beyond Writes"
+  why: "a stray return address on the admin UI's app hands a stranger the owner's sign-in with every role"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 "writes.Google Cloud: the spend cap":
   origin: told
   quote: "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)"
@@ -404,11 +512,13 @@ writes.the check from outside:
 writes.the sign-in check:
   origin: specialist
   specialist: security
-  decision: "it listens on the loopback address only while it waits, checks a fresh state, and warns before it revokes refresh tokens (T3, T4)"
-  why: "another program on the machine could otherwise receive a code meant for the owner's app"
+  decision: "A14-admin: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; another subject than the owner's fails the check; the rest as in T3 and T4"
+  why: "the only other way to get that app's token is a second return address on the app that holds every role"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 writes.the service's own token check:
   origin: specialist
   specialist: security
@@ -432,21 +542,27 @@ exit-codes.0:
   date: 2026-12-22
 exit-codes.2:
   origin: own
+  added: >
+    also when the owner's claims with every role would be too large
 exit-codes.3:
-  # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
-  # "Say that the 0.5 GB check counts only this project" with the real try. That covers only that;
-  # the sentences in the contract, and the rest of the item, are the drafter's.
   origin: own
+  added: >
+    for the admin UI: the refusals over the discovery document,
+    Auth0's sign-out confirmation and who Google sign-in is open to.
+    The rest is the drafter's; Clara approved on 2026-12-23 only that
+    the 0.5 GB check counts this project alone
 exit-codes.4:
   origin: own
 exit-codes.5:
   origin: specialist
   specialist: security
-  decision: "a check that couldn't run leaves the service running; one that found a stranger getting in closes it (F1)"
+  decision: "a check that couldn't run leaves the service running, and one that found a way in closes it (F1), an app with a stray address, origin or grant type included; both apps' multi-resource policies count"
   why: "a vendor's outage is no reason to go offline, an open door is"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 exit-codes.6:
   origin: own
 exit-codes.1:
@@ -506,3 +622,90 @@ finding:image-allowance-measure-unstated:
   date: 2026-12-23
   decision: upheld; add up everything in the project's image storage before uploading and refuse if that would pass 0.5 GB
   of: gEbjNF4XIBKOss2W
+finding:admin-app-token-never-checked:
+  origin: specialist
+  specialist: security
+  decision: "the check by hand on the admin page is enough: the service's own token check answers the page, so it must refuse the second login and let the owner in; no second return address goes on that app; the declared roles join the sign-in record"
+  why: the only other way to get that app's token is a looser app holding every role
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: R8FY_uZQd8Bf0U3d
+finding:new-apps-opened-to-every-connection:
+  origin: specialist
+  specialist: security
+  decision: the setup takes the apps it makes off every connection but Google sign-in, and changes no other connection otherwise
+  why: without it the one-connection rule can only fail at read-back
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: lkCr-9VVs6a8X7Kl
+finding:admin-app-origins-unsaid:
+  origin: specialist
+  specialist: security
+  decision: the admin UI's app has no allowed web origin and no allowed origin for CORS
+  why: it removes the silent hand-off of a code to a page
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: 5xotkD2s73IJEoxH
+finding:third-party-set-or-refused:
+  origin: specialist
+  specialist: security
+  decision: one the setup makes isn't open to third-party apps, and one found open to them is refused with code 3 and left as it is
+  why: a shared tenant setting that differs is refused, not overwritten
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: LpoxqJr_A1z_Zz00
+finding:other-google-apps-copied-by-hand:
+  origin: specialist
+  specialist: security
+  decision: the setup marks the apps it makes; only an app with no mark that isn't listed is refused; the mark excuses from this refusal only, a marked app must be first-party, and stdout lists every app with its kind
+  why: an app with no grant gets no token, and writing the mark takes tenant admin rights
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: GOfI0XcFOrZeev5b
+finding:google-secret-readable-by-setup:
+  origin: specialist
+  specialist: security
+  decision: the secret goes to Auth0 by a write-only route or the setup's own call, and if Auth0 returns it, it is held in memory only and never through OpenTofu
+  why: Auth0 doesn't say whether it returns the secret
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: AHO9k7WDmlZPoi5x
+finding:second-google-connection:
+  origin: specialist
+  specialist: security
+  decision: the setup goes by the name and the strategy google-oauth2, leaves any other alone apart from taking its own apps off it, and stdout names it
+  why: a second one still signs in real Google accounts, so the only risk is one of the setup's apps on it
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
+  of: fQNWoHT4reouoxbe
+finding:admin-app-multi-resource-unsaid:
+  origin: specialist
+  specialist: security
+  decision: Writes says the admin UI's app has no refresh token, so no multi-resource refresh token policy either; the read-back and code 5 cover such a policy on both apps
+  why: if a refresh grant were ever added by hand, such a policy would let an every-role sign-in reach another API
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-stub/cli.md
+  date: 2026-12-23
+  of: h6tti5fp4MDfFsJ8
