@@ -12,12 +12,33 @@ components:
       - an optional custom domain, fixed before the first run
       - the service's API and scopes in Auth0
       - the owner's app, the script's app and what each may call
+      - the admin UI's app, while the service has it on, which returns
+        only to the service's address
+      - telling the stub which app that is and which roles the service
+        declares
+      - the one Google account the service's settings name as the
+        owner's login, for the chat app and the admin UI's app alike
+      - how long a sign-in lasts, up to a year, and that using a copy
+        of it ends it
+      - the Auth0 tenant's Google sign-in, on Google client keys the
+        owner hands it, open only to the apps the owner signs in
+        through
       - tokens for the service only to apps the setup has granted it,
         each with only the scopes meant for that app
       - installing the membership stub's Actions for the service
       - the Auth0 tenant settings MCP sign-in needs
       - letting an app skip the user's consent only if every
         first-party app in the Auth0 tenant is the owner's
+      - the service's image, made on the owner's computer from the
+        service's files and installed packages, with no Docker and no
+        build service, unless the owner names one made elsewhere
+      - what may go into that image, which is only what the service
+        and its own packages list, and stopping at a file that looks
+        like a secret
+      - the service's private image repository, which keeps the
+        running image and the last other one that worked
+      - refusing a run that would take the images the project stores
+        past the free storage
       - the Cloud Run service, scaled to zero, and its caps
       - the monthly spend cap on a Google Cloud project's Cloud Run
         use, one for the whole project and shared by every service in
@@ -52,15 +73,17 @@ components:
       - issue tokens
       - store memberships
       - give a service roles the membership stub doesn't give
-      - create the Auth0 tenant, the Google Cloud project, the Neon
-        account or the credentials it runs with
-      - build the service's image
+      - create the Auth0 tenant, the Google Cloud project, the Google
+        client, the Neon account or the credentials it runs with
+      - run the service's own build step, or make an image of a
+        package compiled for one system
     requirements:
       - requirements.deploy.one-run-from-code
       - requirements.deploy.audience-is-address
       - requirements.deploy.only-intended-callers
       - requirements.deploy.no-credential-kept
       - requirements.deploy.stays-free
+      - requirements.deploy.stays-signed-in
     why-separate: >
       A different rate of change: it follows three vendors' APIs and
       pricing, not the runtime, and nothing in a running service
@@ -79,6 +102,7 @@ connections:
       - the stub's code
       - the secrets it reads
       - the roles it gives
+      - the admin UI's app and the declared roles it is told
       - the stub's installation rules
     contract-owner: components.auth0-membership-stub
   setup-configures-auth0:
@@ -94,6 +118,7 @@ connections:
     from: components.service-deployment-setup
     to: components.google-cloud
     uses:
+      - keep the service's images in a private repository
       - run the service's image with caps
       - store the service's credentials
       - pause Cloud Run use at a monthly spend cap
@@ -128,3 +153,10 @@ connections:
         which the setup's login must pass as well as meeting the
         setup's own rules
     contract-owner: components.pg-tenant-guard
+  setup-follows-sign-in-rules:
+    from: components.service-deployment-setup
+    to: components.admin-ui-surface
+    uses:
+      - how the page signs in, which its app and the token issuer must
+        allow
+    contract-owner: components.admin-ui-surface

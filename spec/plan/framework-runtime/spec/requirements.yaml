@@ -31,6 +31,11 @@ deploy:
     internet can reach the sign-in pages and may sign up, register a
     client or ask for a token. None of that gets them a token the
     service lets in, or more roles or scopes than the setup gave.
+    The owner signs in everywhere with one Google account, named in
+    the service's settings and changed there. Nothing else gets in
+    as the owner: not another Google account, and not a login of
+    another kind that gives the same email address. The admin page,
+    where the owner gets every role, lets in no other login.
   stays-free: >
     Hosting services set up this way costs the owner nothing within
     the vendors' free allowances. Where staying free means a service
@@ -44,3 +49,12 @@ deploy:
     credentials, so use past their free allowances can still be
     billed. Every service the owner sets up shares the same
     allowances, so what one uses counts against the others.
+  stays-signed-in: >
+    The owner signs in to a service once and isn't made to do it
+    again more than once a year, however little a chat app is used
+    in that year. Coming back to the admin page never takes more
+    than choosing the account, while the browser is signed in to it.
+    Signing in can still be ended: when the owner takes an app's
+    access away, that app has to sign in again; and once an app and
+    someone holding a copy of its sign-in have both used it, both
+    have to.

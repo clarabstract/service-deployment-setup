@@ -439,3 +439,22 @@ Don't bound it with another postgres.js internal. Use the same kind of server se
 ```
 
 The README states the limit itself: an unread `COPY TO STDOUT` that the server produces slowly isn't bounded by the 5-second limit, only by `statement_timeout`. This goes to the deployment setup's thread with the idle-in-transaction timeout. The setup sets both on the login it makes, and K3's read-back accepts both role settings. Both apply only to the login, not to the role that runs migrations.
+
+Copied as written from the security review of 2026-12-23, whose decisions are final. Not to be edited. The new A1 replaces the one of 2026-12-10 above. The others add to the conditions they name, which still hold.
+
+## solution-spec.connections.setup-configures-auth0 (the admin UI's app)
+
+**A1 (replaces A1 of 2026-12-10).**
+> A1. Set both access policies explicitly on each service's API: user access and client access are both `require_client_grant`. Only apps the setup makes get a grant, each with named scopes: the owner's app, the script's app and, only while the service has its admin UI on, the admin UI's app. The admin UI's app's grant is for users only and lists the service's read scope and its write scope, and nothing else. Third-party apps get no default permission.
+
+**A5 (adds to A5; the old A5 still holds for the owner's and the script's app).**
+> A5-admin. The admin UI's app is a public single-page app with no secret, used by the service's admin page and nothing else. It is never the owner's app or the script's. Its one grant type is authorization code, used with PKCE: no refresh token, implicit, password, client credentials or device code grant. Its one callback address and its one logout address are the service's address followed by `/admin/`, written out in full, with no wildcard. Its allowed web origins and its allowed origins for CORS are empty. Either may hold that page's own origin, and nothing else, only if a sign-in on a real tenant fails without it, and the setup then says so in its output. The one connection it is enabled on is Google sign-in. The setup reads all of this back on every run, and the run fails if any differs.
+
+**A7 (adds to A7; the old A7 still holds).**
+> A7-admin. While the service has its admin UI on, the admin UI's app's grant is one the setup made, and is read back like the others: for users only, the two scopes by name. The setup tells the stub that app's ID only after the app's settings (A5-admin, A13-admin) have been read back as required. When the admin UI is off, the setup first stops telling the stub the app and the declared roles, then deletes the grant, then the app. With the admin UI off, the run fails if a grant to that app, the app itself, or either of the stub's two secrets for it is still there, or if this can't be read.
+
+**A13 (adds to A13; the old A13 still holds for the owner's app).**
+> A13-admin. The admin UI's app has no multi-resource refresh token policy and no refresh token grant. The setup reads both back, and the run fails if there is either.
+
+**A14 (adds to A14; the old A14 still holds).**
+> A14-admin. While the service has its admin UI on, the check of A14 is made with the stub already told the admin UI's app and the declared roles, so that `CHAT` alone in the owner's two tokens also shows those roles don't reach the owner's app. The setup never gets a token through the admin UI's app. That app gets no callback address for a check, and the page never shows or hands over its token. Instead, in the same check and in this order: the second login signs in on the admin page and must be refused; then the owner signs in there and must be let in. The owner types what the page did each time, and any answer but the expected one fails the check. If the second login was let in, the setup closes the service and records the failure. No refresh through the admin UI's app is checked, because it has no refresh grant (A5-admin, read back on every run); if it ever had one, a refresh through it would have to be checked with the service's own token check first. Besides what A14 lists, the proof is stale when the admin UI's app changes, when the admin UI goes from off to on, and when the roles the service declares change.
