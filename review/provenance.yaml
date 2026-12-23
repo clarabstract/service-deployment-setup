@@ -118,13 +118,16 @@ reads.owner.user-id:
 reads.owner.household-id:
   origin: own
 reads.owner.redirect-urls:
+  # Clara, 2026-12-23: "Yes" to "Fix `localhost` now? I would." The exact terms are the
+  # drafter's, approved by security.
   origin: specialist
   specialist: security
-  decision: "an http loopback address is allowed when the owner lists it with an exact port; the sign-in check's own address can't be listed, init writes none, and apply warns for each (T5)"
-  why: "some clients can only take a loopback address, so the risk is the owner's to take knowingly"
+  decision: "http is allowed on a loopback address or on localhost, in lower case, with an exact port and listed by the owner; no other name, .localhost ones included; port 8976 is refused on 127.0.0.1 and localhost; init writes none; apply warns for each, and for localhost also about both loopback addresses and how a browser looks the name up (T5, addendum of 2026-12-23)"
+  why: "some apps return to nothing else, such as Claude Code; localhost adds little to the accepted loopback risk, apply says what it adds, and listing the address is the owner's opt-in"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/conventions/security-conditions.md
+  date: 2026-12-23
 reads.script.user-id:
   origin: own
 reads.script.access:

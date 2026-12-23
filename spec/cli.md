@@ -174,10 +174,17 @@ run, as code `3` says.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `owner.redirect-urls`: the exact addresses the owner's app may
   return to after sign-in, one at least. Each is `https`, or `http` on
-  a loopback address with an exact port, with no wildcard.
-  `http://127.0.0.1:8976/callback` can't be listed. For each http
-  address listed, `apply` warns that a program on that machine
-  listening on its port could receive a sign-in code without a prompt.
+  a loopback address or on `localhost`, written in lower case, with an
+  exact port, with no wildcard. No other name is taken for `http`, one
+  that ends in `.localhost` included. `localhost` is there for apps
+  that return to nothing else, such as Claude Code.
+  `http://127.0.0.1:8976/callback` can't be listed, nor the same on
+  `localhost`. For each http address listed, `apply` warns that a
+  program on that machine listening on its port could receive a
+  sign-in code without a prompt, and for one on `localhost` also that
+  a program listening at either `127.0.0.1` or `[::1]` could receive
+  it, and that a browser that looks the name up goes wherever that
+  machine says `localhost` is.
   `init` writes no http address here.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `script.user-id`: the script's internal user ID, in wire form. It

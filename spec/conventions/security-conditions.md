@@ -376,6 +376,10 @@ The earlier questions in QUESTIONS.md were answered above. D5 is replaced by D8;
 - **A token without the asked-for scope counts as refused: accepted, with one more check.** A token Auth0 gives in that case must hold no scope beyond what the app was granted. A scope beyond the grant fails the check (code `5`), since Auth0 then grants more than the grants say. Add after "or one without that scope": "and any token it gives holds no scope beyond the app's grant, or the check fails".
 - **Calls go to run.app while a custom domain isn't ready: accepted.** It is the same service, and tokens have the same audience. Once the domain is ready, the check runs through it. stdout says which address was checked.
 
+## Addendum: `localhost` in `owner.redirect-urls` (2026-12-23)
+
+**Allowed, with the warning.** `localhost`, in lower case with an exact port, is taken as well as a loopback address, for apps that return to nothing else, such as Claude Code. It adds little to the risk accepted above. The name is both `127.0.0.1` and `[::1]`, so a program can take the port on the one the app isn't listening on, and a browser that looks the name up depends on that machine's settings. `apply` says both. No other name is taken, and `http://localhost:8976/callback` is refused as the IP form is. Listing the address is the owner's opt-in, so no other is needed.
+
 ## Addendum: `apply --adopt` (draft 7dc26f8)
 
 ### 1. Taking things over by exact name

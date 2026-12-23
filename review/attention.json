@@ -727,8 +727,8 @@
           "value": "partly",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Adds only that at least one address is needed; the rest is the recorded decision and condition A5"
+          "date": "2026-12-23",
+          "why": "Adds only that at least one address is needed; loopback and localhost terms are security's decision, exact addresses condition A5"
         },
         "uncertainty": {
           "value": "low",
