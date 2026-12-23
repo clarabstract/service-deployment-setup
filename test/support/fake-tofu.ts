@@ -14,14 +14,14 @@ type Row = Record<string, any>;
 export class FakeTofu implements Infrastructure {
   readonly #w: FakeWorld;
   /** What each run was given, without the ephemeral values. */
-  readonly runs: { root: string; variables: unknown }[] = [];
+  readonly runs: { root: RootRun['root']; variables: RootRun['variables']; imports?: RootRun['imports'] }[] = [];
   constructor(world: FakeWorld) {
     this.#w = world;
   }
   async check(): Promise<void> {}
 
   async apply(run: RootRun): Promise<Change[]> {
-    this.runs.push({ root: run.root, variables: run.variables });
+    this.runs.push({ root: run.root, variables: run.variables, imports: run.imports });
     if (this.#w.tofuFails === run.root) throw new InfrastructureError(`OpenTofu's apply for ${run.root} failed`);
     const old = readSavedState(run.state);
     const next = new Map<string, Row>();

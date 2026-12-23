@@ -4,9 +4,9 @@
 
 > **Status: vibecoded, not reviewed, never run for real.** Written by Claude,
 > an AI coding agent, in unattended sessions from a brief; no human has read
-> the code. Its tests use fakes of Auth0, Google Cloud, Neon and OpenTofu, so
-> no part of it has met a real account yet, and the configurations under
-> `infra` haven't been through OpenTofu. A mistake here can put a service
+> the code. Its tests use fakes of Auth0, Google Cloud and Neon, so no part of
+> it has met a real account yet. OpenTofu has planned the configurations under
+> `infra`, and never applied them. A mistake here can put a service
 > online that lets a stranger in. Details in
 > [AI-DECLARATION.md](AI-DECLARATION.md).
 
@@ -62,12 +62,14 @@ It is in Secret Manager, as the newest version of the secret
 The tests can't show how the vendors really behave. Before relying on this, a
 first run on real accounts has to settle:
 
-- **OpenTofu:** that the configurations under `infra` are valid with the pinned
-  providers, that an import and a change work in one `apply`, and that a
-  write-only secret is sent when only its version changes. There are no
-  dependency lock files, so provider checksums aren't pinned. After the first
-  run, search every `*.tfstate` and its backup in `state-dir` for each of the
-  credentials: that none is in them rests on the providers' documentation.
+- **OpenTofu:** that an `apply` works, and that an import and a change work in
+  one. OpenTofu 1.13.13 with the pinned providers finds the configurations
+  valid and plans a first run. The plan for `--adopt` gets as far as asking the
+  vendors for what it imports. After the first run, search every `*.tfstate`
+  and its backup in `state-dir` for each of the credentials. The script's
+  secret isn't in the plan, and by the source of the Auth0 provider 1.66.0 it is
+  sent when only its version changes and isn't put in the state, but no test
+  shows either.
 - **Neon:** that Node's own certificate list trusts its servers under
   `verify-full`, the error code for a wrong password on the direct and the
   pooled address, what its API calls the free plan, that its provider, a
@@ -89,3 +91,9 @@ npm test
 
 builds, checks the types and runs every test, with a PostgreSQL 18 of its own
 in `.data`. `npm run test:unit` leaves out the ones that need the database.
+
+Two of the tests plan the configurations with the real OpenTofu, from
+`.data/tofu/bin` or the `PATH`, and are skipped without it. The first time, they
+download the providers into `.data/tofu`. They reach no vendor. After changing a
+provider's version, run `tofu init -upgrade -backend=false` in its folder under
+`infra` and commit the new lock file.
