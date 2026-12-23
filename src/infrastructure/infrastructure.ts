@@ -44,4 +44,5 @@ export class InfrastructureError extends Error {
 /** Never deleted or made again by a run that doesn't say so: each holds something that can't be had back. */
 export const PROTECTED_TYPES: ReadonlySet<string> = new Set([
   'neon_project', 'auth0_client', 'auth0_resource_server', 'google_secret_manager_secret', 'google_service_account',
+  'google_artifact_registry_repository',
 ]);

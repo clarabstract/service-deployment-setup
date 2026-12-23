@@ -9,8 +9,8 @@ import type { World } from './world.ts';
 
 export const USAGE = `Usage:
   service-deployment-setup init <config>
-  service-deployment-setup apply <config> --image <ref> [--new-api]
-      [--remake <credential>]... [--adopt]
+  service-deployment-setup apply <config> [--image <ref>]
+      [--new-api] [--remake <credential>]... [--adopt]
   service-deployment-setup confirm-sign-in <config>`;
 
 const wrong = (message: string): SetupError => badInput(`${message}\n\n${USAGE}`);
@@ -39,12 +39,12 @@ export function parseCommand(args: readonly string[]): Command {
     if (Object.keys(values).length > 0) throw wrong(`${name} takes no options.`);
     return { name, config };
   }
-  if (values.image === undefined || values.image.length !== 1) throw wrong('Give --image once.');
+  if (values.image !== undefined && values.image.length !== 1) throw wrong('Give --image once at most.');
   const remake = values.remake ?? [];
   for (const credential of remake) if (credential !== 'database' && credential !== 'script') throw wrong(`--remake takes database or script, not ${credential}.`);
   if (new Set(remake).size !== remake.length) throw wrong('Give --remake once for each credential.');
   return {
-    name, config, image: values.image[0]!, newApi: values['new-api'] === true, adopt: values.adopt === true,
+    name, config, image: values.image?.[0], newApi: values['new-api'] === true, adopt: values.adopt === true,
     remake: new Set(remake as ('database' | 'script')[]),
   };
 }

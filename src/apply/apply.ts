@@ -12,6 +12,8 @@ import type { Report } from '../report.ts';
 import type { Secrets } from '../secrets.ts';
 import { describeService, serviceName, type ServiceDescription } from '../service-code/describe.ts';
 import { ServiceTokenCheck, tokenCheckValues } from '../service-code/token-check.ts';
+import { findNeededPackages } from '../service-image/needed-packages.ts';
+import { checkStateDir, packService, type ServiceImage } from '../service-image/pack-service.ts';
 import { EXIT, SetupError, badInput, checkFailed, refused, type ExitCode } from '../setup-error.ts';
 import { StateDir } from '../state-dir.ts';
 import type { Auth0Management, Auth0SignIn } from '../vendors/auth0.ts';
@@ -20,16 +22,17 @@ import type { Neon } from '../vendors/neon.ts';
 import type { World } from '../world.ts';
 import { DatabaseStep, newestSecret } from './database-step.ts';
 import { signInSubject, type LastApply } from './last-apply.ts';
-import { cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
+import { IMAGES, cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
 import { OutsideCheck, type ScriptCredential } from './outside-check.ts';
 import { newClientSecret } from './passwords.ts';
 import { PublicAccess } from './public-access.ts';
+import { ServiceImages } from './service-images.ts';
 import { auth0Management, auth0SignIn, googleCloud, neonApi, readCredentials, trustedIssuersSetting, withCredential } from './vendors.ts';
 import { redirectUrls, scriptScopes } from './wanted.ts';
 
 export interface ApplyOptions {
   readonly config: string;
-  readonly image: string;
+  readonly image: string | undefined;
   readonly newApi: boolean;
   readonly adopt: boolean;
   readonly remake: ReadonlySet<'database' | 'script'>;
@@ -50,7 +53,7 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   // Step 1. Everything that is wrong with what the owner gave ends the run here.
   if (options.adopt && options.newApi) throw badInput("--adopt can't be given with --new-api.");
   const config = readConfig(options.config);
-  const image = parseImage(options.image, config.google);
+  const given = options.image === undefined ? undefined : parseImage(options.image, config.google);
   const credentials = readCredentials(world.environment, secrets);
   const state = new StateDir(config.stateDir);
   const tofu = (auth0Token: string): Infrastructure =>
@@ -70,6 +73,10 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
     describeService(config.service.folder, world.environment), readMigrationFiles(config.service.folder),
   ]);
   const name = serviceName(config, description);
+  const needed = findNeededPackages(config.service.folder);
+  checkStateDir(config.stateDir, needed);
+  if (given === undefined) report.doing("Putting the service's image together.");
+  const packed = given === undefined ? await packService(needed, options.config, world.baseImage()) : undefined;
 
   // Step 2.
   const google = googleCloud(world, secrets, config.google.project, credentials.googleToken);
@@ -77,13 +84,18 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   const address = workOutAddress(config, name, projectNumber);
   const tokenCheck = new ServiceTokenCheck(config.service.folder, tokenCheckValues(address), world.environment);
   await tokenCheck.prepare();
+  const names = namesFor(name, config.google.project);
+  const images = new ServiceImages({
+    world, report, google, googleToken: credentials.googleToken, project: config.google.project, region: config.google.region, names,
+  });
+  const givenSize = given === undefined ? undefined : await images.sizeOfGiven(given);
   const { management: auth0, token } = await auth0Management(world, secrets, config, credentials);
 
   const unlock = state.lock();
   try {
     const run = new ApplyRun({
-      options, world, report, secrets, config, image, state, description, files, address, projectNumber, tokenCheck, auth0, google,
-      names: namesFor(name, config.google.project), stub: readStub(), infrastructure: tofu(token),
+      options, world, report, secrets, config, given, givenSize, packed, images, state, description, files, address, projectNumber, tokenCheck, auth0, google,
+      names, stub: readStub(), infrastructure: tofu(token),
       signIn: auth0SignIn(world, secrets, config.auth0.domain), neon: neonApi(world, secrets, credentials.neonKey),
     });
     return await run.go();
@@ -98,7 +110,12 @@ interface Parts {
   readonly report: Report;
   readonly secrets: Secrets;
   readonly config: Config;
-  readonly image: Image;
+  /** The image the owner named, and its size. */
+  readonly given: Image | undefined;
+  readonly givenSize: number | undefined;
+  /** Or else the one this run put together. */
+  readonly packed: ServiceImage | undefined;
+  readonly images: ServiceImages;
   readonly names: Names;
   readonly state: StateDir;
   readonly description: ServiceDescription;
@@ -224,11 +241,13 @@ class ApplyRun {
     const toRemake = await this.#database.setUp(remake);
 
     // Step 6. All that can refuse the run comes before the login's old password ends.
-    await this.#setUpGoogle(imports);
+    const imageRegions = [config.google.region, ...seen.oldImageRegions];
+    await this.#setUpGoogle(imports, imageRegions);
     await this.#checkGoogleRoles();
+    const image = await this.#storeImage(seen);
     await this.#setSpendCap();
     const versions = await this.#storeCredentials(toRemake, auth0);
-    await this.#startRevision(imports, versions, auth0);
+    await this.#startRevision(imports, versions, auth0, image);
     this.#mustGoOn = false;
 
     // Step 7.
@@ -262,7 +281,10 @@ class ApplyRun {
       }
       report.doing('Calling the service from outside.');
       const ready = await this.#unlessStopped(this.#callTheService(outside));
-      if (!ready) return EXIT.domainNotReady;
+      if (!ready) {
+        await this.#p.images.passed(image);
+        return EXIT.domainNotReady;
+      }
     } catch (thrown) {
       let error = thrown;
       if (outside.strangerGotIn) {
@@ -283,7 +305,8 @@ class ApplyRun {
     state.openedForChecks = false;
     this.#mustClose = false;
     this.#stillOpen = undefined;
-    await this.#deleteWhatIsOld(seen, auth0, versions);
+    await this.#p.images.passed(image);
+    await this.#deleteWhatIsOld(seen, auth0, versions, image);
     report.line('Every check passed. The service is online.');
     return EXIT.ok;
   }
@@ -444,17 +467,37 @@ class ApplyRun {
     return { ownerClientId, script: { clientId: scriptClientId, clientSecret }, scriptWasRemade: credential === undefined, proven };
   }
 
-  async #setUpGoogle(imports: ReadonlyMap<RootName, ImportTarget[]>): Promise<void> {
+  /** Puts this run's image where Cloud Run can get it, and gives the reference to run it by. */
+  async #storeImage(seen: Look): Promise<string> {
+    const { given, givenSize, packed, images, report } = this.#p;
+    this.#goOn();
+    if (packed === undefined) {
+      report.line(`Image: ${given!.ref}, ${(givenSize! / 1e6).toFixed(1)} MB`);
+      return given!.ref;
+    }
+    const ref = await images.upload(packed, seen.runningImage);
+    report.line(
+      `Image: ${ref}, ${(packed.size / 1e6).toFixed(1)} MB. Its base, ${packed.base.image}, was made on ${packed.base.config.created?.slice(0, 10) ?? 'an unknown date'}. ` +
+        `What went into it:${packed.contents.map((line) => `\n- ${line}`).join('')}`,
+    );
+    if (packed.leftOut.length > 0) report.line(`Optional packages that aren't installed, so not in the image: ${packed.leftOut.join(', ')}`);
+    return ref;
+  }
+
+  async #setUpGoogle(
+    imports: ReadonlyMap<RootName, ImportTarget[]>, imageRegions: readonly string[], mayDelete?: (address: string) => boolean,
+  ): Promise<void> {
     const { config, names, world } = this.#p;
     for (let attempt = 1; ; attempt++) {
       try {
         await this.#root('google', 'google', imports, {
           project: config.google.project, name: names.service, account_id: names.accountId, log_exclusion: names.logExclusion, apis: NEEDED_APIS,
+          image_repository: names.imageRepository, image_regions: imageRegions,
           secrets: {
             database_url: names.secrets.databaseUrl, direct_database_url: names.secrets.directDatabaseUrl,
             script_credential: names.secrets.scriptCredential,
           },
-        });
+        }, mayDelete === undefined ? {} : { mayDelete });
         break;
       } catch (error) {
         // An API that was just turned on, or an account just made, can take minutes to work everywhere.
@@ -528,8 +571,9 @@ class ApplyRun {
 
   async #startRevision(
     imports: ReadonlyMap<RootName, ImportTarget[]>, versions: { databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }, auth0: Auth0Result,
+    image: string,
   ): Promise<void> {
-    const { config, names, address, description, google, image, state, report, world } = this.#p;
+    const { config, names, address, description, google, state, report, world } = this.#p;
     const { region, project } = config.google;
     const saved = readSavedState(state.stateFile(cloudRunState(region)));
     const oldMarker = saved.attributes(SERVICE)?.['template']?.[0]?.labels?.['service-deployment-setup'] as string | undefined;
@@ -540,7 +584,7 @@ class ApplyRun {
     const variables = description.variables;
     const start = (): Promise<void> =>
       this.#root('cloud-run', cloudRunState(region), imports, {
-        project, region, name: names.service, image: image.ref, service_account: names.accountEmail, ingress: before?.ingress ?? CLOSED,
+        project, region, name: names.service, image, service_account: names.accountEmail, ingress: before?.ingress ?? CLOSED,
         settings: { [variables.publicAddress]: address.origin, [variables.trustedIssuers]: trustedIssuersSetting(address) },
         secret_settings: { [variables.databaseUrl]: versions.databaseUrl, [variables.directDatabaseUrl]: versions.directDatabaseUrl },
         revision_marker: marker,
@@ -666,8 +710,10 @@ class ApplyRun {
   }
 
   /** Last of all, once every check has passed: the old API with its grants, old domains and the service in an old region. */
-  async #deleteWhatIsOld(seen: Look, auth0: Auth0Result, versions: { databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }): Promise<void> {
-    const { config, names, address, google, state, infrastructure, report, image } = this.#p;
+  async #deleteWhatIsOld(
+    seen: Look, auth0: Auth0Result, versions: { databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }, image: string,
+  ): Promise<void> {
+    const { config, names, address, google, state, infrastructure, report, images } = this.#p;
     const { region, project } = config.google;
     if (seen.oldAudiences.length > 0) {
       const version = readSavedState(state.stateFile('auth0')).attributes('auth0_client_credentials.script')!['client_secret_wo_version'] as number;
@@ -686,12 +732,19 @@ class ApplyRun {
       await infrastructure.destroy({
         root: 'cloud-run', state: state.stateFile(cloudRunState(old)),
         variables: {
-          project, region: old, name: names.service, image: image.ref, service_account: names.accountEmail, ingress: CLOSED, settings: {},
+          project, region: old, name: names.service, image, service_account: names.accountEmail, ingress: CLOSED, settings: {},
           secret_settings: { DATABASE_URL: versions.databaseUrl }, revision_marker: 'old',
         },
       });
       state.removeState(cloudRunState(old));
       report.line(`Deleted the old service in ${old}.`);
+    }
+    const kept: string[] = [];
+    for (const old of seen.oldImageRegions) if ((await images.stored(old)).hasOthers) kept.push(old);
+    if (kept.length > 0) report.line(`Kept the old image repository ${names.imageRepository} in ${kept.join(' and ')}: it holds an image that isn't the setup's.`);
+    if (kept.length < seen.oldImageRegions.length) {
+      const old = new Set(seen.oldImageRegions.filter((r) => !kept.includes(r)).map((r) => `${IMAGES}[${JSON.stringify(r)}]`));
+      await this.#setUpGoogle(new Map(), [region, ...kept], (resource) => old.has(resource));
     }
   }
 }

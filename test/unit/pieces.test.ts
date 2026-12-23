@@ -24,8 +24,9 @@ after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 test('arguments', () => {
   const command = parseCommand(['apply', 'c.yaml', '--image', 'x', '--remake', 'database', '--remake', 'script', '--adopt']);
   assert.deepEqual(command, { name: 'apply', config: 'c.yaml', image: 'x', newApi: false, adopt: true, remake: new Set(['database', 'script']) });
+  assert.deepEqual(parseCommand(['apply', 'c']), { name: 'apply', config: 'c', image: undefined, newApi: false, adopt: false, remake: new Set() });
   for (const args of [
-    [], ['deploy', 'c'], ['apply', 'c'], ['apply', '--image', 'x'], ['apply', 'c', 'd', '--image', 'x'], ['init', 'c', '--adopt'], ['apply', 'c', '--image', 'x', '--image', 'y'],
+    [], ['deploy', 'c'], ['apply'], ['apply', '--image', 'x'], ['apply', 'c', 'd', '--image', 'x'], ['init', 'c', '--adopt'], ['apply', 'c', '--image', 'x', '--image', 'y'],
     ['apply', 'c', '--image', 'x', '--remake', 'neon'], ['apply', 'c', '--image', 'x', '--remake', 'script', '--remake', 'script'], ['apply', 'c', '--image', 'x', '--force'],
   ]) {
     assert.throws(() => parseCommand(args), { code: 2 }, args.join(' '));
@@ -46,8 +47,7 @@ test('init writes every key, three new IDs and the scopes, and never over a file
 test('images by digest from the places Cloud Run can take them', () => {
   const google = { project: 'my-project', region: 'us-west1', spendCap: 1 } as const;
   const digest = `@sha256:${'a'.repeat(64)}`;
-  assert.equal(parseImage(`docker.io/library/x${digest}`, google).repository, undefined);
-  assert.equal(parseImage(`us-west1-docker.pkg.dev/my-project/repo/x${digest}`, google).repository, 'repo');
+  for (const name of ['docker.io/library/x', 'us-west1-docker.pkg.dev/my-project/repo/x']) assert.equal(parseImage(name + digest, google).ref, name + digest);
   for (const ref of ['ghcr.io/a/b:latest', `x${digest}`, `quay.io/a/b${digest}`, `us-east1-docker.pkg.dev/my-project/repo/x${digest}`, `us-west1-docker.pkg.dev/other/repo/x${digest}`]) {
     assert.throws(() => parseImage(ref, google), { code: 2 }, ref);
   }

@@ -58,7 +58,7 @@ export class FakeTofu implements Infrastructure {
   }
 
   #addresses(state: ReturnType<typeof readSavedState>): string[] {
-    return ['auth0_resource_server.service'].flatMap((r) => state.keys(r).map((k) => `${r}[${JSON.stringify(k)}]`));
+    return ['auth0_resource_server.service', 'google_artifact_registry_repository.images'].flatMap((r) => state.keys(r).map((k) => `${r}[${JSON.stringify(k)}]`));
   }
 
   #write(file: string, resources: ReadonlyMap<string, Row>): void {
@@ -150,7 +150,7 @@ export class FakeTofu implements Infrastructure {
     return undefined;
   }
 
-  google(v: Row, _run: RootRun, upsert: Upsert): undefined {
+  google(v: Row, _run: RootRun, upsert: Upsert, old: ReturnType<typeof readSavedState>): undefined {
     const g = this.#w.google;
     for (const api of v['apis'] as string[]) g.enabled.add(api);
     const email = `${v['account_id']}@${v['project']}.iam.gserviceaccount.com`;
@@ -163,6 +163,14 @@ export class FakeTofu implements Infrastructure {
       const member = `serviceAccount:${email}`;
       if (!bindings.some((b) => b['members'].includes(member))) g.roles.set(v['secrets'][key], [...bindings, { role: 'roles/secretmanager.secretAccessor', members: [member] }]);
     }
+    const { repositories } = g.registry;
+    for (const region of v['image_regions'] as string[]) {
+      const key = `${region}/${v['image_repository']}`;
+      upsert(`google_artifact_registry_repository.images["${region}"]`, () => repositories.has(key), () => (repositories.set(key, new Map()), key));
+    }
+    for (const region of old.keys('google_artifact_registry_repository.images')) {
+      if (!v['image_regions'].includes(region)) repositories.delete(`${region}/${v['image_repository']}`);
+    }
     upsert('google_logging_project_exclusion.requests', () => g.exclusions.has(v['log_exclusion']), () => (g.exclusions.add(v['log_exclusion']), v['log_exclusion']));
     return undefined;
   }
@@ -174,7 +182,7 @@ export class FakeTofu implements Infrastructure {
     let service = g.service(v['region'], v['name']);
     const id = upsert(address, () => service !== undefined, () => {
       service = {
-        region: v['region'], name: v['name'], ingress: v['ingress'], config: '', settings: {}, secretSettings: {}, image: '', marker: '', created: 0, ready: 0,
+        region: v['region'], name: v['name'], ingress: v['ingress'], config: '', settings: {}, secretSettings: {}, image: '', marker: '', images: [], created: 0, ready: 0,
       };
       g.services.push(service);
       return `projects/p/locations/${v['region']}/services/${v['name']}`;
@@ -184,6 +192,7 @@ export class FakeTofu implements Infrastructure {
     if (service!.config === config) return undefined;
     Object.assign(service!, { config, settings: v['settings'], secretSettings: v['secret_settings'], image: v['image'], marker: v['revision_marker'] });
     service!.created++;
+    service!.images.push(v['image']);
     if (this.#w.internalErrors > 0) {
       this.#w.internalErrors--;
       return 'Error: Error code 7, message: The service has encountered an internal error. Please try again later';

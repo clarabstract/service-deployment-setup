@@ -1,4 +1,6 @@
 // One Google Cloud project in memory, by the REST calls the setup makes.
+import { FakeRegistry } from './fake-registry.ts';
+
 type Row = Record<string, any>;
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status });
 const missing = (): Response => json(404, { error: { status: 'NOT_FOUND', message: 'not found' } });
@@ -12,11 +14,14 @@ export interface FakeService {
   secretSettings: Record<string, { secret: string; version: string }>;
   image: string;
   marker: string;
+  /** The image of each revision, by its number less one. */
+  images: string[];
   created: number;
   ready: number;
 }
 
 export class FakeGoogle {
+  readonly registry = new FakeRegistry('ya29.google-token-0123456789');
   readonly project = 'my-project';
   readonly number = '123456789012';
   readonly token = 'ya29.google-token-0123456789';
@@ -28,6 +33,7 @@ export class FakeGoogle {
   budgets: Row[] = [];
   bindings: Row[] = [{ role: 'roles/owner', members: ['user:owner@example.com'] }];
   mappings: { region: string; domain: string; service: string }[] = [];
+  /** What other repositories in the project hold. */
   imageBytes = 0;
   logs: Row[] = [];
   /** Every change of ingress, in order. */
@@ -69,6 +75,10 @@ export class FakeGoogle {
             ...(service.ready === 0 ? {} : { latestReadyRevision: `x/revisions/r-${service.ready}` }),
             terminalCondition: { state: failed ? 'CONDITION_FAILED' : 'CONDITION_SUCCEEDED', message: '' },
           });
+        }
+        if ((m = /^\/v2\/projects\/[^/]+\/locations\/([^/]+)\/services\/([^/]+)\/revisions\/r-(\d+)$/.exec(path))) {
+          const image = this.service(m[1], m[2])?.images[Number(m[3]) - 1];
+          return image === undefined ? missing() : json(200, { containers: [{ image }] });
         }
         if ((m = /^\/v1\/projects\/[^/]+\/locations\/([^/]+)\/domainmappings(?:\/([^/]+))?$/.exec(path))) {
           const [, region, domain] = m;
@@ -126,7 +136,12 @@ export class FakeGoogle {
         }
         return json(200, { budgets: this.budgets });
       case 'artifactregistry.googleapis.com':
-        return path.endsWith('/locations') ? json(200, { locations: [{ locationId: 'us-west1' }] }) : json(200, { repositories: [{ sizeBytes: String(this.imageBytes) }] });
+        if (path.endsWith('/locations')) return json(200, { locations: [{ locationId: 'us-west1' }] });
+        m = /\/locations\/([^/]+)\/repositories(?:\/(.+))?$/.exec(path)!;
+        if (m[2] !== undefined) return this.registry.api(method, m[1]!, m[2]);
+        return json(200, {
+          repositories: [{ sizeBytes: String(this.imageBytes) }, ...[...this.registry.repositories.keys()].map((key) => ({ sizeBytes: String(this.registry.bytes(key)) }))],
+        });
     }
     return missing();
   }

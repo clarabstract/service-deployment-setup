@@ -12,13 +12,13 @@ import type { World } from '../../src/world.ts';
 import { PACKAGE_ROOT, clusterInfo, clusterSql, createTestDatabase, type TestDatabase } from './cluster.ts';
 import { FakeAuth0 } from './fake-auth0.ts';
 import { FakeGoogle } from './fake-google.ts';
+import { FAKE_BASE, FakeRegistry, IMAGE, OTHER_IMAGE } from './fake-registry.ts';
 import { FakeTofu } from './fake-tofu.ts';
 import { DESCRIPTION, makeService } from './fixture-service.ts';
 
 export const OWNER = 'auth0|owner';
 export const IDS = { user: '01jdq8m2k4t9v6x3c5b7n0p2r4', household: '01jdq8m2k4t9v6x3c5b7n0p2r5', script: '01jdq8m2k4t9v6x3c5b7n0p2r6' };
-export const IMAGE = `ghcr.io/example/wish@sha256:${'a'.repeat(64)}`;
-export const OTHER_IMAGE = `ghcr.io/example/wish@sha256:${'b'.repeat(64)}`;
+export { IMAGE, OTHER_IMAGE };
 const NEON_KEY = 'neon-key-0123456789abcdef';
 const OWNER_PASSWORD = 'neon-owner-password-0123456789';
 
@@ -186,6 +186,7 @@ export class FakeWorld {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
     if (url.host === this.auth0.domain) return this.auth0.fetch(url, method, headers, body);
     if (url.host === 'console.neon.tech') return this.neon.fetch(url, method, headers);
+    if (FakeRegistry.hosts(url.host)) return this.google.registry.fetch(url, method, headers, init?.body as Buffer | undefined);
     if (url.host.endsWith('.googleapis.com')) return this.google.fetch(url, method, headers, body);
     if (url.host.endsWith('.run.app')) return this.#serviceAnswers(url, headers);
     if (this.google.mappings.some((m) => m.domain === url.host) && this.domainAnswers) return this.#serviceAnswers(url, headers);
@@ -198,7 +199,7 @@ export class FakeWorld {
     let out = '';
     let err = '';
     const world: World = {
-      environment: this.environment, fetch: this.#fetch, connect: this.#connect, infrastructure: () => this.tofu,
+      environment: this.environment, fetch: this.#fetch, connect: this.#connect, infrastructure: () => this.tofu, baseImage: () => FAKE_BASE,
       sleep: async (ms) => void (this.#clock += ms), now: () => Date.now() + this.#clock,
       stdout: (text) => { out += text; this.onOutput(text); },
       stderr: (text) => void (err += text),
@@ -215,6 +216,10 @@ export class FakeWorld {
 
   apply(...more: string[]): Promise<Result> {
     return this.run('apply', path.join(this.folder, 'config.yaml'), '--image', IMAGE, ...more);
+  }
+  /** `apply` as an owner runs it, with the image made from the service's folder. */
+  deploy(...more: string[]): Promise<Result> {
+    return this.run('apply', path.join(this.folder, 'config.yaml'), ...more);
   }
   confirm(): Promise<Result> {
     return this.run('confirm-sign-in', path.join(this.folder, 'config.yaml'));
@@ -239,7 +244,8 @@ export class FakeWorld {
   snapshot(): string {
     const { clients, apis, grants, actions, bindings, settings } = this.auth0;
     const { services, secrets, accounts, exclusions, budgets, mappings, enabled } = this.google;
-    return JSON.stringify([clients, apis, grants, actions, bindings, settings, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects]);
+    return JSON.stringify([clients, apis, grants, actions, bindings, settings, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
+      [...this.google.registry.repositories].map(([key, images]) => [key, [...images].map(([name, { tags }]) => [name, [...tags]])])]);
   }
 }
 

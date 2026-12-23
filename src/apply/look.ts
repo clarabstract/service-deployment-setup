@@ -1,6 +1,5 @@
 import type { Address } from '../address.ts';
 import { REGIONS, type Config, type Region } from '../config.ts';
-import type { Image } from '../image.ts';
 import type { ImportTarget, RootName } from '../infrastructure/infrastructure.ts';
 import { readSavedState, type SavedState } from '../infrastructure/saved-state.ts';
 import type { Names } from '../names.ts';
@@ -9,6 +8,8 @@ import type { StateDir } from '../state-dir.ts';
 import type { Auth0Api, Auth0Client, Auth0Management } from '../vendors/auth0.ts';
 import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
 import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
+import type { ServiceImage } from '../service-image/pack-service.ts';
+import type { ServiceImages } from './service-images.ts';
 import { withCredential } from './vendors.ts';
 
 const FREE = { actions: 5, apps: 10, apis: 10, secretVersions: 6, imageBytes: 500_000_000 } as const;
@@ -37,6 +38,10 @@ export interface Look {
   readonly notFound: readonly string[];
   /** The service in this run's region, as it was when the run started. */
   readonly service: CloudRunService | undefined;
+  /** The image it ran then, when it had a revision that started. */
+  readonly runningImage: string | undefined;
+  /** Regions other than this run's that the setup made an image repository in. */
+  readonly oldImageRegions: readonly Region[];
   readonly caps: readonly SpendCap[] | 'unknown';
   readonly neonProjectId: string | undefined;
 }
@@ -45,7 +50,9 @@ export interface LookOptions {
   readonly config: Config;
   readonly address: Address;
   readonly names: Names;
-  readonly image: Image;
+  /** The image this run put together, unless the owner named one. */
+  readonly packed: ServiceImage | undefined;
+  readonly images: ServiceImages;
   readonly projectNumber: string;
   readonly state: StateDir;
   readonly auth0: Auth0Management;
@@ -70,13 +77,15 @@ function savedIdentity(auth0: SavedState): Record<string, string> | undefined {
 
 export const cloudRunState = (region: Region): string => `cloud-run-${region}`;
 const SERVICE = 'google_cloud_run_v2_service.service';
+/** The image repositories, by region. */
+export const IMAGES = 'google_artifact_registry_repository.images';
 
 /**
  * Reads the vendors and the saved state, and throws code 3 with every
  * reason at once when the run can't go on. Changes nothing.
  */
 export async function look(options: LookOptions): Promise<Look> {
-  const { config, address, names, image, state, auth0, google, neon } = options;
+  const { config, address, names, packed, images, state, auth0, google, neon } = options;
   const saved = {
     auth0: readSavedState(state.stateFile('auth0')),
     neon: readSavedState(state.stateFile('neon')),
@@ -109,10 +118,12 @@ export async function look(options: LookOptions): Promise<Look> {
     withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => lookAtGoogle(options, saved, oldRegions, reasons)),
     withCredential('NEON_API_KEY', () => lookAtNeon(options, saved.neon, reasons)),
   ]);
-  if (image.repository !== undefined) {
-    const bytes = await google.storedImageBytes();
-    if (bytes > FREE.imageBytes) reasons.push(`Artifact Registry holds ${Math.round(bytes / 1e6)} MB in ${config.google.project}, over the free 0.5 GB. Delete old images.`);
-  }
+  const running = inGoogle.service?.latestReadyRevision;
+  const [runningImage, stored, storedBytes] = await withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => Promise.all([
+    running === undefined ? undefined : google.revisionImage(config.google.region, names.service, running), images.stored(), google.storedImageBytes(),
+  ]));
+  const tooMuch = images.allowanceProblem(stored, runningImage, packed, storedBytes, FREE.imageBytes);
+  if (tooMuch !== undefined) reasons.push(tooMuch);
 
   const found = [...inAuth0.found, ...inNeon.found, ...inGoogle.found];
   if (found.length > 0 && !options.adopt) {
@@ -126,7 +137,8 @@ export async function look(options: LookOptions): Promise<Look> {
     saved, oldAudiences, oldRegions, found,
     connectionId: inAuth0.connectionId, profileIsOn: inAuth0.profileIsOn,
     notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
-    service: inGoogle.service, caps: inGoogle.caps, neonProjectId: inNeon.projectId,
+    oldImageRegions: saved.google.keys(IMAGES).filter((region) => region !== config.google.region) as Region[],
+    service: inGoogle.service, runningImage, caps: inGoogle.caps, neonProjectId: inNeon.projectId,
   };
 }
 
@@ -307,6 +319,12 @@ async function lookAtGoogle(options: LookOptions, saved: Look['saved'], oldRegio
   add(exclusionThere, saved.google.has('google_logging_project_exclusion.requests'), {
     kind: 'the log exclusion', name: names.logExclusion, id: `projects/${project}/exclusions/${names.logExclusion}`, madeAt: undefined, root: 'google',
     imports: [{ address: 'google_logging_project_exclusion.requests', id: `projects/${project}/exclusions/${names.logExclusion}` }],
+  });
+  const imagesMadeAt = await google.imageRepositoryCreatedAt(region, names.imageRepository);
+  const imagesPath = `projects/${project}/locations/${region}/repositories/${names.imageRepository}`;
+  add(imagesMadeAt !== undefined, saved.google.has(`${IMAGES}["${region}"]`), {
+    kind: 'the image repository', name: names.imageRepository, id: imagesPath, madeAt: imagesMadeAt || undefined, root: 'google',
+    imports: [{ address: `${IMAGES}["${region}"]`, id: imagesPath }],
   });
   const servicePath = `projects/${project}/locations/${region}/services/${names.service}`;
   const serviceIsOurs = saved.cloudRun.has(SERVICE);

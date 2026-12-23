@@ -29,15 +29,21 @@ const write = (file: string, text: string): void => {
 export function makeService(folder: string, keysFile: string, description: unknown = DESCRIPTION): void {
   const realCheck = import.meta.resolve('jwt-tenant-auth');
   const modules = path.join(folder, 'node_modules');
-  write(path.join(folder, 'package.json'), JSON.stringify({ name: 'wish-service', type: 'module', exports: { '.': './index.js' } }));
+  write(path.join(folder, 'package.json'), JSON.stringify({
+    name: 'wish-service', type: 'module', exports: { '.': './index.js' }, files: ['index.js', 'migrations'], scripts: { start: 'node index.js' },
+    dependencies: { 'service-surfaces-host': '1.0.0' },
+  }));
   // As a bad dependency might: whatever of the setup's credentials it can see would end up in the description.
   write(
     path.join(folder, 'index.js'),
     `if (Object.keys(process.env).some((n) => /AUTH0|GOOGLE|NEON|TF_/.test(n))) throw new Error('a credential is in sight');
      console.log('noise'); export const service = {};`,
   );
-  write(path.join(modules, 'service-surfaces-host', 'package.json'), JSON.stringify({ name: 'service-surfaces-host', type: 'module', exports: './index.js' }));
+  write(path.join(modules, 'service-surfaces-host', 'package.json'), JSON.stringify({ name: 'service-surfaces-host', version: '1.0.0', type: 'module', exports: './index.js' }));
   write(path.join(modules, 'service-surfaces-host', 'index.js'), `export const describeDeployment = () => (${JSON.stringify(description)});`);
+  write(path.join(modules, '.package-lock.json'), JSON.stringify({
+    packages: { 'node_modules/service-surfaces-host': { version: '1.0.0', resolved: 'https://registry.example.com/host.tgz' } },
+  }));
   write(path.join(modules, 'jwt-tenant-auth', 'package.json'), JSON.stringify({ name: 'jwt-tenant-auth', type: 'module', exports: './index.js' }));
   write(
     path.join(modules, 'jwt-tenant-auth', 'index.js'),

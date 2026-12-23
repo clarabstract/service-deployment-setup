@@ -5,7 +5,8 @@
 > **Status: vibecoded, not reviewed, run for real once.** Written by Claude,
 > an AI coding agent, from a brief; no human has read the code. On 2026-12-23
 > it put a throwaway service online on real Auth0, Neon and Google Cloud
-> accounts, and every check passed after two fixes and a re-run. Its tests use
+> accounts, and every check passed after two fixes and a re-run. Making the
+> service's image came after that run, and hasn't run for real. Its tests use
 > fakes of the three. A mistake here can put a service online that lets a
 > stranger in. Details in [AI-DECLARATION.md](AI-DECLARATION.md).
 
@@ -34,11 +35,11 @@ environment. They are never read from the config or an argument.
 | `NEON_API_KEY` | A key that may make projects in the organisation |
 
 ```
-service-deployment-setup apply my-service.yaml --image ghcr.io/me/service@sha256:<digest>
+service-deployment-setup apply my-service.yaml
 service-deployment-setup confirm-sign-in my-service.yaml
 ```
 
-Run `apply` again for each new image or changed setting. `confirm-sign-in` needs
+Run `apply` again for each change to the code or a setting. `confirm-sign-in` needs
 you at a browser, and a second Auth0 login that isn't yours. After it passes, one
 more `apply` takes its callback address off the owner's app.
 
@@ -46,6 +47,26 @@ Options of `apply`: `--remake database` or `--remake script` makes a credential
 again, `--new-api` lets the audience change, and `--adopt` takes back what an
 earlier run made after `state-dir` was lost. Exit codes are in the
 [contract](spec/cli.md#exit-codes).
+
+## The service's image
+
+`apply` puts the image together itself, from the service's folder and the
+packages installed for it, on a fixed Node 24 image. It needs no Docker and no
+build service. It compiles nothing, so run the service's own build first. For
+that, the service has to have:
+
+- a `files` list in its `package.json`, which says what goes into the image.
+  Linked and copied packages of your own need one too. stdout lists what went in;
+- a `start` script that is `node <file>` and nothing more;
+- its packages installed by npm, and none that is compiled for one system;
+- no file in the listed folders that looks like a secret, such as `.env` or a
+  private key. One stops the run.
+
+The images are kept in a private Artifact Registry repository,
+`<name>-images`: the one that runs and the last other one that passed every
+check. To go back to that one, give it as `--image`. `--image` also runs an image
+made elsewhere, by its digest, from Docker Hub, GitHub's registry or the
+project's Artifact Registry.
 
 ## The script's credential
 
@@ -82,10 +103,15 @@ The run found three things, now handled:
   spend cap, since the run was the project owner's; that the cap stops the
   service when it is reached; and how a domain mapping behaves while its
   records are missing.
+- **The service's image:** the upload to Artifact Registry, deleting old images,
+  and the size Google reports for them.
 - **Changes to a service that is online:** a new image, `--remake`, `--new-api`,
   another region, and closing the service when a stranger gets in.
 
 ## Development
+
+`node scripts/update-base-image.mjs` moves the base image to the newest
+`node:24-slim`. Every service starts a new revision at its next `apply` after that.
 
 ```
 npm test

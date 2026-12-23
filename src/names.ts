@@ -14,6 +14,8 @@ export interface Names {
   readonly login: string;
   readonly secrets: { readonly databaseUrl: string; readonly directDatabaseUrl: string; readonly scriptCredential: string };
   readonly logExclusion: string;
+  /** The Artifact Registry repository of the service's images. */
+  readonly imageRepository: string;
   /** 30 characters at most, which is all Google allows. */
   readonly accountId: string;
   readonly accountEmail: string;
@@ -37,6 +39,7 @@ export function namesFor(service: string, project: string): Names {
       scriptCredential: `${service}-script-credential`,
     },
     logExclusion: `${service}-request-logs`,
+    imageRepository: `${service}-images`,
     accountId,
     accountEmail: `${accountId}@${project}.iam.gserviceaccount.com`,
     check: { name: `${service}-setup-check`, apiPrefix: `https://setup-check.invalid/${service}/` },

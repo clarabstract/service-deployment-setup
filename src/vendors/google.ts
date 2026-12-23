@@ -28,6 +28,13 @@ export interface CloudRunService {
   readonly createdAt: string | undefined;
 }
 
+/** One stored image, which Artifact Registry calls a version of a package. */
+export interface ImageVersion {
+  readonly image: string;
+  readonly digest: string;
+  readonly tags: readonly string[];
+}
+
 export interface SecretVersion {
   readonly secret: string;
   readonly version: string;
@@ -286,6 +293,51 @@ export class GoogleCloud {
 
   async logExclusionExists(name: string): Promise<boolean> {
     return (await this.#ifOn(undefined, () => this.#apis.logging.find(`/projects/${this.#project}/exclusions/${name}`))) !== undefined;
+  }
+
+  /** The image a revision runs, as it was named when the revision was made. */
+  async revisionImage(region: string, service: string, revision: string): Promise<string | undefined> {
+    const found = await this.#apis.run.find(`${this.#servicePath(region, service)}/revisions/${revision}`);
+    return found?.['containers']?.[0]?.image as string | undefined;
+  }
+
+  #repositoryPath(region: string, repository: string): string {
+    return `/projects/${this.#project}/locations/${region}/repositories/${repository}`;
+  }
+
+  /** When a repository was made, an empty text when Google doesn't say, or undefined when there is none. */
+  async imageRepositoryCreatedAt(region: string, repository: string): Promise<string | undefined> {
+    const found = await this.#ifOn(undefined, () => this.#apis.artifactRegistry.find(this.#repositoryPath(region, repository)));
+    return found === undefined ? undefined : String(found['createTime'] ?? '');
+  }
+
+  /** Every image in a repository, and none when there is no such repository. */
+  async imageVersions(region: string, repository: string): Promise<ImageVersion[]> {
+    if ((await this.imageRepositoryCreatedAt(region, repository)) === undefined) return [];
+    const path = `${this.#repositoryPath(region, repository)}/packages`;
+    const packages = await this.#pages<{ name: string }>(this.#apis.artifactRegistry, `${path}?pageSize=100`, 'packages');
+    const versions = await Promise.all(packages.map(async ({ name }) => {
+      const image = last(name);
+      const found = await this.#pages<{ name: string; relatedTags?: { name: string }[] }>(
+        this.#apis.artifactRegistry, `${path}/${image}/versions?pageSize=100&view=FULL`, 'versions',
+      );
+      // A slash in an image's own name comes as %2F, so a name is one part of the path.
+      return found.map((v) => ({ image: decodeURIComponent(image), digest: last(v.name), tags: (v.relatedTags ?? []).map((tag) => last(tag.name)) }));
+    }));
+    return versions.flat();
+  }
+
+  /** Deletes one image with its tags, and returns once Google says it's done. */
+  async deleteImageVersion(region: string, repository: string, image: string, digest: string): Promise<void> {
+    const path = `${this.#repositoryPath(region, repository)}/packages/${encodeURIComponent(image)}/versions/${digest}`;
+    let operation = await this.#apis.artifactRegistry.request('DELETE', `${path}?force=true`);
+    const name = String(operation['name']);
+    for (let i = 0; operation['done'] !== true; i++) {
+      if (i > 60) throw new VendorError('Google Cloud, deleting an old image', 0, '', 'it took too long');
+      await this.#sleep(2000);
+      operation = await this.#apis.artifactRegistry.get(`/${name}`);
+    }
+    if (operation['error'] !== undefined) throw new VendorError('Google Cloud, deleting an old image', 0, String(operation['error'].code ?? ''), '');
   }
 
   /** What Artifact Registry holds for the project, everywhere, in bytes. */

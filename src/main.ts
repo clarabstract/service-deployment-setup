@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { run } from './cli.ts';
 import { connectVerified } from './database/connection.ts';
 import { OpenTofu } from './infrastructure/open-tofu.ts';
+import { readBaseImage } from './service-image/base-image.ts';
 
 const stopping = new AbortController();
 const args = process.argv.slice(2);
@@ -30,6 +31,7 @@ process.exitCode = await run(args, {
   fetch: globalThis.fetch,
   connect: connectVerified,
   infrastructure: (options) => new OpenTofu(options),
+  baseImage: readBaseImage,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: Date.now,
   stdout: (text) => void process.stdout.write(text),
