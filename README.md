@@ -6,9 +6,10 @@
 > an AI coding agent, from a brief; no human has read the code. On 2026-12-23
 > it put a throwaway service online on real Auth0, Neon and Google Cloud
 > accounts, and every check passed after two fixes and a re-run. Making the
-> service's image came after that run, and hasn't run for real. Its tests use
-> fakes of the three. A mistake here can put a service online that lets a
-> stranger in. Details in [AI-DECLARATION.md](AI-DECLARATION.md).
+> service's image came after that run, and only the upload has been tried for
+> real, not a whole `apply` with it. Its tests use fakes of the three. A mistake
+> here can put a service online that lets a stranger in. Details in
+> [AI-DECLARATION.md](AI-DECLARATION.md).
 
 Puts one service built on [service-surfaces-host](../service-surfaces-host)
 online from its own code: its address, its Auth0 sign-in, its Neon database
@@ -92,6 +93,11 @@ The run found three things, now handled:
 - Cloud Run failed with an internal error when it had been turned on a minute
   before. The setup now tries again. That retry has only been tested on a fake.
 
+On the same day the image part was tried alone on that Google Cloud project,
+with four versions of the throwaway service's image. Uploading, finding an image
+again and deleting old ones worked. The first took 10 seconds and the later ones
+3, and Google counted the base image once: two images came to 87 MB.
+
 ## What isn't verified
 
 - **OpenTofu:** `--adopt` on real accounts, and that an import and a change work
@@ -103,8 +109,7 @@ The run found three things, now handled:
   spend cap, since the run was the project owner's; that the cap stops the
   service when it is reached; and how a domain mapping behaves while its
   records are missing.
-- **The service's image:** the upload to Artifact Registry, deleting old images,
-  and the size Google reports for them.
+- **The service's image:** a whole `apply` that makes it, and Cloud Run starting it.
 - **Changes to a service that is online:** a new image, `--remake`, `--new-api`,
   another region, and closing the service when a stranger gets in.
 
