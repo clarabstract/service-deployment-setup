@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import packlist from 'npm-packlist';
 import type { InstalledPackage } from './needed-packages.ts';
@@ -54,14 +54,42 @@ class PublishedFiles extends packlist.Walker {
   }
 }
 
+const WILD = /[*?[\]{}()\\!]/;
+
+/** `value` when it is the plain name of a file in the package. npm would take a wildcard or a folder here for all that it covers. */
+function fileNamed(folder: string, value: unknown): string | undefined {
+  if (typeof value !== 'string' || WILD.test(value)) return undefined;
+  const file = path.join(folder, value);
+  return isInside(folder, file) && lstatSync(file, { throwIfNoEntry: false })?.isFile() === true ? path.relative(folder, file).replaceAll('\\', '/') : undefined;
+}
+
+/** The links on the way to what `files` names. npm passes over one without a word. */
+function linksNamed(folder: string, files: readonly string[]): string[] {
+  const links: string[] = [];
+  for (const entry of files) {
+    if (entry.startsWith('!')) continue;
+    let at = folder;
+    for (const part of entry.split('/')) {
+      if (WILD.test(part)) break;
+      at = path.join(at, part);
+      const found = lstatSync(at, { throwIfNoEntry: false });
+      if (found?.isSymbolicLink() === true) links.push(at);
+      if (found?.isDirectory() !== true) break;
+    }
+  }
+  return links;
+}
+
 function published({ folder, manifest }: InstalledPackage): Promise<{ files: string[]; links: string[] }> {
   // Bundled packages are left to the rule for the packages the service needs.
   const { bundleDependencies: _, bundledDependencies: __, ...rest } = manifest;
-  const bin = typeof rest['bin'] === 'string' ? { bin: rest['bin'] } : rest['bin'];
-  const tree = { path: folder, package: { ...rest, bin }, isProjectRoot: true, edgesOut: new Map<string, never>() };
+  const named = typeof rest['bin'] === 'object' && rest['bin'] !== null ? Object.entries(rest['bin']) : [['bin', rest['bin']] as const];
+  const bin = Object.fromEntries(named.map(([name, file]) => [name, fileNamed(folder, file)] as const).filter(([, file]) => file !== undefined));
+  const [main, browser] = [fileNamed(folder, rest['main']), fileNamed(folder, rest['browser'])];
+  const tree = { path: folder, package: { ...rest, main, browser, bin }, isProjectRoot: true, edgesOut: new Map<string, never>() };
   return new Promise((resolve, reject) => {
     const walker = new PublishedFiles(tree, { isPackage: true });
-    walker.on('error', reject).on('done', (files) => resolve({ files, links: walker.links })).start();
+    walker.on('error', reject).on('done', (files) => resolve({ files, links: [...walker.links, ...linksNamed(folder, manifest.files as string[])] })).start();
   });
 }
 
@@ -120,7 +148,7 @@ export async function packageFiles(installed: InstalledPackage, configFile: stri
   }
   const found = isLocal ? await published(installed) : everything(folder);
   const links: PackedLink[] = [];
-  for (const link of found.links.map((l) => path.normalize(l)).sort(inOrder)) {
+  for (const link of [...new Set(found.links.map((l) => path.normalize(l)))].sort(inOrder)) {
     const relative = path.relative(folder, link).replaceAll('\\', '/');
     if (relative.split('/').includes('node_modules')) continue;
     const to = insideTarget(folder, link);

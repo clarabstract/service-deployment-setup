@@ -105,6 +105,8 @@ const refusals: [string, Parameters<typeof make>[0], RegExp][] = [
   ['no files list in a linked package', { lib: { files: undefined } }, /lib: its package\.json has no files list/],
   ...['*', './*', '.', '**/*.json', 'dist/../*', '{dist,x}', '!!*', 'dist\n*', '/', '..', '\\dist'].map((entry): [string, Parameters<typeof make>[0], RegExp] =>
     [`the files entry ${JSON.stringify(entry)}`, { service: { files: ['dist', entry] } }, /in its files list/]),
+  ['a files entry that is a link out of the package', { service: { files: ['dist', 'out/deep'] } }, /svc: out is a link to .*outside the package/],
+  ['a record that says otherwise', { files: { 'work/node_modules/.package-lock.json': record({ 'svc/node_modules/dep': { version: '1.0.0', resolved: 'file:../dep' } }) } }, /dep: its package\.json has no files list/],
   ['a dot file', { files: { 'work/svc/dist/.env': 'x' } }, /dist\/\.env can't go into the image: its name/],
   ['a file in a dot folder of a linked package', { files: { 'work/lib/dist/.cache/x': 'x' } }, /lib: dist\/\.cache\/x can't go/],
   ...['a.pem', 'a.KEY', 'a.p12', 'terraform.tfstate.backup', 'x.tfvars'].map((name): [string, Parameters<typeof make>[0], RegExp] =>
@@ -127,9 +129,37 @@ const refusals: [string, Parameters<typeof make>[0], RegExp][] = [
 ];
 for (const [what, change, expected] of refusals) {
   test(`no image is made with ${what}`, async () => {
-    await assert.rejects(pack(make(change)), (error: Error & { code: number }) => error.code === 2 && expected.test(error.message) && !error.message.includes('MIIE'));
+    const made = make(change);
+    if (what.startsWith('a files entry that is a link')) symlinkSync(mkdtempSync(path.join(root, 'outside-')), path.join(made.folder, 'out'), 'junction');
+    await assert.rejects(pack(made), (error: Error & { code: number }) => error.code === 2 && expected.test(error.message) && !error.message.includes('MIIE'));
   });
 }
+
+test('main, browser and bin add the file they name, and nothing by a wildcard or a folder', async () => {
+  const files = { 'work/svc/more/one.js': '1', 'work/svc/more/two.js': '2' };
+  const contents = async (service: object): Promise<string> => (await pack(make({ service, files }))).contents[0]!;
+  assert.equal(await contents({ main: './more/one.js' }), 'svc: dist/ (1 file), more/ (1 file), package.json');
+  assert.equal(await contents({ bin: { x: 'more/two.js' } }), 'svc: dist/ (1 file), more/ (1 file), package.json');
+  for (const value of ['**', '*', 'more', 'more/*', '.', '../lib', '!**']) {
+    for (const service of [{ main: value }, { browser: value }, { bin: value }, { bin: { x: value } }]) {
+      assert.equal(await contents(service), 'svc: dist/ (1 file), package.json', JSON.stringify(service));
+    }
+  }
+});
+
+test("packages spread over the owner's home folder aren't put together", async () => {
+  const one = make();
+  const before = { ...process.env };
+  try {
+    process.env['HOME'] = process.env['USERPROFILE'] = path.dirname(one.folder);
+    await assert.rejects(pack(one), /the nearest folder that holds the service and all its packages is/);
+  } finally {
+    for (const key of ['HOME', 'USERPROFILE']) {
+      if (before[key] === undefined) delete process.env[key];
+      else process.env[key] = before[key];
+    }
+  }
+});
 
 test('a public key or the mere words of a key are no secret, and a ! entry takes a file out', async () => {
   const image = await pack(make({

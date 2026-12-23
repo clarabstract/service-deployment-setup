@@ -64,6 +64,7 @@ export class Registry {
   async #call({ method, url, headers, body }: Call): Promise<Response> {
     const { title, fetch, sleep } = this.#options;
     let signedIn = false;
+    let tokenDropped = false;
     for (let attempt = 1; ; attempt++) {
       let response: Response | undefined;
       try {
@@ -76,6 +77,14 @@ export class Registry {
           signedIn = true;
           this.#token = undefined;
           await this.#signIn(response.headers.get('www-authenticate') ?? '');
+          attempt--;
+          continue;
+        }
+        // The token may be one that only reads. Without it, the registry says what this call needs.
+        if (response.status === 403 && this.#token !== undefined && !tokenDropped) {
+          tokenDropped = true;
+          signedIn = false;
+          this.#token = undefined;
           attempt--;
           continue;
         }

@@ -138,7 +138,7 @@ export class FakeGoogle {
       case 'artifactregistry.googleapis.com':
         if (path.endsWith('/locations')) return json(200, { locations: [{ locationId: 'us-west1' }] });
         m = /\/locations\/([^/]+)\/repositories(?:\/(.+))?$/.exec(path)!;
-        if (m[2] !== undefined) return this.registry.api(method, m[1]!, m[2]);
+        if (m[2] !== undefined) return this.registry.api(method, m[1]!, m[2], url.searchParams.get('view'));
         return json(200, {
           repositories: [{ sizeBytes: String(this.imageBytes) }, ...[...this.registry.repositories.keys()].map((key) => ({ sizeBytes: String(this.registry.bytes(key)) }))],
         });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sha256 } from '../support/fake-registry.ts';
@@ -89,6 +90,39 @@ test("an image that isn't the setup's is never deleted, but counts", async () =>
   assert.equal(refused.code, 3);
   assert.match(refused.err, /Artifact Registry would hold 501 MB in my-project, and 500 MB are free/);
   assert.equal(w.snapshot(), before);
+});
+
+test('what is deleted before an upload counts as free again', async () => {
+  const w = await makeWorld();
+  assert.equal((await w.deploy()).code, 0);
+  w.revisionFails = true;
+  code(w, randomBytes(4000).toString('hex'));
+  assert.equal((await w.deploy()).code, 4);
+  w.revisionFails = false;
+  // Not a byte is left, but the image that never started goes first, and is larger.
+  w.google.imageBytes = 500_000_000 - w.google.registry.bytes(`us-west1/${w.name}-images`);
+  code(w, 'small');
+  const result = await w.deploy();
+  assert.equal(result.code, 0, result.err);
+});
+
+test('a run whose checks passed is a good one, even when the image can\'t be noted', async () => {
+  const w = await makeWorld();
+  w.google.registry.tagsFail = true;
+  const result = await w.deploy();
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.out, /couldn't be noted as one that passed.*Run apply again/);
+  assert.equal(stored(w)!.tags.get('passed'), undefined);
+  w.google.registry.tagsFail = false;
+  assert.equal((await w.deploy()).code, 0);
+  assert.equal(stored(w)!.tags.get('passed'), digestOf(w));
+});
+
+test('an image that passed all but the custom domain counts as passed', async () => {
+  const w = await makeWorld();
+  w.configure({ domain: 'wish.example.com' });
+  assert.equal((await w.deploy()).code, 6);
+  assert.equal(stored(w)!.tags.get('passed'), digestOf(w));
 });
 
 test('Docker Hub out of reach ends a first run with code 1, and the next one goes on', async () => {

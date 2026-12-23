@@ -37,6 +37,8 @@ export class FakeRegistry {
   /** Every change, in order. */
   readonly changes: string[] = [];
   hubIsDown = false;
+  /** While true, Artifact Registry moves no tag. */
+  tagsFail = false;
   /** How many calls Artifact Registry still refuses, as it does just after it is turned on. */
   refusals = 0;
   constructor(googleToken: string) {
@@ -66,13 +68,16 @@ export class FakeRegistry {
       const login = headers.get('authorization');
       const wanted = `Basic ${Buffer.from(`oauth2accesstoken:${this.#googleToken}`).toString('base64')}`;
       if (isGoogle ? login !== wanted : login !== null) return new Response('{}', { status: 401 });
-      return Response.json({ token: `for ${url.host}` });
+      return Response.json({ token: `for ${url.host} ${url.searchParams.get('scope')}` });
     }
     if (url.host === 'registry-1.docker.io' && this.hubIsDown) return new Response('', { status: 503 });
     const realm = url.host === 'registry-1.docker.io' ? 'auth.docker.io' : url.host;
-    if (headers.get('authorization') !== `Bearer for ${realm}`) {
-      return new Response('{}', { status: 401, headers: { 'www-authenticate': `Bearer realm="https://${realm}/token",service="${url.host}",scope="any"` } });
+    const scope = method === 'GET' || method === 'HEAD' ? 'pull' : 'pull,push';
+    const token = headers.get('authorization');
+    if (token?.startsWith(`Bearer for ${realm} `) !== true) {
+      return new Response('{}', { status: 401, headers: { 'www-authenticate': `Bearer realm="https://${realm}/token",service="${url.host}",scope="${scope}"` } });
     }
+    if (!token.endsWith(` ${scope}`) && scope !== 'pull') return Response.json({ errors: [{ code: 'DENIED' }] }, { status: 403 });
     const [, name, kind, rest] = /^\/v2\/(.+)\/(manifests|blobs)\/(.*)$/.exec(url.pathname)!;
     if (!isGoogle) return this.#publicOnes(url.host, name!, kind!, rest!);
 
@@ -98,6 +103,7 @@ export class FakeRegistry {
       return blob === undefined ? new Response(null, { status: 404 }) : new Response(method === 'HEAD' ? null : new Uint8Array(blob));
     }
     if (method === 'PUT') {
+      if (this.tagsFail && !rest!.startsWith('setup-')) return Response.json({ errors: [{ code: 'DENIED' }] }, { status: 403 });
       const { config, layers } = JSON.parse(body!.toString()) as { config: Descriptor; layers: Descriptor[] };
       if ([config, ...layers].some((part) => stored.blobs.get(part.digest)?.length !== part.size)) return Response.json({ errors: [{ code: 'MANIFEST_BLOB_UNKNOWN' }] }, { status: 400 });
       stored.manifests.set(sha256(body!), body!);
@@ -116,7 +122,7 @@ export class FakeRegistry {
   }
 
   /** Artifact Registry's own API, for one repository: its images, and deleting one. */
-  api(method: string, region: string, rest: string): Response {
+  api(method: string, region: string, rest: string, view: string | null): Response {
     const missing = (): Response => Response.json({ error: { status: 'NOT_FOUND', message: 'not found' } }, { status: 404 });
     const [repository, , image, , digest] = rest.split('/').map(decodeURIComponent) as [string, string?, string?, string?, string?];
     const images = this.repositories.get(`${region}/${repository}`);
@@ -129,7 +135,7 @@ export class FakeRegistry {
     if (digest === undefined) {
       return Response.json({
         versions: [...stored.manifests.keys()].map((d) => ({
-          name: `${at}/${image}/versions/${d}`, relatedTags: [...stored.tags].filter(([, to]) => to === d).map(([tag]) => ({ name: `${at}/${image}/tags/${tag}` })),
+          name: `${at}/${image}/versions/${d}`, relatedTags: view !== 'FULL' ? undefined : [...stored.tags].filter(([, to]) => to === d).map(([tag]) => ({ name: `${at}/${image}/tags/${tag}` })),
         })),
       });
     }

@@ -6,6 +6,7 @@ import type { Report } from '../report.ts';
 import type { Descriptor } from '../service-image/base-image.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
 import { EXIT, SetupError, badInput } from '../setup-error.ts';
+import { sha256 } from '../service-image/layer.ts';
 import type { GoogleCloud } from '../vendors/google.ts';
 import { Registry } from '../vendors/registry.ts';
 import type { World } from '../world.ts';
@@ -52,6 +53,8 @@ export class ServiceImages {
   readonly #registry: Registry;
   /** The service's image by name, without a digest. */
   readonly #ref: string;
+  /** What this run uploaded. */
+  #uploaded: string | undefined;
 
   constructor(parts: ServiceImagesParts) {
     this.#p = parts;
@@ -164,12 +167,9 @@ export class ServiceImages {
     for (const { digest, content } of [...wanted.layers, { digest: wanted.config.descriptor.digest, content: wanted.config.content }]) {
       if (!(await this.#registry.hasBlob(digest))) await this.#registry.putBlob(digest, content);
     }
-    const tag = `${MARK}${wanted.contentId}`;
-    await this.#registry.putManifest(tag, wanted.manifest);
-    const stored = await this.stored();
-    const digest = stored.images.find((image) => image.tags.includes(tag))?.digest;
-    if (digest === undefined) throw new SetupError(EXIT.other, "Artifact Registry doesn't show the image that was just uploaded. Run apply again.");
-    return digest;
+    await this.#registry.putManifest(`${MARK}${wanted.contentId}`, wanted.manifest);
+    this.#uploaded = sha256(wanted.manifest);
+    return this.#uploaded;
   }
 
   async #delete(images: readonly StoredImage[]): Promise<void> {
@@ -182,15 +182,27 @@ export class ServiceImages {
 
   /** Notes that the image in `ref` passed every check, and deletes the setup's images that aren't kept. */
   async passed(ref: string): Promise<void> {
-    const stored = await this.stored();
-    const now = stored.images.find((image) => image.digest === this.#digestIn(ref));
-    const last = stored.images.find((image) => image.tags.includes(PASSED));
-    if (now !== undefined && isOurs(now) && now !== last) {
+    try {
+      const stored = await this.stored();
+      const now = this.#digestIn(ref);
+      const last = stored.images.find((image) => image.tags.includes(PASSED))?.digest;
+      // Google's list may not show an upload of a moment ago.
+      const isOwn = now !== undefined && (now === this.#uploaded || stored.images.some((image) => image.digest === now && isOurs(image)));
+      if (!isOwn || now === last) return await this.#delete(this.#old(stored, ref));
       // The one before is noted first, so a run cut short here forgets none.
-      if (last !== undefined) await this.#registry.putManifest(PASSED_BEFORE, (await this.#registry.manifest(last.digest))!.content);
-      await this.#registry.putManifest(PASSED, (await this.#registry.manifest(now.digest))!.content);
+      if (last !== undefined) await this.#tag(PASSED_BEFORE, last);
+      await this.#tag(PASSED, now);
+      // By what this run knows, since the list may not show the moved tags yet.
+      await this.#delete(stored.images.filter((image) => isOurs(image) && image.digest !== now && image.digest !== last));
+    } catch (error) {
+      // The service passed, so this doesn't make the run a failed one.
+      this.#p.report.line(`The image couldn't be noted as one that passed, or old ones couldn't be deleted (${(error as Error).message}). Run apply again to do that.`);
     }
-    const after = now === last ? stored : await this.stored();
-    await this.#delete(this.#old(after, ref));
+  }
+
+  async #tag(tag: string, digest: string): Promise<void> {
+    const found = await this.#registry.manifest(digest);
+    if (found === undefined) throw new Error(`Artifact Registry doesn't give ${digest}`);
+    await this.#registry.putManifest(tag, found.content);
   }
 }
