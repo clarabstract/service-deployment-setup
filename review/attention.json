@@ -1069,19 +1069,19 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Recorded as own; the reviewer approved only that apply shows progress, and the wording and the rest are the drafter’s"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Reasons without secrets, as conditions C4 and V5 ask"
+          "why": "Progress goes to stderr already cleaned of secrets, and the exit code alone says whether the run failed"
         },
         "impact": {
           "value": "low",
-          "why": "Its wording may change"
+          "why": "The text is for a person and its wording can change at any time"
         },
         "leverage": {
-          "value": "low",
-          "why": "Routine, outside the reviewer's specialties"
+          "value": "high",
+          "why": "What a person sees during a run is usability"
         }
       },
       "specialist": null,
@@ -1806,7 +1806,7 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Recorded as own; the reviewer approved only saying the 0.5 GB check counts this project alone, not the refusal list"
         },
         "uncertainty": {
           "value": "low",
@@ -2060,25 +2060,26 @@
     "writes.Google Cloud: older images": {
       "factors": {
         "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "The reviewer agreed two kept, only the setup's deleted and the 0.5 GB refusal; timing, marks and region cleanup are added"
+          "value": "partly",
+          "origin": "built-on",
+          "on": "finding:image-allowance-measure-unstated",
+          "why": "The 0.5 GB refusal is decided; the mark, deletion timing, region cleanup and the other-project billing note are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added rules carry out the agreed ones and say what is lost"
+          "why": "The added rules carry out the agreed ones and say what is lost and which images are not counted"
         },
         "impact": {
           "value": "medium",
-          "why": "Deleted images cannot be brought back, though one can be built again from the code"
+          "why": "Deleted images cannot be brought back, and other projects can cause charges; both can be changed or rebuilt later"
         },
         "leverage": {
-          "value": "medium",
-          "why": "The policy was agreed; what is left is when and how it is applied"
+          "value": "high",
+          "why": "When images are deleted and what can cost money are things the owner gets, so functionality"
         }
       },
       "specialist": null,
-      "level": "skip",
+      "level": "maybe",
       "route": "reviewer",
       "step": 4
     }

@@ -359,9 +359,11 @@ run, as code `3` says.
   `owner.redirect-urls`. It never holds a credential, a token, an
   authorization code or a PKCE verifier.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `stderr`: for a person. Why a run was refused or failed, and what to
-  do. It never holds a credential, a token, an authorization code, a
-  PKCE verifier or the text of an SQL statement that sets a password.
+- `stderr`: for a person. What the run is doing, while it runs, so
+  text there doesn't mean that anything failed: the exit code says
+  that. Then why a run was refused or failed, and what to do. It never
+  holds a credential, a token, an authorization code, a PKCE verifier
+  or the text of an SQL statement that sets a password.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `<config>`: by `init` only.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
@@ -537,7 +539,10 @@ run, as code `3` says.
   they count: a run is refused, with code `3` and the sizes, if what
   every repository in the project stores, as Google reports it
   (nothing where Artifact Registry isn't on yet), plus what this run
-  would add, less what it would delete first, passes 0.5 GB.
+  would add, less what it would delete first, passes 0.5 GB. Google
+  gives that allowance once for all projects on the billing account,
+  and the setup counts only this one. So images in another project on
+  the same account can cost money without a word from the setup.
   @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: the service's account`: an identity for this service
   alone, with no role on the project. It may read the two database
@@ -686,7 +691,7 @@ stays, and the next `apply` carries on from there.
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, or the image `--image` names isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB, of which only this project's images are counted); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |

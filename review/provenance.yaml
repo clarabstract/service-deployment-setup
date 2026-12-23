@@ -238,6 +238,9 @@ writes.stdout:
   # service and each package that isn't a downloaded one. The rest is the drafter's.
   origin: own
 writes.stderr:
+  # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
+  # "Say that `apply` shows progress while it runs" with the real try. That covers only that;
+  # the sentences in the contract, and the rest of the item, are the drafter's.
   origin: own
 writes.<config>:
   origin: own
@@ -340,7 +343,12 @@ writes.the failed sign-in record:
   # upload and once a run passed every check (code 6 included), the repository made on
   # every run, an outside image neither marked nor kept, the old region's repository
   # deleted, and code 3 with sizes.
-  origin: own
+  # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
+  # "Say that the 0.5 GB check counts only this project" with the real try. That covers only that;
+  # the sentences in the contract, and the rest of the item, are the drafter's.
+  origin: built-on
+  on: finding:image-allowance-measure-unstated
+  added: "keeping two images and deleting only the setup's own (points 4 and 5), the mark, when deleting happens, region changes, code 3 with sizes, and that the allowance is per billing account while only this project is counted"
 "writes.Google Cloud: the service's account":
   origin: specialist
   specialist: security
@@ -422,6 +430,9 @@ exit-codes.0:
 exit-codes.2:
   origin: own
 exit-codes.3:
+  # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
+  # "Say that the 0.5 GB check counts only this project" with the real try. That covers only that;
+  # the sentences in the contract, and the rest of the item, are the drafter's.
   origin: own
 exit-codes.4:
   origin: own
