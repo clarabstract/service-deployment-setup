@@ -2,13 +2,12 @@
 
 ![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)
 
-> **Status: vibecoded, not reviewed, never run for real.** Written by Claude,
-> an AI coding agent, in unattended sessions from a brief; no human has read
-> the code. Its tests use fakes of Auth0, Google Cloud and Neon, so no part of
-> it has met a real account yet. OpenTofu has planned the configurations under
-> `infra`, and never applied them. A mistake here can put a service
-> online that lets a stranger in. Details in
-> [AI-DECLARATION.md](AI-DECLARATION.md).
+> **Status: vibecoded, not reviewed, run for real once.** Written by Claude,
+> an AI coding agent, from a brief; no human has read the code. On 2026-12-23
+> it put a throwaway service online on real Auth0, Neon and Google Cloud
+> accounts, and every check passed after two fixes and a re-run. Its tests use
+> fakes of the three. A mistake here can put a service online that lets a
+> stranger in. Details in [AI-DECLARATION.md](AI-DECLARATION.md).
 
 Puts one service built on [service-surfaces-host](../service-surfaces-host)
 online from its own code: its address, its Auth0 sign-in, its Neon database
@@ -57,32 +56,34 @@ It is in Secret Manager, as the newest version of the secret
 { "client_id": "...", "client_secret": "..." }
 ```
 
+## What a real run has shown
+
+On 2026-12-23, with a new Auth0 tenant, a free Neon organization and a new
+Google Cloud project, `apply` and `confirm-sign-in` both ended with code `0`,
+and so did an `apply` after them. OpenTofu's state held none of the credentials
+that could be told by their form. The listed Management API scopes were enough.
+The run found three things, now handled:
+
+- Auth0 refuses a client secret of fewer than 48 characters.
+- A new tenant lists its Rules, and refuses Hooks with `hooks_not_allowed`. The
+  setup takes that code alone to mean that there are none, though Auth0's docs
+  don't explain it.
+- Cloud Run failed with an internal error when it had been turned on a minute
+  before. The setup now tries again. That retry has only been tested on a fake.
+
 ## What isn't verified
 
-The tests can't show how the vendors really behave. Before relying on this, a
-first run on real accounts has to settle:
-
-- **OpenTofu:** that an `apply` works, and that an import and a change work in
-  one. OpenTofu 1.13.13 with the pinned providers finds the configurations
-  valid and plans a first run. The plan for `--adopt` gets as far as asking the
-  vendors for what it imports. After the first run, search every `*.tfstate`
-  and its backup in `state-dir` for each of the credentials. The script's
-  secret isn't in the plan, and by the source of the Auth0 provider 1.66.0 it is
-  sent when only its version changes and isn't put in the state, but no test
-  shows either.
-- **Neon:** that Node's own certificate list trusts its servers under
-  `verify-full`, the error code for a wrong password on the direct and the
-  pooled address, what its API calls the free plan, that its provider, a
-  beta, can import a project, that restarting the endpoint ends sessions held
-  by its pooler too, and that a new database has no `SECURITY DEFINER` function
-  outside an extension, which would end every run with code `5`.
-- **Auth0:** that it lists grants by each kind the setup asks for; what it answers to a scope that wasn't granted, to an app with no
-  grant and to a refused registration; whether the listed Management API scopes
-  are enough for its provider. A new tenant, seen on 2026-12-23, lists its
-  Rules, and refuses Hooks with `hooks_not_allowed`. The setup takes that code
-  alone to mean that there are none, though Auth0's docs don't explain it.
+- **OpenTofu:** `--adopt` on real accounts, and that an import and a change work
+  in one.
+- **Neon:** the error code for a wrong password on the direct and the pooled
+  address, that its provider, a beta, can import a project, and that restarting
+  the endpoint ends sessions held by its pooler too.
 - **Google Cloud:** that the four permissions in the contract are enough for the
-  spend cap, and how a domain mapping behaves while its records are missing.
+  spend cap, since the run was the project owner's; that the cap stops the
+  service when it is reached; and how a domain mapping behaves while its
+  records are missing.
+- **Changes to a service that is online:** a new image, `--remake`, `--new-api`,
+  another region, and closing the service when a stranger gets in.
 
 ## Development
 
