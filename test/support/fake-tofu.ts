@@ -89,6 +89,7 @@ export class FakeTofu implements Infrastructure {
     });
     const script = app('auth0_client.script', { name: `${v['name']}-script`, app_type: 'non_interactive', is_first_party: true, grant_types: ['client_credentials'], callbacks: [] });
     if (old.attributes('auth0_client_credentials.script')?.['client_secret_wo_version'] !== v['script_secret_version']) {
+      if (run.secrets!['script_secret']!.length < 48) throw new InfrastructureError('400 Bad Request: Client secret too short, min length is 48');
       t.clients.find((c) => c.client_id === script)!['client_secret'] = run.secrets!['script_secret'];
     }
     next.set('auth0_client_credentials.script', { id: script, client_secret_wo_version: v['script_secret_version'] });

@@ -16,6 +16,9 @@ if (command === 'show') {
     ? [change('neon_project.service', ['delete', 'create'])]
     : [change('a.made', ['create']), change('a.same', ['no-op']), change('a.changed', ['update'])] }));
 }
+if (command === 'apply' && scenario === 'changes') {
+  console.log(`a.made: Creating...\na.made: Creation complete after 1s [id=1]\na_secret = ${process.env.TF_VAR_script_secret}\n\nApply complete!`);
+}
 if (command === 'apply' && scenario === 'fails') {
   console.error(`Error: it printed ${process.env.TF_VAR_script_secret} and ${process.env.AUTH0_API_TOKEN}`);
   process.exitCode = 1;

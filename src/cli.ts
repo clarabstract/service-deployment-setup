@@ -52,7 +52,7 @@ export function parseCommand(args: readonly string[]): Command {
 /** Runs one command and gives its exit code. No credential, token or code reaches either output. */
 export async function run(args: readonly string[], world: World): Promise<ExitCode> {
   const secrets = new Secrets();
-  const report = new Report(world.stdout, secrets);
+  const report = new Report(world.stdout, world.stderr, secrets);
   try {
     const command = parseCommand(args);
     switch (command.name) {

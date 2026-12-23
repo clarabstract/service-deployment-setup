@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -20,7 +20,9 @@ function make(scenario: string) {
   const secrets = new Secrets();
   secrets.add(SECRET);
   secrets.add(TOKEN);
+  const told: string[] = [];
   const tofu = new OpenTofu({
+    progress: (text) => told.push(text),
     environment: {
       ...process.env, LOCALAPPDATA: folder, TF_LOG: 'TRACE', TF_LOG_PROVIDER: 'TRACE', AUTH0_DEBUG: '1', AUTH0_CLIENT_SECRET: 'x', NEON_API_KEY: 'y',
       GOOGLE_OAUTH_ACCESS_TOKEN: 'z', TF_CLI_ARGS: '-lock=false',
@@ -28,7 +30,7 @@ function make(scenario: string) {
     secrets, command: [process.execPath, PROGRAM, log, scenario],
     credentials: { auth0: { AUTH0_API_TOKEN: TOKEN }, neon: {}, google: {}, 'cloud-run': {} },
   });
-  return { tofu, calls: () => readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) };
+  return { tofu, told, calls: () => readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) };
 }
 const run: RootRun = {
   root: 'auth0', state: path.join(folder, 'auth0.tfstate'), variables: { name: 'x' }, secrets: { script_secret: SECRET },
@@ -36,8 +38,9 @@ const run: RootRun = {
 };
 
 test('a run plans, applies that plan, and leaves nothing behind', async () => {
-  const { tofu, calls } = make('changes');
+  const { tofu, told, calls } = make('changes');
   assert.deepEqual(await tofu.apply(run), [{ address: 'a.made', action: 'made' }, { address: 'a.changed', action: 'changed' }]);
+  assert.deepEqual(told, ['a.made: Creating...', 'a.made: Creation complete after 1s [id=1]']);
   const made = calls();
   assert.deepEqual(made.map((c) => c.args[0]), ['init', 'plan', 'show', 'apply']);
   assert.ok(made[0].args.includes(`-backend-config=path=${run.state}`));
@@ -52,6 +55,18 @@ test('a run plans, applies that plan, and leaves nothing behind', async () => {
     }
     assert.ok(!JSON.stringify([call.args, call.variables, call.imports]).includes(SECRET));
   }
+});
+
+test("an app's credentials that were made halfway are updated, not deleted", async () => {
+  const { tofu, calls } = make('same');
+  const state = path.join(folder, 'halfway.tfstate');
+  const resource = (type: string, name: string, status?: string) => ({ mode: 'managed', type, name, instances: [{ attributes: { id: 'x' }, status }] });
+  writeFileSync(state, JSON.stringify({ version: 4, resources: [
+    resource('auth0_client_credentials', 'owner'), resource('auth0_client_credentials', 'script', 'tainted'), resource('auth0_action', 'post_login', 'tainted'),
+  ] }));
+  await tofu.apply({ ...run, state });
+  assert.deepEqual(calls().map((c) => c.args), [calls()[0].args, ['untaint', '-no-color', 'auth0_client_credentials.script'], calls()[2].args]);
+  assert.equal(calls()[2].args[0], 'plan');
 });
 
 test('nothing to change applies nothing', async () => {

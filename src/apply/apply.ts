@@ -22,7 +22,7 @@ import { DatabaseStep, newestSecret } from './database-step.ts';
 import { signInSubject, type LastApply } from './last-apply.ts';
 import { cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
 import { OutsideCheck, type ScriptCredential } from './outside-check.ts';
-import { newPassword } from './passwords.ts';
+import { newClientSecret } from './passwords.ts';
 import { PublicAccess } from './public-access.ts';
 import { auth0Management, auth0SignIn, googleCloud, neonApi, readCredentials, trustedIssuersSetting, withCredential } from './vendors.ts';
 import { redirectUrls, scriptScopes } from './wanted.ts';
@@ -57,6 +57,7 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
     world.infrastructure({
       environment: world.environment,
       secrets,
+      progress: (text) => report.doing(text),
       credentials: {
         auth0: { AUTH0_DOMAIN: config.auth0.domain, AUTH0_API_TOKEN: auth0Token },
         neon: { NEON_API_KEY: credentials.neonKey },
@@ -113,6 +114,10 @@ interface Parts {
   readonly neon: Neon;
 }
 
+const ROOT_TITLE: Readonly<Record<RootName, string>> = {
+  auth0: 'Auth0', neon: 'Neon', google: 'Google Cloud', 'cloud-run': 'Cloud Run',
+};
+
 interface Auth0Result {
   readonly ownerClientId: string;
   readonly script: ScriptCredential;
@@ -142,6 +147,7 @@ class ApplyRun {
     this.#mustClose = state.standingFailure() !== undefined || state.openedForChecks;
     let access: PublicAccess | undefined;
     try {
+      report.doing('Reading what is in the three accounts now.');
       const seen = await look({ ...this.#p, newApi: options.newApi, adopt: options.adopt });
       access = new PublicAccess(google, names.service, [config.google.region, ...seen.oldRegions], report);
       // Before all that can fail. With --adopt, nothing changes until the owner has typed yes.
@@ -214,6 +220,7 @@ class ApplyRun {
     const projectId = readSavedState(state.stateFile('neon')).attributes('neon_project.service')?.['id'] as string;
     this.#database ??= await this.#openDatabase(projectId);
     const remake = this.#p.options.remake.has('database') || this.#p.options.adopt;
+    report.doing('Database: setting up its roles, tables and login.');
     const toRemake = await this.#database.setUp(remake);
 
     // Step 6. All that can refuse the run comes before the login's old password ends.
@@ -231,6 +238,7 @@ class ApplyRun {
       tokenCheck: this.#p.tokenCheck, fetch: world.fetch, sleep: (ms) => this.#unlessStopped(world.sleep(ms)), now: world.now, secrets: this.#p.secrets, report,
     });
     try {
+      report.doing('Checking the tokens Auth0 gives.');
       await outside.checkTokens();
       this.#stopOnFailures(outside);
       const last: LastApply = {
@@ -252,6 +260,7 @@ class ApplyRun {
         this.#closed = false;
         await access.open(config.google.region);
       }
+      report.doing('Calling the service from outside.');
       const ready = await this.#unlessStopped(this.#callTheService(outside));
       if (!ready) return EXIT.domainNotReady;
     } catch (thrown) {
@@ -355,6 +364,7 @@ class ApplyRun {
     more: { secrets?: Record<string, string>; mayDelete?: (address: string) => boolean } = {},
   ): Promise<void> {
     this.#goOn();
+    this.#p.report.doing(`${ROOT_TITLE[root]}: working out what to change.`);
     const changes = await this.#p.infrastructure.apply({
       root, state: this.#p.state.stateFile(state), variables, imports: imports.get(root) ?? [], ...more,
     });
@@ -390,11 +400,11 @@ class ApplyRun {
     const oldVersion = seen.saved.auth0.attributes('auth0_client_credentials.script')?.['client_secret_wo_version'] as number | undefined;
     const secretVersion = credential === undefined ? Math.max(Math.floor(world.now() / 1000), (oldVersion ?? 0) + 1) : oldVersion!;
     // OpenTofu sends the secret only with a new version. What it gets otherwise is never used.
-    const clientSecret = secrets.add(credential?.clientSecret ?? newPassword());
+    const clientSecret = secrets.add(credential?.clientSecret ?? newClientSecret());
     let proven = isProven(recorded);
     const run = (): Promise<void> =>
       this.#root('auth0', 'auth0', imports, this.#auth0Variables(audiences, proven, seen.connectionId, secretVersion), {
-        secrets: { script_secret: credential === undefined ? clientSecret : newPassword() },
+        secrets: { script_secret: credential === undefined ? clientSecret : newClientSecret() },
       });
     await run();
     const saved = readSavedState(state.stateFile('auth0'));
@@ -650,7 +660,7 @@ class ApplyRun {
       const version = readSavedState(state.stateFile('auth0')).attributes('auth0_client_credentials.script')!['client_secret_wo_version'] as number;
       const old = new Set(seen.oldAudiences.map((audience) => `auth0_resource_server.service[${JSON.stringify(audience)}]`));
       await this.#root('auth0', 'auth0', new Map(), this.#auth0Variables([address.audience], auth0.proven, seen.connectionId, version), {
-        secrets: { script_secret: newPassword() }, mayDelete: (resource) => old.has(resource),
+        secrets: { script_secret: newClientSecret() }, mayDelete: (resource) => old.has(resource),
       });
     }
     for (const domain of await google.domainsOf(region, names.service)) {

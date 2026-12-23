@@ -6,17 +6,24 @@ import type { Secrets } from './secrets.ts';
  */
 export class Report {
   readonly #write: (text: string) => void;
+  readonly #writeProgress: (text: string) => void;
   readonly #secrets: Secrets;
   #waiting: string[] | undefined = [];
 
-  constructor(write: (text: string) => void, secrets: Secrets) {
+  constructor(write: (text: string) => void, writeProgress: (text: string) => void, secrets: Secrets) {
     this.#write = write;
+    this.#writeProgress = writeProgress;
     this.#secrets = secrets;
   }
 
   line(text: string): void {
     if (this.#waiting === undefined) this.#write(`${this.#secrets.clean(text)}\n`);
     else this.#waiting.push(text);
+  }
+
+  /** What the run is doing now, at once and on stderr, so that a long step doesn't look stuck. */
+  doing(text: string): void {
+    this.#writeProgress(`${this.#secrets.clean(text)}\n`);
   }
 
   stub(proven: boolean): void {

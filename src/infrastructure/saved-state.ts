@@ -6,8 +6,11 @@ type Attributes = Readonly<Record<string, any>>;
 /** What one OpenTofu state file records, by resource address. Only read: OpenTofu alone writes it. */
 export class SavedState {
   readonly #resources: ReadonlyMap<string, Attributes>;
-  constructor(resources: ReadonlyMap<string, Attributes>) {
+  /** The resources whose making failed halfway, which OpenTofu would delete and make again. */
+  readonly tainted: readonly string[];
+  constructor(resources: ReadonlyMap<string, Attributes>, tainted: readonly string[] = []) {
     this.#resources = resources;
+    this.tainted = tainted;
   }
   has(address: string): boolean {
     return this.#resources.has(address);
@@ -46,12 +49,15 @@ export function readSavedState(file: string): SavedState {
     throw new SetupError(1, `${file} isn't an OpenTofu state this setup can read. Restore it from ${file}.backup.`);
   }
   const resources = new Map<string, Attributes>();
+  const tainted: string[] = [];
   for (const resource of state.resources) {
     if (resource.mode !== 'managed') continue;
     for (const instance of resource.instances ?? []) {
       const key = instance.index_key === undefined ? '' : `[${JSON.stringify(instance.index_key)}]`;
-      resources.set(`${resource.type}.${resource.name}${key}`, instance.attributes ?? {});
+      const address = `${resource.type}.${resource.name}${key}`;
+      resources.set(address, instance.attributes ?? {});
+      if (instance.status === 'tainted') tainted.push(address);
     }
   }
-  return new SavedState(resources);
+  return new SavedState(resources, tainted);
 }
