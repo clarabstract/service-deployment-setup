@@ -1,12 +1,18 @@
 arguments-and-options.init:
   origin: own
 arguments-and-options.apply:
+  # Clara, 2026-12-23: "yes that should be standard for all services", "so yes build it",
+  # and "yes" to point 1: apply puts the image together on the owner's PC and uploads it.
+  # That covers only the building. The rest of the item is the drafter's.
   origin: own
 arguments-and-options.confirm-sign-in:
   origin: own
 arguments-and-options.<config>:
   origin: own
 arguments-and-options.--image <ref>:
+  # Clara, 2026-12-23: "yes", approving six listed points on the image.
+  # Point 2 covers only that --image stays for an image made elsewhere. The drafter added:
+  # optional, the built image as default, earlier images, and code 2 for a missing image.
   origin: own
 arguments-and-options.--remake <credential>:
   origin: specialist
@@ -28,6 +34,8 @@ arguments-and-options.--adopt:
       - spec/cli.md
     date: 2026-12-22
 arguments-and-options.--new-api:
+  # The drafter added: a region change deletes the old image repository too, unless it
+  # holds an image that isn't the setup's.
   origin: own
 environment.AUTH0_CLIENT_ID:
   origin: own
@@ -64,9 +72,17 @@ reads.service.name:
 reads.service.custom-domain:
   origin: own
 reads.state-dir:
-  origin: built-on
-  on: arguments-and-options.--adopt
-  added: "the folder is refused inside a git working tree, and lost sign-in records mean confirm-sign-in is needed again"
+  # The decision is the refusal inside service.folder and needed packages that aren't
+  # downloaded ones. The drafter's,
+  # built on arguments-and-options.--adopt: the git working tree refusal, and that lost
+  # sign-in records mean confirm-sign-in is needed again.
+  origin: specialist
+  specialist: security
+  decision: "state-dir is refused inside service.folder or a needed package that isn't a downloaded one, as inside a git working tree"
+  why: "the setup knows its own state by path, and refusing changes nothing and can't be missed"
+  checked:
+    - spec/cli.md
+  date: 2026-12-22
 reads.google.project:
   origin: own
 reads.google.region:
@@ -120,6 +136,43 @@ reads.script.access:
     - spec/cli.md
   date: 2026-12-22
 reads.the service's description:
+  origin: own
+reads.the service's files:
+  # The decision is the files rule. The drafter's: nothing compiled or run, what npm always
+  # publishes, the start script and engines.node.
+  origin: specialist
+  specialist: security
+  decision: "the service and every needed package that isn't a downloaded one must have a files list, else code 2; an entry (other than one starting with a single !) begins with a file or folder name written without a wildcard, bracket, brace or backslash, after one leading ./ or / is taken off; one holding .. or a line break, or starting with !!, is refused"
+  why: "a name list can't foresee every secret, so the owner's files list is the main guard"
+  checked:
+    - spec/cli.md
+    - package.json
+  date: 2026-12-22
+reads.the check for secrets:
+  origin: specialist
+  specialist: security
+  decision: "code 2, never a silent leaving out, for a file of the service or of a package that isn't a downloaded one that would go in with a dot-name or in a dot-folder, a name ending in .pem, .key, .p12, .pfx or .tfvars or containing .tfstate, a PEM private key, or the run's <config>; no option turns it off; stdout lists what went in"
+  why: "the checks back up the files list, and a refusal changes nothing and can't be missed"
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-22
+reads.the packages the service needs:
+  # Clara, 2026-12-23: "yes", approving six listed points on the image.
+  # Point 3: every package the service needs goes in, wherever it is installed on that drive,
+  # in the same arrangement. Point 2: a package compiled for one system is refused.
+  # The drafter added: which dependency kinds count, a missing optional one left out, and
+  # os, cpu and .node as the test.
+  # From the security decision: what makes a package a downloaded one and code 2 without
+  # npm's record of it, downloaded ones whole and others by the service's rules, nothing
+  # else from node_modules, code 2 for a link that leads outside its package, and for a
+  # common folder that is the drive's root, the user's home or above.
+  origin: own
+reads.the base image:
+  # Clara, 2026-12-23: "yes", approving six listed points on the image.
+  # Point 1 covers only a standard Node 24 base. The drafter added: slim, a fixed digest,
+  # fetched from Docker Hub in step 6 only when needed, code 1 if that fails, and its date
+  # on stdout.
   origin: own
 reads.the migration files:
   origin: specialist
@@ -181,6 +234,8 @@ reads.the script's credential:
     - spec/cli.md
   date: 2026-12-22
 writes.stdout:
+  # From the security decision: the list of what went into the image, one line for the
+  # service and each package that isn't a downloaded one. The rest is the drafter's.
   origin: own
 writes.stderr:
   origin: own
@@ -267,6 +322,25 @@ writes.the failed sign-in record:
     checked:
       - spec/cli.md
     date: 2026-12-22
+"writes.Google Cloud: the image":
+  # Clara, 2026-12-23: "yes", approving six listed points on the image.
+  # Point 1: put together on the owner's PC from the service's folder and installed packages,
+  # on a Node 24 base, uploaded to a private Google repository, without Docker or a build
+  # service. The drafter added: NODE_ENV, the start file and a non-root user, the layout,
+  # scanning off, nothing left on disk, and the same files giving the same image.
+  # From the security decision: fixed image settings, labels, history and manifest, and
+  # paths that start below the folder holding the service, its packages and links.
+  origin: own
+"writes.Google Cloud: older images":
+  # Clara, 2026-12-23: "yes", approving six listed points on the image.
+  # Point 4: two images are kept, the running one and the last that passed every check.
+  # Point 5: only images the setup uploaded are deleted. Point 6: everything in the
+  # project's image storage is added up and past 0.5 GB is refused.
+  # The drafter added: the mark kept in the repository for --adopt, deleting before an
+  # upload and once a run passed every check (code 6 included), the repository made on
+  # every run, an outside image neither marked nor kept, the old region's repository
+  # deleted, and code 3 with sizes.
+  origin: own
 "writes.Google Cloud: the service's account":
   origin: specialist
   specialist: security
@@ -363,3 +437,58 @@ exit-codes.6:
   origin: own
 exit-codes.1:
   origin: own
+finding:secret-under-another-name-goes-into-image:
+  origin: specialist
+  specialist: security
+  decision: partly upheld; the service and every needed package that isn't a downloaded one must have a `files` list, else code 2; an entry (other than one starting with a single `!`) must begin with a file or folder name written without a wildcard, bracket, brace or backslash, after one leading `./` or `/` is taken off, and one holding `..` or a line break or starting with `!!` is refused; a package is a downloaded one only if it isn't a link and npm's record (`.package-lock.json` in `node_modules`) has an entry for its exact place and version whose `resolved` starts with `https://` (one bundled in another counts as that package does), so a copy of a folder, a `file:` tarball and a git dependency follow the service's rules, and a non-link package with no such entry, another version or no `resolved` ends the run with code 2; code 2, never a silent leaving out, when a file of the service or of a package that isn't a downloaded one would go in and has a dot-name or sits in a dot-folder, has a name ending in .pem, .key, .p12, .pfx or .tfvars or containing .tfstate, holds a PEM private key, or is the run's `<config>`; code 2 when a file or folder of any package that would go in is a link leading outside its package, when `state-dir` is inside `service.folder` or a needed package that isn't a downloaded one, and when the nearest folder holding the service, all its packages and the links to them, with links followed, is the drive's root, the user's home folder or one above that; downloaded packages go in whole and unchecked, but nothing else from `node_modules`; paths in the image start below that nearest folder, so its name and what is above it stay out and the folders between it and a package are in; the image's settings, labels, history and manifest are fixed text with no user or computer name, environment or config value or run time; stdout lists, for the service and each package that isn't a downloaded one, its top-level entries with file counts, then the number of downloaded packages
+  why: a name list can't foresee every secret, so the owner's `files` list is the main guard; only what npm's record shows came from elsewhere may skip the checks, and anything from this computer or of unknown origin is named by the owner or refused; refusing changes nothing and can't be missed
+  checked:
+    - spec/cli.md:19-42
+    - spec/cli.md:65-66
+    - spec/cli.md:77
+    - spec/cli.md:106-108
+    - spec/cli.md:125-133
+    - spec/cli.md:187-259
+    - spec/cli.md:330-348
+    - spec/cli.md:484-508
+    - spec/cli.md:673
+    - spec/conventions/security-conditions.md:28
+    - spec/conventions/security-conditions.md:52-64
+    - spec/conventions/security-conditions.md:254
+    - spec/plan/framework-runtime/spec/requirements.yaml:12-26
+    - spec/plan/framework-runtime/spec/solution-spec.yaml:48-57
+    - package.json:14-17
+    - package.json:26-43
+    - src/image.ts:1-29
+    - src/state-dir.ts:27-84
+    - src/config.ts:221
+    - src/service-image/needed-packages.ts:10-87
+    - src/service-image/package-files.ts:58-141
+    - src/service-image/pack-service.ts:26-160
+    - test/support/fixture-service.ts:32
+  date: 2026-12-23
+  of: JFHXw9JyOn0c1NKI
+finding:adopted-repository-images-deleted:
+  origin: told
+  quote: "yes (to: the setup only ever deletes images it uploaded itself)"
+  date: 2026-12-23
+  decision: upheld; delete only images the setup uploaded itself
+  of: gEkz6BhjwWd-B54f
+finding:needed-packages-rule-unstated:
+  origin: told
+  quote: "yes (to: every package the service needs goes in, wherever it is installed on that drive)"
+  date: 2026-12-23
+  decision: upheld; state that every package the service needs goes in, wherever it is installed on that drive, including above the folder
+  of: -Q14QzNnN_yng2Er
+finding:image-layout-of-linked-packages-unstated:
+  origin: told
+  quote: "yes (to: the folders go in in the same arrangement, so the service runs with the same copies as on the PC)"
+  date: 2026-12-23
+  decision: upheld; keep the folders in the same arrangement so the service runs with the same copies as on the PC
+  of: cjsgGS3xB3B8AFFT
+finding:image-allowance-measure-unstated:
+  origin: told
+  quote: "yes (to: before uploading, it adds up everything in the project's image storage and refuses past 0.5 GB)"
+  date: 2026-12-23
+  decision: upheld; add up everything in the project's image storage before uploading and refuse if that would pass 0.5 GB
+  of: gEbjNF4XIBKOss2W

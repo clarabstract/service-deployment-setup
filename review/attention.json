@@ -35,11 +35,11 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Recorded as the agent's own; the reviewer's yes covers building the image, not the rest of the item"
         },
         "uncertainty": {
           "value": "low",
-          "why": "One run, and no change on a rerun, are what the cited requirement asks"
+          "why": "The reviewer asked for apply to build the image, and the rest is what the cited requirement asks"
         },
         "impact": {
           "value": "medium",
@@ -47,7 +47,7 @@
         },
         "leverage": {
           "value": "medium",
-          "why": "The requirement fixes the behaviour; what is left is mechanics"
+          "why": "The behaviour is settled by the requirement and the request to build the image"
         }
       },
       "specialist": null,
@@ -110,25 +110,25 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "The reviewer kept the option for outside images; optional, the default, earlier images and code 2 are added"
         },
         "uncertainty": {
-          "value": "low",
-          "why": "Google's deployment docs name public images on GitHub's registry and Docker Hub as deployable directly"
+          "value": "medium",
+          "why": "Offers running an earlier image with today's migrations and description, and gives no way to look up that image's digest later"
         },
         "impact": {
           "value": "medium",
-          "why": "If wrong, a whole class of images fails at the last step of a run"
+          "why": "It is the way back from a bad release, and an old image may not fit the newer schema"
         },
         "leverage": {
-          "value": "medium",
-          "why": "Which images can be deployed matters to the owner, but the list follows what the vendor supports"
+          "value": "high",
+          "why": "How the owner rolls back is functionality and usability"
         }
       },
       "specialist": null,
-      "level": "skip",
+      "level": "review",
       "route": "reviewer",
-      "step": 4
+      "step": 3
     },
     "arguments-and-options.--remake <credential>": {
       "factors": {
@@ -189,15 +189,15 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "No decision recorded; a region change now also deletes the old image repository"
         },
         "uncertainty": {
           "value": "low",
-          "why": "What is deleted, when, and what clients have to do are all stated, and a failed run deletes nothing"
+          "why": "What is deleted and when is stated, with an exception for images that are not the setup's"
         },
         "impact": {
           "value": "medium",
-          "why": "Every client signs in again and the deletion cannot be undone, but it runs only on request"
+          "why": "Deletion cannot be undone and clients sign in again, but it runs only on request"
         },
         "leverage": {
           "value": "high",
@@ -419,13 +419,14 @@
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "built-on",
-          "on": "arguments-and-options.--adopt",
-          "why": "Adds refusing a folder inside a git working tree, and that lost sign-in records call for a new sign-in check"
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Security decided the refusal inside the service and package folders; the git tree refusal and sign-in records are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The plan keeps the state out of any repo, and condition A14 asks for a new check when there is no proof"
+          "why": "The added parts keep state out of repos and ask for a new check when the proof is lost"
         },
         "impact": {
           "value": "medium",
@@ -433,7 +434,7 @@
         },
         "leverage": {
           "value": "low",
-          "why": "Both additions follow from the plan and from security"
+          "why": "The refusals are security's, and the rest follows from the plan"
         }
       },
       "specialist": null,
@@ -1043,11 +1044,11 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "Recorded as the agent's own, though security's ruling on --adopt settles the new warning"
+          "why": "Recorded as the agent's own; the list of what went into the image comes from security's ruling"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Lists what the conditions, the recorded warnings and the next step need"
+          "why": "Lists what the image and secret rules need the owner to see"
         },
         "impact": {
           "value": "low",
@@ -1728,11 +1729,11 @@
           "requirements": [
             "framework-runtime:requirements.deploy.one-run-from-code"
           ],
-          "why": "Adds no image built and nothing written to a repo, which the cited requirement does not say"
+          "why": "No change to code or repos goes beyond what the cited requirement says"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Matches what the plan says the setup does not do"
+          "why": "Only drops the old statement that no image is built, which the new items replace"
         },
         "impact": {
           "value": "low",
@@ -1780,7 +1781,7 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "No decision recorded; adds an image that can't be put together or isn't there"
         },
         "uncertainty": {
           "value": "low",
@@ -1920,6 +1921,160 @@
         "leverage": {
           "value": "low",
           "why": "Routine, outside the reviewer's specialties"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the service's files": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Security decided the files rule; no build or scripts, what npm always publishes, the start script and engines.node are added"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Nothing is built and a stale build isn't detected, so old code can go out; running the build script is the unweighed alternative"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Every service has to fit these rules, and a forgotten build ships old code without a word"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Whether one run deploys the current code, and which services qualify, is functionality and usability"
+        }
+      },
+      "specialist": null,
+      "level": "review",
+      "route": "reviewer",
+      "step": 3
+    },
+    "reads.the check for secrets": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Security decided what refuses a run; case handling, what stderr names and the limit of the check are spelled out"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Follows the decision, and the gap left is stated openly"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A credential that slips into an image harms what the stakes protect"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decides alone here"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the packages the service needs": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "Recorded as the agent's own; the reviewer agreed every needed package goes in and platform-built ones are refused"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Dependency kinds, missing optional ones and the Linux test are reasonable readings of what was agreed"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Decides which services can be deployed without an image made elsewhere; can be loosened later"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Which services the one run can deploy is functionality"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the base image": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "The reviewer agreed a standard Node 24 base; slim, the fixed digest, the fetch and code 1 are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "A fixed digest is what keeps an unchanged rerun unchanged, and the effect of an update is stated"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Base fixes arrive only with a new version of the setup, which is easy to release"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "General architecture, but mostly mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: the image": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "Recorded as the agent's own; the reviewer agreed where and how it is built, the image's details are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The details follow from the agreed build and keep an unchanged rerun unchanged"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Every revision runs from it, but the layout can change with a new version of the setup"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "What is left is image mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: older images": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "The reviewer agreed two kept, only the setup's deleted and the 0.5 GB refusal; timing, marks and region cleanup are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added rules carry out the agreed ones and say what is lost"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Deleted images cannot be brought back, though one can be built again from the code"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "The policy was agreed; what is left is when and how it is applied"
         }
       },
       "specialist": null,

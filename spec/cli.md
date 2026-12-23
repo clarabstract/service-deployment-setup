@@ -8,18 +8,19 @@ plan, then checks from outside who can get in.
 ## Usage
 
     service-deployment-setup init <config>
-    service-deployment-setup apply <config> --image <ref> [--new-api]
-        [--remake <credential>]... [--adopt]
+    service-deployment-setup apply <config> [--image <ref>]
+        [--new-api] [--remake <credential>]... [--adopt]
     service-deployment-setup confirm-sign-in <config>
 
 `init` writes a starter config file. `apply` does the whole setup in
-one run, and is run again for every new image or changed setting.
+one run, and is run again for every change to the code or a setting.
 `confirm-sign-in` is the one check that needs a person at a browser.
 
 `apply` works in this order. Everything up to step 3 only reads, so a
 refusal there has changed nothing.
 
-1. Read the config, the environment and the service's description.
+1. Read the config, the environment and the service's description, and
+   put together the service's image, unless `--image` gives one.
 2. Work out the address and the audience.
 3. Read Auth0, Google Cloud and Neon, and refuse what Exit codes
    `2` and `3` list.
@@ -27,17 +28,20 @@ refusal there has changed nothing.
 5. Set up the database, run the service's migrations, make the key
    table and the service's login, grant its rights and read them
    back.
-6. Store the credentials, set the spend cap, and start a revision if
-   the image, a setting or a credential differs from the running
-   revision's, or the database is marked as changed.
+6. Upload the image, unless it is there already, store the
+   credentials, set the spend cap, and start a revision if the image,
+   a setting or a credential differs from the running revision's, or
+   the database is marked as changed.
 7. Check from outside.
 
 The database is marked as changed before a migration is applied, the
 key table is made or a grant changes, and the mark goes only once a
 new revision has started. So a run that stopped in between is made
 good by the next one, even if that one finds nothing left to change.
-If step 4 or 5 fails, no revision is started. If the new revision
-doesn't start, the one before it keeps serving.
+If step 4 or 5 fails, no revision is started. If the upload in step 6
+fails, as when Docker Hub doesn't answer, the migrations stay applied,
+no revision is started and the one before keeps serving. If the new
+revision doesn't start, the one before it keeps serving.
 
 The address is `https://<name>-<number>.<region>.run.app`, from
 `service.name`, the Google Cloud project's number and
@@ -60,7 +64,8 @@ The owner sees to these, which the setup doesn't do:
 - A custom domain is verified for the owner's Google account before
   the first run. During that run the setup prints the DNS records the
   domain needs, and the owner adds them.
-- The image was built from the code in `service.folder`.
+- An image given with `--image` fits the description, the schema and
+  the migrations in `service.folder`.
 - OpenTofu 1.11 or later is on the `PATH` as `tofu`.
 
 ## Arguments and options
@@ -68,13 +73,13 @@ The owner sees to these, which the setup doesn't do:
 | Name | Required | Default | Meaning | Serves |
 | --- | --- | --- | --- | --- |
 | `init` | one of the three | none | Writes `<config>` with every key, its explanation, and three new IDs for `owner.user-id`, `owner.household-id` and `script.user-id`. Refuses with code `2` if the file exists. Needs no environment and contacts nobody | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `apply` | one of the three | none | Sets the service up, or brings it in line with the config, the code and `--image`. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `apply` | one of the three | none | Sets the service up, or brings it in line with the config and the code. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `confirm-sign-in` | one of the three | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second login that isn't the owner's. Last, the owner types `yes` to confirm that their Auth0 user has no linked identity they don't control, and that nothing on the tenant links accounts automatically. Of the environment it uses only `GOOGLE_OAUTH_ACCESS_TOKEN` | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `--image <ref>` | with `apply` | none | The service's image, by digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in both of the login's addresses, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its account, its ID and, where the vendor records it, when it was made, and what it didn't find and would make new, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other. Every setting the setup sets is written again on what was taken in and read back, so nothing found there is kept because it was there before, and every check runs. It makes all three credentials again, as `--remake database --remake script` would, so the owner has to fetch the script's new one. What `state-dir` already records isn't taken in twice. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and the old Cloud Run service if the region changed, are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again | @spec(framework-runtime:requirements.deploy.audience-is-address) |
+| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and if the region changed the old Cloud Run service and image repository (unless that one holds an image that isn't the setup's), are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again | @spec(framework-runtime:requirements.deploy.audience-is-address) |
 
 ## Environment
 
@@ -118,11 +123,13 @@ run, as code `3` says.
   not ready for production.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
 - `state-dir`: folder for the setup's saved state, relative to the
-  config file, for this service alone. Refused if it is inside a git
-  working tree. If it is lost, a later run refuses until it is given
-  `--adopt`, which rebuilds the folder from what is in the owner's
-  accounts. Only the sign-in records can't be rebuilt, so
-  `confirm-sign-in` is needed again.
+  config file, for this service alone. Refused with code `2` if it is
+  inside a git working tree, `service.folder` or the folder of a
+  package it needs that isn't a downloaded one, with links followed,
+  whether or not it exists yet. If it is lost, a later run refuses
+  until it is given `--adopt`, which rebuilds the folder from what is
+  in the owner's accounts. Only the sign-in records can't be rebuilt,
+  so `confirm-sign-in` is needed again.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `google.project`: the project's ID. The setup looks up its number.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
@@ -196,6 +203,82 @@ run, as code `3` says.
   Cloud Run service isn't there, if the service requires a setting
   besides them, or if it names the schema `service_deployment_setup`.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the service's files`: for the image, unless `--image` is given.
+  From `service.folder`, the files npm would publish. Nothing is
+  compiled or installed, and no script of any package runs, so a
+  service that has a build step is built before `apply`. The service,
+  and each package it needs that isn't a downloaded one, must say what
+  goes in: the run ends with code `2` if the `package.json` of one has
+  no `files` list, or if an entry in it, other than one starting with
+  a single `!`, doesn't begin with the name of a file or folder
+  written without a wildcard, bracket, brace or backslash. One leading
+  `./` or `/` is taken off before an entry is judged. An entry that
+  holds `..` or a line break, or starts with `!!`, is refused too. So
+  `dist`, `./dist` and `dist/**/*.js` are allowed, and `*`, `./*`,
+  `.`, `**/*.json` and `dist/../*` aren't. Besides what `files` names,
+  only what npm always publishes goes in, such as `package.json`, the
+  readme, the licence and the files `main` and `bin` name. The run
+  also ends with code `2` if the `start` script in the service's
+  `package.json` isn't `node <file>`, with a file that goes into the
+  image and nothing more, or if `engines.node` doesn't allow the
+  image's Node.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the check for secrets`: of every file that would go into the image
+  from the service or from a package that isn't a downloaded one, also
+  one that `files` or `main` names itself. The run ends with code `2`
+  if the file's name, or that of a folder it is in within the package,
+  starts with a dot; if its name ends in `.pem`, `.key`, `.p12`,
+  `.pfx` or `.tfvars` or contains `.tfstate`, in upper or lower case;
+  if it holds a private key in PEM form, the `BEGIN` line with key
+  data after it, also inside a JSON string; or if it is `<config>`
+  itself, with links followed and whatever its name. No option turns
+  this off, and nothing is left out because of it: the owner moves the
+  file or excludes it with a `!` entry in `files`, which leaves out
+  what it matches, as npm 11 does. stderr names each file and why,
+  never what is in it. A secret this doesn't know, in a folder `files`
+  names, still goes in, which is why stdout lists what went in.
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `the packages the service needs`: for the image too. Its
+  `dependencies`, `optionalDependencies` and `peerDependencies`, and
+  theirs in turn, each found as Node finds it from the real folder of
+  the package that names it, also above `service.folder`. A downloaded
+  package goes in whole, and any other by the same rules as the
+  service. A package is a downloaded one only if it isn't a link and
+  npm's record of what it installed, `.package-lock.json` in a
+  `node_modules` folder above the package or in the service's own, has
+  an entry for its exact place and version whose `resolved` starts
+  with `https://`. If two records have an entry for it, both must say
+  so. One that npm marks as bundled in another package, with no
+  `resolved` of its own, counts as that package does. So a copy of a
+  folder, a `file:` tarball and a git dependency aren't downloaded
+  ones. If a package that isn't a link has no such entry, or one with
+  another version or no `resolved`, the run ends with code `2`, and
+  stderr names it and says to install again with npm. Of a
+  `node_modules` folder, wherever it is, only the packages these rules
+  name go in. One under `optionalDependencies`, or a peer that
+  `peerDependenciesMeta` marks optional, that isn't installed is left
+  out, and stdout names it. The run ends with code `2` if any other is
+  missing, if one is on another drive than the service, if the nearest
+  folder that holds the service, all its packages and the links to
+  them, with links followed, is the root of the drive, the user's home
+  folder or one above that, if a file or folder in any package that
+  goes in, other than a package in a `node_modules` folder, is a link
+  that leads outside that package, even where npm would skip it, if
+  its `os` or `cpu` doesn't allow 64-bit Intel Linux, or if it holds a
+  compiled Node add-on (a `.node` file), because the one installed
+  here may not run on Linux. Such a service needs an image made
+  elsewhere, given with `--image`.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the base image`: the official Node 24 image `node:24-slim` for
+  64-bit Intel Linux, by a digest fixed in the setup, which also holds
+  its settings, its date and the digests and sizes of its layers. The
+  layers are fetched from Docker Hub, without a login, in step 6 and
+  only if the service's image repository doesn't hold them yet. If
+  Docker Hub doesn't answer, the run ends with code `1`. A newer base
+  comes only with a new version of the setup, so the first run after
+  an update can start a revision although nothing of the owner's
+  changed. stdout gives the date the base was made.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the migration files`: every `.sql` file directly in the folder
   `migrations` of `service.folder`, read as data, in the byte order of
   their names. A name that leads out of the folder, through a link or
@@ -262,14 +345,19 @@ run, as code `3` says.
   script's credential, and the scopes the script's app has; each
   first-party app in the Auth0 tenant; each item in
   `auth0.known-items`; what was made or changed, the tenant's
-  compatibility profile and a closed or reopened service included;
-  each check and how it ended; with `--adopt`, if the service is open
-  and there is no sign-in record, that an earlier failed sign-in
-  result may have been lost with the folder, that a stranger may still
-  get in until `confirm-sign-in` passes, and that the owner should run
-  it now; the address the check from outside called; and the warning
-  for each http address in `owner.redirect-urls`. It never holds a
-  credential, a token, an authorization code or a PKCE verifier.
+  compatibility profile and a closed or reopened service included; the
+  image and its size, and, unless `--image` is given, what went into
+  it: one line for the service and one for each package that isn't a
+  downloaded one, with its files and folders at the top level and the
+  number of files in each folder, then one line with the number of
+  downloaded packages; each check and how it ended; with `--adopt`, if
+  the service is open and there is no sign-in record, that an earlier
+  failed sign-in result may have been lost with the folder, that a
+  stranger may still get in until `confirm-sign-in` passes, and that
+  the owner should run it now; the address the check from outside
+  called; and the warning for each http address in
+  `owner.redirect-urls`. It never holds a credential, a token, an
+  authorization code or a PKCE verifier.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `stderr`: for a person. Why a run was refused or failed, and what to
   do. It never holds a credential, a token, an authorization code, a
@@ -406,6 +494,51 @@ run, as code `3` says.
   versions, the free allowance, is refused, so a project holds two
   services.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `Google Cloud: the image`: put together on the owner's computer,
+  with no Docker and no build service: the base image, the service's
+  files and its packages on top, `NODE_ENV=production`, and the file
+  of the `start` script, run by Node as a user that isn't root, in the
+  service's folder. The folders keep their places relative to one
+  another, and links stay links, so every module finds the same copy
+  of a package as it does from `service.folder`. The setup puts no
+  credential into it. It is uploaded to an Artifact Registry
+  repository for this service alone, `<service.name>-images`, in
+  `google.region`, which is private and has Google's paid
+  vulnerability scanning off. Nothing of it stays on the owner's disk.
+  File modes, owners, times and order are fixed by the setup, and so
+  is the version of npm's rule for what is published. No layer holds a
+  file that another removes. The image's settings, labels, history and
+  manifest are the same fixed text for every service, apart from the
+  service's folder, the file of the `start` script and the digests and
+  sizes. A file's path in the image starts below the nearest folder
+  that holds the service, all its packages and the links to them. So
+  the names of the folders between that one and a package are in the
+  image, and that folder's own name and what is above it aren't. The
+  setup puts the user's name, the computer's name, the environment,
+  the config and the time of the run in none of these. What is inside
+  the files is copied as it is. So the same files give the same image
+  on any computer, and a run with nothing changed uploads nothing and
+  starts no revision.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+  @spec(framework-runtime:requirements.deploy.stays-free)
+- `Google Cloud: older images`: the setup marks each image it uploads
+  as its own, and deletes only those. It keeps two: the one the
+  service runs now, and the one of the last run with another image
+  that passed every check, code `6` included, so that one can be run
+  again with `--image`. The mark and which image last passed are kept
+  in the image repository, so `--adopt` finds them there. The others
+  are deleted before an upload and once a run has passed every check.
+  The repository is made on every run, with `--image` too, and an
+  image from another place is neither marked nor kept. When
+  `google.region` changes, the old region's repository is deleted
+  last, once every check has passed, unless it holds an image that
+  isn't the setup's, and no earlier image can be run again. The images
+  Artifact Registry holds for anything else are never deleted, but
+  they count: a run is refused, with code `3` and the sizes, if what
+  every repository in the project stores, as Google reports it
+  (nothing where Artifact Registry isn't on yet), plus what this run
+  would add, less what it would delete first, passes 0.5 GB.
+  @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: the service's account`: an identity for this service
   alone, with no role on the project. It may read the two database
   addresses and nothing else, so not the script's credential.
@@ -541,7 +674,7 @@ run, as code `3` says.
   argument, environment variable, OpenTofu value or output.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `nothing else`: no change to the service's code, schema or
-  migrations, no image built, and nothing written to any repo.
+  migrations, and nothing written to any repo.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 
 ## Exit codes
@@ -552,7 +685,7 @@ stays, and the next `apply` carries on from there.
 | Code | Meaning | Serves |
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described or its description lacks something Reads lists, or it doesn't declare both `CHAT` and `SCRIPT`. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, or the image `--image` names isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, spend cap or plan isn't as it has to be; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB over the project); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app has a multi-resource policy, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
