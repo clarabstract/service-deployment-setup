@@ -69,6 +69,24 @@ check. To go back to that one, give it as `--image`. `--image` also runs an imag
 made elsewhere, by its digest, from Docker Hub, GitHub's registry or the
 project's Artifact Registry.
 
+## Signing in from Claude
+
+Every app the owner signs in with returns to its own address, and each has to be
+in `owner.redirect-urls`:
+
+- claude.ai, on the web, on a phone and in the desktop app:
+  `https://claude.ai/api/mcp/auth_callback`
+- Claude Code: `http://localhost:<port>/callback`, with a port you pick, but not
+  8976. Give Claude Code the same port, and the client ID `apply` prints:
+
+  ```
+  claude mcp add --transport http --client-id <client ID> --callback-port <port> <name> <address>/mcp
+  ```
+
+  Version 2.1.229 of Claude Code used `127.0.0.1` in place of `localhost`
+  ([its docs](https://code.claude.com/docs/en/mcp)). If a sign-in fails with a
+  redirect mismatch, compare that first.
+
 ## The script's credential
 
 It is in Secret Manager, as the newest version of the secret

@@ -243,10 +243,12 @@ test('a custom domain that doesn’t answer yet is code 6, and the domain is use
 
 test('the script gets the write scope only when asked for', async () => {
   const w = await makeWorld();
-  w.configure({ access: 'read-and-write', redirects: ['http://127.0.0.1:4000/cb'] });
+  w.configure({ access: 'read-and-write', redirects: ['http://127.0.0.1:4000/cb', 'http://localhost:4001/callback'] });
   const result = await w.apply();
   assert.equal(result.code, 0, result.err);
   assert.match(result.out, /Its scopes: wish-service:read wish-service:write/);
-  assert.match(result.out, /WARNING: http:\/\/127\.0\.0\.1:4000\/cb/);
+  assert.match(result.out, /WARNING: http:\/\/127\.0\.0\.1:4000\/cb .* without a prompt\.\n/);
+  assert.match(result.out, /WARNING: http:\/\/localhost:4001\/callback .*either one could receive it, .*wherever that machine says localhost is\.\n/);
+  assert.deepEqual(w.auth0.clients.find((c) => c['app_type'] !== 'non_interactive' && c['callbacks']?.length > 0)?.['callbacks'].slice(0, 2), ['http://127.0.0.1:4000/cb', 'http://localhost:4001/callback']);
   assert.ok(IDS.script);
 });

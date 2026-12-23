@@ -74,7 +74,7 @@ const oneOf =
   (v) =>
     typeof v === 'string' && values.includes(v) ? undefined : `must be one of ${values.join(', ')}`;
 
-const isLoopbackHost = (host: string): boolean => /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === '[::1]';
+const isLoopbackHost = (host: string): boolean => /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === '[::1]' || host === 'localhost';
 
 /** Why an address can't be one the owner's app may return to, or undefined when it can. */
 export function redirectUrlProblem(value: unknown): string | undefined {
@@ -90,11 +90,12 @@ export function redirectUrlProblem(value: unknown): string | undefined {
   if (value.includes('#')) return 'must have no fragment';
   if (url.protocol === 'https:') return undefined;
   if (url.protocol !== 'http:') return 'must be https, or http on a loopback address';
-  if (!isLoopbackHost(url.hostname)) return 'may be http only on a loopback IP address, such as 127.0.0.1';
-  // The URL class drops :80, so the port is read from the text.
-  if (!/^http:\/\/(?:[0-9.]+|\[[0-9a-f:]+\]):[1-9]\d{0,4}(?:[/?]|$)/i.test(value)) return 'must give its exact port';
-  if (Number(url.port || 80) === SIGN_IN_PORT && url.hostname === '127.0.0.1' && url.pathname === '/callback') {
-    return `can't be ${SIGN_IN_CALLBACK}, which only confirm-sign-in uses`;
+  if (!isLoopbackHost(url.hostname)) return 'may be http only on localhost or a loopback IP address, such as 127.0.0.1';
+  // The URL class drops :80 and puts a name in lower case, so both are read from the text.
+  if (!/^http:\/\/(?:localhost|[0-9.]+|\[[0-9a-f:]+\]):[1-9]\d{0,4}(?:[/?]|$)/i.test(value)) return 'must give its exact port';
+  if (url.hostname === 'localhost' && !value.startsWith('http://localhost:')) return 'must have http://localhost in lower case';
+  if (Number(url.port || 80) === SIGN_IN_PORT && ['127.0.0.1', 'localhost'].includes(url.hostname) && url.pathname === '/callback') {
+    return `can't be ${SIGN_IN_CALLBACK}, by that or the name localhost, which only confirm-sign-in uses`;
   }
   return undefined;
 }

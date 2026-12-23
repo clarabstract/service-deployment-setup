@@ -650,7 +650,11 @@ class ApplyRun {
     for (const url of httpRedirectUrls(config)) {
       report.line(
         `WARNING: ${url} is in owner.redirect-urls. Any program on that machine that can listen on its port, also one run by another user, ` +
-          'could receive a sign-in code without a prompt.',
+          'could receive a sign-in code without a prompt.' +
+          (new URL(url).hostname === 'localhost'
+            ? ' localhost is both 127.0.0.1 and [::1], so a program listening on that port at either one could receive it, ' +
+              'and a browser that looks the name up goes wherever that machine says localhost is.'
+            : ''),
       );
     }
   }

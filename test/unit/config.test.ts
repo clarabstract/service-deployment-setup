@@ -56,11 +56,13 @@ test('an email address is no auth0 user id', () => {
 });
 
 test('redirect addresses', () => {
-  for (const good of ['https://a.example/cb', 'http://127.0.0.1:7777/cb', 'http://[::1]:80/cb', 'https://a.example:444/x?y=1']) {
+  for (const good of ['https://a.example/cb', 'http://127.0.0.1:7777/cb', 'http://[::1]:80/cb', 'https://a.example:444/x?y=1', 'http://localhost:7777/callback']) {
     assert.equal(redirectUrlProblem(good), undefined, good);
   }
   for (const bad of [
-    'http://127.0.0.1:8976/callback', 'http://127.1:8976/callback', 'http://127.0.0.1/cb', 'http://localhost:7777/cb',
+    'http://127.0.0.1:8976/callback', 'http://127.1:8976/callback', 'http://127.0.0.1/cb',
+    'http://localhost:8976/callback', 'http://localhost/callback', 'http://localhost:0/cb', 'http://localhost:*/cb', 'http://LOCALHOST:7777/cb', 'http://localhost.:7777/cb',
+    'http://a.localhost:7777/cb', 'http://localhost.example:7777/cb', 'http://localhost@a.example:7777/cb', 'http://localhos%74:7777/cb',
     'http://a.example/cb', 'https://*.example/cb', 'https://a.example/cb#f', 'https://u:p@a.example/', 'myapp://cb', '/cb',
   ]) {
     assert.notEqual(redirectUrlProblem(bad), undefined, bad);

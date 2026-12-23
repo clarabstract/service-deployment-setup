@@ -75,7 +75,9 @@ owner:
   user-id: ${newWireId()}
   household-id: ${newWireId()}
   # The exact addresses your app may return to after sign-in, one at least:
-  # https, or http on a loopback address with an exact port.
+  # https, or http on localhost or a loopback address, with an exact port.
+  # Claude Code uses localhost, the port it is given with --callback-port, and
+  # the path /callback.
   redirect-urls:
     - <https://...>
 
