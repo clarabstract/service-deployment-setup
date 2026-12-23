@@ -28,6 +28,8 @@ export interface ReadBack {
   /** What couldn't be read. */
   readonly unread: readonly string[];
   readonly firstPartyApps: readonly string[];
+  /** False when Auth0 says that the tenant can't have Hooks. */
+  readonly hooksAllowed: boolean;
   readonly knownItems: readonly string[];
 }
 
@@ -158,10 +160,13 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
   await part('the Rules', async () => {
     for (const rule of await auth0.enabledRules()) running('the Rule', rule.id, rule.name);
   });
+  let hooksAllowed = true;
   await part('the Hooks', async () => {
-    for (const hook of await auth0.enabledHooks()) running('the Hook', hook.id, hook.name);
+    const hooks = await auth0.enabledHooks();
+    hooksAllowed = hooks !== undefined;
+    for (const hook of hooks ?? []) running('the Hook', hook.id, hook.name);
   });
-  return { differences, strangers, unread, firstPartyApps, knownItems: [...known.values()] };
+  return { differences, strangers, unread, firstPartyApps, hooksAllowed, knownItems: [...known.values()] };
 }
 
 function stubProblems(action: Auth0Action, trigger: Trigger, stub: Stub): string[] {

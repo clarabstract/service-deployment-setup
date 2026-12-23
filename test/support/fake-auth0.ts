@@ -32,7 +32,7 @@ export class FakeAuth0 {
   machineTokens = 0;
   readonly revoked: string[] = [];
   /** Turned on to make the tenant misbehave. */
-  faults = { registersAnyone: false, ignoresGrants: false, ignoresScopes: false, tokenStatus: 0, revokeFails: false, readFails: '' };
+  faults = { registersAnyone: false, ignoresGrants: false, ignoresScopes: false, tokenStatus: 0, revokeFails: false, readFails: '', hooksNotAllowed: false };
   readonly #refresh = new Map<string, { sub: string; client: string; audience: string; scope: string }>();
   readonly #codes = new Map<string, { sub: string; client: string; audience: string; scope: string; challenge: string; redirect: string }>();
   readonly #key: KeyObject;
@@ -158,6 +158,9 @@ export class FakeAuth0 {
     if (!this.tokens.includes((headers.get('authorization') ?? '').slice(7))) return json(401, {});
     const [kind, id, more] = url.pathname.slice('/api/v2/'.length).split('/').map(decodeURIComponent) as [string, string?, string?];
     if (this.faults.readFails !== '' && url.pathname.includes(this.faults.readFails) && method === 'GET') return json(403, { errorCode: 'insufficient_scope' });
+    if (kind === 'hooks' && this.faults.hooksNotAllowed) {
+      return json(403, { statusCode: 403, error: 'Forbidden', message: 'Feature is deprecated to read-only.', errorCode: 'hooks_not_allowed' });
+    }
     if (kind === 'actions' && url.searchParams.has('include_totals')) return json(400, { errorCode: 'invalid_query_string' });
     const list = (key: string, rows: Row[]): Response => {
       const [page, size] = [Number(url.searchParams.get('page') ?? 0), Number(url.searchParams.get('per_page') ?? 50)];

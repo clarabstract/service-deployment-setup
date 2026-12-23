@@ -429,6 +429,7 @@ class ApplyRun {
     });
     report.line(`First-party apps in the Auth0 tenant:${back.firstPartyApps.map((app) => `\n- ${app}`).join('')}`);
     if (back.knownItems.length > 0) report.line(`Left running on your word, from auth0.known-items:${back.knownItems.map((item) => `\n- ${item}`).join('')}`);
+    if (!back.hooksAllowed) report.line("Auth0 says this tenant can't have Hooks, so there are none to check.");
     const problems = [
       ...back.strangers.map((item) => `${item} is neither the setup's nor in auth0.known-items`),
       ...back.differences,

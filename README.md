@@ -78,8 +78,9 @@ first run on real accounts has to settle:
   outside an extension, which would end every run with code `5`.
 - **Auth0:** that it lists grants by each kind the setup asks for; what it answers to a scope that wasn't granted, to an app with no
   grant and to a refused registration; whether the listed Management API scopes
-  are enough for its provider; and what a new tenant answers for Rules and
-  Hooks.
+  are enough for its provider. A new tenant, seen on 2026-12-23, lists its
+  Rules, and refuses Hooks with `hooks_not_allowed`. The setup takes that code
+  alone to mean that there are none, though Auth0's docs don't explain it.
 - **Google Cloud:** that the four permissions in the contract are enough for the
   spend cap, and how a domain mapping behaves while its records are missing.
 

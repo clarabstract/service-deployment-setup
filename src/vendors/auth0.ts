@@ -164,8 +164,15 @@ export class Auth0Management {
   async enabledRules(): Promise<{ readonly id: string; readonly name: string }[]> {
     return (await this.#all<{ id: string; name: string; enabled?: boolean }>('/rules', 'rules')).filter((rule) => rule.enabled !== false);
   }
-  async enabledHooks(): Promise<{ readonly id: string; readonly name: string }[]> {
-    return (await this.#all<{ id: string; name: string; enabled?: boolean }>('/hooks', 'hooks')).filter((hook) => hook.enabled !== false);
+  /** Undefined when Auth0 says the tenant can't have Hooks, as it does for each one created since 2023-10-16. */
+  async enabledHooks(): Promise<{ readonly id: string; readonly name: string }[] | undefined> {
+    try {
+      return (await this.#all<{ id: string; name: string; enabled?: boolean }>('/hooks', 'hooks')).filter((hook) => hook.enabled !== false);
+    } catch (error) {
+      // This code alone: any other refusal means that Hooks may be there and weren't read.
+      if (error instanceof VendorError && error.status === 403 && error.code === 'hooks_not_allowed') return undefined;
+      throw error;
+    }
   }
 
   async connectionNamed(name: string): Promise<{ readonly id: string } | undefined> {

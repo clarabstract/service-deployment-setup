@@ -117,6 +117,14 @@ test('a list that can’t be read fails the run and leaves the service open', as
   assert.equal(w.service()!.ingress, OPEN);
 });
 
+test('a tenant that can’t have Hooks passes, and the run says so', async () => {
+  const w = await makeWorld();
+  w.auth0.faults.hooksNotAllowed = true;
+  const result = await w.apply();
+  assert.equal(result.code, 0);
+  assert.match(result.out, /this tenant can't have Hooks/);
+});
+
 for (const fault of ['registersAnyone', 'ignoresGrants', 'ignoresScopes'] as const) {
   test(`the check from outside closes the service when Auth0 ${fault}`, async () => {
     const w = await makeWorld();
