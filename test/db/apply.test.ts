@@ -156,6 +156,17 @@ test('a revision that doesn’t start is code 4, and the next run starts another
   assert.equal(w.service()!.ready, 2);
 });
 
+test('an internal error of Cloud Run is tried again, three times at most', async () => {
+  const w = await makeWorld();
+  w.internalErrors = 4;
+  const result = await w.apply();
+  assert.equal(result.code, 4);
+  assert.match(result.err, /Trying again in 30 seconds, 3 of 3/);
+  assert.equal(w.internalErrors, 0);
+  w.internalErrors = 2;
+  assert.equal((await w.apply()).code, 0);
+});
+
 test('a role on the project for the service’s account is code 5', async () => {
   const w = await makeWorld();
   await w.apply();

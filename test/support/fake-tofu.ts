@@ -184,6 +184,10 @@ export class FakeTofu implements Infrastructure {
     if (service!.config === config) return undefined;
     Object.assign(service!, { config, settings: v['settings'], secretSettings: v['secret_settings'], image: v['image'], marker: v['revision_marker'] });
     service!.created++;
+    if (this.#w.internalErrors > 0) {
+      this.#w.internalErrors--;
+      return 'Error: Error code 7, message: The service has encountered an internal error. Please try again later';
+    }
     if (this.#w.revisionFails) return 'Error: the user-provided container failed to start';
     service!.ready = service!.created;
     return undefined;

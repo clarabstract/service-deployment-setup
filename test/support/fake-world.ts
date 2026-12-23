@@ -74,6 +74,8 @@ export class FakeWorld {
   questions: string[] = [];
   environment: Record<string, string | undefined>;
   revisionFails = false;
+  /** How often Cloud Run still fails by itself. */
+  internalErrors = 0;
   tofuFails = '';
   domainAnswers = false;
   /** Hosts nobody answers at. */

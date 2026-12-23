@@ -536,21 +536,33 @@ class ApplyRun {
     const before = await google.service(region, names.service);
     const changed = await this.#database!.isMarkedChanged();
     const lastOneFailed = before !== undefined && before.latestCreatedRevision !== before.latestReadyRevision;
-    const marker = !changed && !lastOneFailed && oldMarker !== undefined ? oldMarker : `r${world.now().toString(36)}`;
+    let marker = !changed && !lastOneFailed && oldMarker !== undefined ? oldMarker : `r${world.now().toString(36)}`;
     const variables = description.variables;
-    try {
-      await this.#root('cloud-run', cloudRunState(region), imports, {
+    const start = (): Promise<void> =>
+      this.#root('cloud-run', cloudRunState(region), imports, {
         project, region, name: names.service, image: image.ref, service_account: names.accountEmail, ingress: before?.ingress ?? CLOSED,
         settings: { [variables.publicAddress]: address.origin, [variables.trustedIssuers]: trustedIssuersSetting(address) },
         secret_settings: { [variables.databaseUrl]: versions.databaseUrl, [variables.directDatabaseUrl]: versions.directDatabaseUrl },
         revision_marker: marker,
       });
-    } catch (error) {
-      if (!(error instanceof InfrastructureError)) throw error;
-      const now = await google.service(region, names.service).catch(() => undefined);
-      const failed = now !== undefined && now.latestCreatedRevision !== undefined && now.latestCreatedRevision !== now.latestReadyRevision;
-      if (failed) throw await this.#revisionFailed(now.latestCreatedRevision!, `${now.failure ?? ''}\n${error.message}`);
-      throw error;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await start();
+        break;
+      } catch (error) {
+        if (!(error instanceof InfrastructureError)) throw error;
+        // Google's own failure, seen when Cloud Run had been turned on a minute before. The service's failures read otherwise.
+        if (attempt < 4 && /The service has encountered an internal error/i.test(error.message)) {
+          report.doing(`Google had an internal error while starting the service. Trying again in 30 seconds, ${attempt} of 3.`);
+          await world.sleep(30_000);
+          marker = `r${world.now().toString(36)}`;
+          continue;
+        }
+        const now = await google.service(region, names.service).catch(() => undefined);
+        const failed = now !== undefined && now.latestCreatedRevision !== undefined && now.latestCreatedRevision !== now.latestReadyRevision;
+        if (failed) throw await this.#revisionFailed(now.latestCreatedRevision!, `${now.failure ?? ''}\n${error.message}`);
+        throw error;
+      }
     }
     for (let i = 0; ; i++) {
       const now = await google.service(region, names.service);
