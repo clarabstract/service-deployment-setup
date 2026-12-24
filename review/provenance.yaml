@@ -251,7 +251,7 @@ reads.contracts.auth0-membership-stub.cli:
 reads.Auth0 settings:
   origin: specialist
   specialist: security
-  decision: "besides A7, A11, A12 and A13: each app's origins and connections, and Google sign-in's client, what it asks for and who it is open to; a Google secret Auth0 returns stays in memory"
+  decision: "besides A7, A11, A12 and A13: each app's origins and connections, and Google sign-in's client, what it asks for and who it is open to; a Google secret Auth0 returns stays in memory; the choice of account asked of Google is read back too"
   why: "Auth0's defaults are looser than the plan's intent, and settings can be changed outside the setup"
   checked:
     - spec/cli.md
@@ -348,7 +348,7 @@ writes.the failed sign-in record:
 "writes.Auth0: Google sign-in":
   origin: specialist
   specialist: security
-  decision: "every option on one taken over is written again; one open to third-party apps is refused and left; the setup's apps are taken off every other connection, and marked"
+  decision: "every option on one taken over is written again; one open to third-party apps is refused and left; the setup's apps are taken off every other connection, and marked; it asks Google to have the person choose the account, for every app in the tenant, though Auth0 doesn't document that for Google"
   why: "an option or a connection left as found is a way in the setup didn't make"
   checked:
     - spec/cli.md
@@ -505,7 +505,7 @@ writes.the check from outside:
 writes.the sign-in check:
   origin: specialist
   specialist: security
-  decision: "A14-admin, T3 and T4: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; the owner uses a new private window, because the page offers a refused person no sign-out; signing out is tried there last, and a failure in it fails the check but closes nothing; the owner looks there for an operation CHAT may not run; a denied sign-in fails the check, and the reason shown comes only from an answer whose state matches, cleaned and cut to 300 characters"
+  decision: "A14-admin, T3 and T4: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; the owner uses a new private window, because the page offers a refused person no sign-out; signing out is tried there last, and a failure in it fails the check but closes nothing; the owner looks there for an operation CHAT may not run; a denied sign-in fails the check, and the reason shown comes only from an answer whose state matches, cleaned and cut to 300 characters; last the owner types whether Google asked which account to use, and `not asked` is reported but doesn't fail the check, because it lets nobody in"
   why: "the page is the only place the roles in that app's token can be seen; a failed sign-out is a remembered browser, not a way in for a stranger; and any local program can send text to the loopback address"
   checked:
     - spec/cli.md

@@ -62,7 +62,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Security decided it, the second Google account, admin page sign-ins with sign-out tried between, and no linked identity included"
+          "why": "Security decided it: the second Google account, admin page sign-ins with sign-out tried last, and no linked identity"
         },
         "uncertainty": {
           "value": "low",
@@ -971,7 +971,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "The read-back list and the handling of a returned Google secret are the recorded decision"
+          "why": "The read-back list, the account choice included, and the handling of a returned Google secret are the recorded decision"
         },
         "uncertainty": {
           "value": "low",
@@ -1337,15 +1337,15 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Rewriting options, refusing third-party and marking are decided; takeover without --adopt and tenant-wide keys are added"
+          "why": "Rewrite, third-party refusal, marking and account choice are decided; takeover without --adopt and tenant-wide keys are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Follows from one Google connection per tenant, and the effect on other services is stated"
+          "why": "One connection per tenant settles the additions; the undocumented account choice is tried by confirm-sign-in and lets nobody in"
         },
         "impact": {
           "value": "medium",
-          "why": "Overwrites a tenant-wide connection's options; can be set again by hand"
+          "why": "Changes a tenant-wide connection, other apps' sign-in included; can be set again by hand"
         },
         "leverage": {
           "value": "low",
@@ -1790,7 +1790,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Order of the hand-tried sign-ins, the sign-out try, typed answers and what a failure closes are in security's decision"
+          "why": "The private window, sign-out tried last, the typed answers, Google's account question and what a failure does are security's decision"
         },
         "uncertainty": {
           "value": "low",

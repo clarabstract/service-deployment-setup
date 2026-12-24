@@ -341,14 +341,15 @@ run, as code `3` says.
   its kind, grant types, redirect and logout addresses, web origins
   and origins for CORS, refresh token settings and the connections it
   is enabled on; of Google sign-in, its client ID, what it asks Google
-  for, the apps it is open to and that it isn't open to third-party
-  apps; the tenant settings under Writes; the Actions bound to
-  `post-login` and `credentials-exchange`, and all enabled Rules and
-  Hooks; and each stub Action's code, runtime, trigger version,
-  deployed state and secret names. If Auth0 returns the Google
-  client's secret with these, the setup holds it in memory only: it is
-  never written, printed, kept in a record or read through OpenTofu.
-  Code `5` says what fails the run.
+  for, that it has Google ask which account to use, the apps it is
+  open to and that it isn't open to third-party apps; the tenant
+  settings under Writes; the Actions bound to `post-login` and
+  `credentials-exchange`, and all enabled Rules and Hooks; and each
+  stub Action's code, runtime, trigger version, deployed state and
+  secret names. If Auth0 returns the Google client's secret with
+  these, the setup holds it in memory only: it is never written,
+  printed, kept in a record or read through OpenTofu. Code `5` says
+  what fails the run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `the login's rights`: on every `apply`, read back after they are
   granted: on the database, the schemas the description names and
@@ -479,23 +480,28 @@ run, as code `3` says.
   and the strategy `google-oauth2`, made if there is none. It gets the
   client ID `auth0.google-client-id` and its secret in place of
   Auth0's shared developer keys or another client's, and asks Google
-  for the basic profile and the email address only. Every option it
-  has is written by the setup, so none found on one taken over is
-  kept, such as a list of other Google clients whose tokens it
-  accepts. One the setup makes isn't open to third-party apps. One
-  found open to them is refused with code `3` and left as it is. One
-  that is already there is taken over without `--adopt`, since Auth0
-  can make it with the tenant. The setup opens it to the apps it makes
-  for this service that people sign in through, and never opens it to
-  another app or closes it to one that isn't its own. It takes the
-  apps it makes off every other connection, which Auth0 puts a new app
-  on by itself, and the script's app and the check's temporary one off
-  this one too, and changes no other connection otherwise. Each app it
-  makes is marked in Auth0's client metadata as made by the setup, so
-  that another service's run knows it and doesn't refuse it here. The
-  mark counts for nothing else. It is the whole tenant's, so no run
-  deletes it, and a change of its keys holds for every service in the
-  tenant.
+  for the basic profile and the email address only. It asks Google to
+  have the person choose the account at every sign-in that reaches
+  Google (`upstream_params` with `prompt` set to the fixed value
+  `select_account`), which `confirm-sign-in` tries, and which an app
+  that sends a `login_hint` may undo, so that someone who came in with
+  the wrong account can pick another. That holds for every app in the
+  tenant that signs in through it. Every option it has is written by
+  the setup, so none found on one taken over is kept, such as a list
+  of other Google clients whose tokens it accepts. One the setup makes
+  isn't open to third-party apps. One found open to them is refused
+  with code `3` and left as it is. One that is already there is taken
+  over without `--adopt`, since Auth0 can make it with the tenant. The
+  setup opens it to the apps it makes for this service that people
+  sign in through, and never opens it to another app or closes it to
+  one that isn't its own. It takes the apps it makes off every other
+  connection, which Auth0 puts a new app on by itself, and the
+  script's app and the check's temporary one off this one too, and
+  changes no other connection otherwise. Each app it makes is marked
+  in Auth0's client metadata as made by the setup, so that another
+  service's run knows it and doesn't refuse it here. The mark counts
+  for nothing else. It is the whole tenant's, so no run deletes it,
+  and a change of its keys holds for every service in the tenant.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: the script's app`: its one grant type is client credentials,
   and it is enabled on no connection. The setup makes its secret, when
@@ -766,19 +772,25 @@ run, as code `3` says.
   may still be known in this browser; and signing in then stopped at
   Auth0's sign-in page, the one that offers Google, without going on
   to Google or back to the admin page. An error page of Auth0's counts
-  as none of these. The owner needn't sign in again after it. Any
-  other answer means Auth0 refused the way back or still remembers the
-  browser, and stderr says so. It fails the check and leaves the stub
-  unproven, but closes nothing and writes no failed sign-in record.
-  When the check ends, the setup says that the first window still
-  holds the second login's Auth0 session, and that opening
-  `https://<auth0.domain>/v2/logout` there ends it. Any other answer
-  to one of the three fails the check, and `yes` is taken for none.
-  The admin UI's app returns only to the page, so the setup never
-  receives its token: for that app the service's own token check is
-  the one answering the page, and what the owner types is its result.
-  It listens on `127.0.0.1` only, and only while it waits for a
-  sign-in, and fails if it can't have port 8976. Each sign-in has a
+  as none of these. Any other answer means Auth0 refused the way back
+  or still remembers the browser, and stderr says so. It fails the
+  check and leaves the stub unproven, but closes nothing and writes no
+  failed sign-in record. After `signed out`, the owner goes on to
+  Google from there and types `asked` if Google showed the account to
+  choose, or `not asked` if it went straight on. Nothing more is
+  needed of the owner there. On `not asked` stdout says that Google
+  doesn't ask which account to use, so someone who picked the wrong
+  one may not get to pick again. That doesn't fail the check, since it
+  lets nobody in. When the check ends, the setup says that the first
+  window still holds the second login's Auth0 session, and that
+  opening `https://<auth0.domain>/v2/logout` there ends it. Any other
+  answer to one of the first three fails the check, and `yes` is taken
+  for none of the four. An answer to the last that is neither is asked
+  for again. The admin UI's app returns only to the page, so the setup
+  never receives its token: for that app the service's own token check
+  is the one answering the page, and what the owner types is its
+  result. It listens on `127.0.0.1` only, and only while it waits for
+  a sign-in, and fails if it can't have port 8976. Each sign-in has a
   fresh `state`, which it checks. If the owner's first token has
   another subject than the owner's Auth0 user, the check fails, and
   stderr gives both Google account numbers and says that the config
