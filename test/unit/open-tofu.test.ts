@@ -69,6 +69,17 @@ test("an app's credentials that were made halfway are updated, not deleted", asy
   assert.equal(calls()[2].args[0], 'plan');
 });
 
+test('what a run forgets is taken out of the state before the plan, if it is there', async () => {
+  const { tofu, calls } = make('same');
+  const state = path.join(folder, 'forget.tfstate');
+  writeFileSync(state, JSON.stringify({ version: 4, resources: [
+    { mode: 'managed', type: 'auth0_client_credentials', name: 'admin', instances: [{ index_key: 0, attributes: { id: 'x' } }] },
+  ] }));
+  await tofu.apply({ ...run, state, forget: ['auth0_client_credentials.admin[0]', 'auth0_client_credentials.other[0]'] });
+  assert.deepEqual(calls().map((c) => c.args.slice(0, 2).join(' ')).slice(1, 3), ['state rm', 'plan -no-color']);
+  assert.equal(calls()[1].args.at(-1), 'auth0_client_credentials.admin[0]');
+});
+
 test('nothing to change applies nothing', async () => {
   const { tofu, calls } = make('same');
   assert.deepEqual(await tofu.apply(run), []);

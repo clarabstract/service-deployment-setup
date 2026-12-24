@@ -11,6 +11,7 @@ export const DESCRIPTION = {
   roles: [{ name: 'CHAT' }, { name: 'SCRIPT' }],
   schemas: ['app'],
   surfaces: ['mcp'],
+  adminUi: null,
   settings: [
     { setting: 'databaseUrl', variable: 'DATABASE_URL', required: true },
     { setting: 'directDatabaseUrl', variable: 'DIRECT_DATABASE_URL', required: true },
@@ -18,6 +19,13 @@ export const DESCRIPTION = {
     { setting: 'trustedIssuers', variable: 'TRUSTED_ISSUERS', required: true },
     { setting: 'port', variable: 'PORT', required: false },
   ],
+};
+
+/** What changes in the description of a service that has its admin UI on. */
+export const ADMIN_ON = {
+  roles: [{ name: 'CHAT' }, { name: 'SCRIPT' }, { name: 'ADMIN' }],
+  adminUi: { signInReturnPath: '/admin/' },
+  settings: [...DESCRIPTION.settings, { setting: 'signInApp', variable: 'SIGN_IN_APP', required: true }],
 };
 
 const write = (file: string, text: string): void => {

@@ -11,6 +11,7 @@ import { OpenTofu } from '../../src/infrastructure/open-tofu.ts';
 import { Secrets } from '../../src/secrets.ts';
 import { PACKAGE_ROOT } from '../support/cluster.ts';
 import { tempRoot } from '../support/fake-world.ts';
+import { ADMIN_ON } from '../support/fixture-service.ts';
 import { worlds } from '../support/worlds.ts';
 
 const TOOLS = path.join(PACKAGE_ROOT, '.data', 'tofu');
@@ -41,21 +42,26 @@ function make() {
   return { tofu, extra, plans: () => readFileSync(log, 'utf8') };
 }
 
-test('OpenTofu plans every configuration for a first run, and no plan holds the script\'s secret', { skip: missing }, async () => {
+for (const adminUi of [false, true]) test(`OpenTofu plans every configuration for a first run, ${adminUi ? 'with' : 'without'} the admin UI, and no plan holds the script's secret`, { skip: missing }, async () => {
   const w = await makeWorld();
+  if (adminUi) w.describe(ADMIN_ON);
   assert.equal((await w.apply()).code, 0);
   const { tofu, extra, plans } = make();
   await tofu.check();
   const made: Partial<Record<RootName, Change[]>> = {};
   // One after another: OpenTofu's provider cache can't be filled by two at once.
-  for (const { root, variables } of w.tofu.runs) made[root] ??= await tofu.apply({ ...extra(root), variables });
+  const first = w.tofu.runs.find((r) => r.root === 'auth0')!;
+  assert.equal(first.variables['admin_told'], false);
+  // As in the run that also tells the stub of the app.
+  for (const { root, variables } of [w.tofu.runs.findLast((r) => r.root === 'auth0')!, ...w.tofu.runs]) made[root] ??= await tofu.apply({ ...extra(root), variables });
   assert.deepEqual(Object.keys(made).sort(), ['auth0', 'cloud-run', 'google', 'neon']);
   for (const changes of Object.values(made)) assert.ok(changes.every((change) => change.action === 'made'));
   const count = (root: RootName, type: string): number => made[root]!.filter((change) => change.address.startsWith(`${type}.`)).length;
   assert.equal(made['cloud-run']!.length, 1);
   assert.equal(made.neon!.length, 1);
-  assert.equal(count('auth0', 'auth0_client'), 2);
-  assert.equal(count('auth0', 'auth0_client_grant'), 2);
+  assert.equal(count('auth0', 'auth0_client'), adminUi ? 3 : 2);
+  assert.equal(count('auth0', 'auth0_client_grant'), adminUi ? 3 : 2);
+  assert.equal(/"name":"ADMIN_UI_CLIENT_ID"/.test(plans()), adminUi);
   assert.equal(count('auth0', 'auth0_action'), 2);
   assert.equal(count('google', 'google_secret_manager_secret'), 3);
   assert.equal(count('google', 'google_secret_manager_secret_iam_member'), 2);

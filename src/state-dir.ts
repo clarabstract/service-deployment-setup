@@ -4,10 +4,14 @@ import { SetupError, badInput, refused } from './setup-error.ts';
 
 /** What `confirm-sign-in` passed for. The stub is proven only while all of it is still the same. */
 export interface SignInSubject {
-  readonly ownerAuth0UserId: string;
+  readonly googleAccountId: string;
   readonly ownerUserId: string;
   readonly householdId: string;
   readonly ownerClientId: string;
+  /** The admin page's app, or null when there is none. */
+  readonly adminClientId: string | null;
+  /** Every role the service declares, in one text. */
+  readonly roles: string;
   readonly namespace: string;
   readonly audience: string;
   /** SHA-256 of the stub's file. */

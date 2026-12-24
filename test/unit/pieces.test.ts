@@ -16,7 +16,7 @@ import { StateDir, type SignInSubject } from '../../src/state-dir.ts';
 import { MANAGEMENT_SCOPES } from '../../src/vendors/auth0.ts';
 import { isWireId } from '../../src/wire-id.ts';
 import { membershipProblems } from '../../src/auth0/token-claims.ts';
-import { DESCRIPTION, makeService } from '../support/fixture-service.ts';
+import { ADMIN_ON, DESCRIPTION, makeService } from '../support/fixture-service.ts';
 
 const root = mkdtempSync(path.join(process.env['LOCALAPPDATA'] === undefined ? '/tmp' : path.join(process.env['LOCALAPPDATA'], 'Temp'), 'setup-unit-'));
 after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
@@ -94,7 +94,9 @@ test('the state folder', () => {
   done();
   assert.equal(existsSync(lock), false);
 
-  const subject: SignInSubject = { ownerAuth0UserId: 'a', ownerUserId: 'b', householdId: 'c', ownerClientId: 'd', namespace: 'e', audience: 'f', stubHash: 'g' };
+  const subject: SignInSubject = {
+    googleAccountId: 'a', ownerUserId: 'b', householdId: 'c', ownerClientId: 'd', adminClientId: null, roles: 'h', namespace: 'e', audience: 'f', stubHash: 'g',
+  };
   assert.equal(state.isProvenFor(subject), false);
   state.writeSignIn({ date: '2026-01-02T00:00:00.000Z', passedFor: subject });
   assert.equal(state.isProvenFor(subject), true);
@@ -123,11 +125,15 @@ test('a vendor’s busy answers are tried again, and a change is never sent twic
 });
 
 test('a description is held to the contract', () => {
-  checkDescription(DESCRIPTION);
+  assert.equal(checkDescription(DESCRIPTION).adminUi, false);
+  const on = checkDescription({ ...DESCRIPTION, ...ADMIN_ON });
+  assert.deepEqual([on.adminUi, on.variables.signInApp, on.roles], [true, 'SIGN_IN_APP', ['CHAT', 'SCRIPT', 'ADMIN']]);
   const without = (setting: string) => DESCRIPTION.settings.filter((s) => s.setting !== setting);
   for (const change of [
     { audiencePath: '/' }, { schemas: ['service_deployment_setup'] }, { schemas: [] }, { roles: [{ name: 'CHAT' }] }, { scopes: { read: 'a', write: 'a' } },
     { settings: without('trustedIssuers') }, { settings: [...DESCRIPTION.settings, { setting: 'mail', variable: 'MAIL', required: true }] }, { surfaces: undefined },
+    { adminUi: undefined }, { adminUi: { signInReturnPath: '/other/' }, settings: ADMIN_ON.settings }, { adminUi: ADMIN_ON.adminUi }, { settings: ADMIN_ON.settings },
+    { roles: [...DESCRIPTION.roles, { name: 'NOT A NAME' }] }, { roles: [...DESCRIPTION.roles, { name: 'CHAT' }] },
     { settings: DESCRIPTION.settings.map((s) => (s.setting === 'publicAddress' ? { ...s, variable: 'K_SERVICE' } : s)) },
   ]) {
     assert.throws(() => checkDescription({ ...DESCRIPTION, ...change }), { code: 2 }, JSON.stringify(change));

@@ -1,6 +1,6 @@
 // An Auth0 tenant in memory: its Management API, its sign-in endpoints, and
 // the Actions it runs, which are the real stub's code.
-import { generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { MANAGEMENT_SCOPES } from '../../src/vendors/auth0.ts';
 
@@ -26,13 +26,19 @@ export class FakeAuth0 {
   bindings: Record<string, Row[]> = { 'post-login': [], 'credentials-exchange': [] };
   rules: Row[] = [];
   hooks: Row[] = [];
-  connections: Row[] = [{ id: 'con_1', name: 'Username-Password-Authentication', clients: ['someone-else'] }];
+  connections: Row[] = [{ id: 'con_1', name: 'Username-Password-Authentication', strategy: 'auth0', clients: ['someone-else'] }];
+  /** The users whose Auth0 user has a second identity. */
+  readonly linked = new Set<string>();
   /** Every access and refresh token given out, for a search of what the run left behind. */
   readonly tokens: string[] = [];
   machineTokens = 0;
   readonly revoked: string[] = [];
   /** Turned on to make the tenant misbehave. */
-  faults = { registersAnyone: false, ignoresGrants: false, ignoresScopes: false, tokenStatus: 0, revokeFails: false, readFails: '', hooksNotAllowed: false };
+  faults = { registersAnyone: false, ignoresGrants: false, ignoresScopes: false, tokenStatus: 0, revokeFails: false, readFails: '', hooksNotAllowed: false,
+    /** Auth0 leaves the options of a connection out of its answer, or only the secret in them. */
+    hidesOptions: false, hidesSecret: false,
+    /** What a new app comes with beyond what was asked for. */
+    newApp: {} as Row };
   readonly #refresh = new Map<string, { sub: string; client: string; audience: string; scope: string }>();
   readonly #codes = new Map<string, { sub: string; client: string; audience: string; scope: string; challenge: string; redirect: string }>();
   readonly #key: KeyObject;
@@ -43,20 +49,39 @@ export class FakeAuth0 {
     writeFileSync(keysFile, JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig', alg: 'RS256' }] }));
   }
 
+  /** As when an app is made in the dashboard: it starts out on every connection. */
+  newClient(id: string): void {
+    for (const connection of this.connections) connection.clients.push(id);
+  }
+  get google(): Row | undefined {
+    return this.connections.find((c) => c.name === 'google-oauth2');
+  }
+  client(name: string): Row | undefined {
+    return this.clients.find((c) => c.name === name);
+  }
+
   /** The browser's part of a sign-in: gives where Auth0 sends it back to. */
   authorize(url: URL, sub: string): URL {
     const q = url.searchParams;
     const client = this.clients.find((c) => c.client_id === q.get('client_id'));
     const redirect = q.get('redirect_uri')!;
     if (!client?.callbacks?.includes(redirect)) throw new Error('callback mismatch');
+    const connection = this.connections.find((c) => c.name === q.get('connection'));
+    if (!connection?.clients.includes(client.client_id)) throw new Error('the app is not on that connection');
+    const back = new URL(redirect);
+    back.searchParams.set('state', q.get('state')!);
+    const { denied } = this.#runActions('post-login', client, q.get('audience')!, sub, 'oidc-basic-profile');
+    if (denied !== undefined) {
+      back.searchParams.set('error', 'access_denied');
+      back.searchParams.set('error_description', denied);
+      return back;
+    }
     const code = randomBytes(24).toString('base64url');
     this.tokens.push(code);
     this.#codes.set(code, {
       sub, client: client.client_id, audience: q.get('audience')!, scope: q.get('scope')!, challenge: q.get('code_challenge')!, redirect,
     });
-    const back = new URL(redirect);
     back.searchParams.set('code', code);
-    back.searchParams.set('state', q.get('state')!);
     return back;
   }
 
@@ -68,24 +93,35 @@ export class FakeAuth0 {
     return token;
   }
 
-  async #issue(trigger: 'post-login' | 'credentials-exchange', client: Row, audience: string, sub: string, scopes: string[]): Promise<string> {
+  /** The handlers wait for nothing, so what they did is there as soon as they return. */
+  #runActions(trigger: 'post-login' | 'credentials-exchange', client: Row, audience: string, sub: string, protocol: string): { claims: Row; denied?: string } {
     const claims: Row = {};
+    let denied: string | undefined;
     for (const binding of this.bindings[trigger]!) {
       const action = this.actions.find((a) => a.id === binding.action.id);
       if (action === undefined || !action.code.includes('exports.')) continue;
       const module = { exports: {} as Row };
       new Function('exports', 'module', 'require', action.code)(module.exports, module, () => ({}));
       const handler = trigger === 'post-login' ? module.exports['onExecutePostLogin'] : module.exports['onExecuteCredentialsExchange'];
-      await handler(
-        { secrets: this.actionSecrets.get(action.id) ?? {}, resource_server: { identifier: audience }, client: { client_id: client.client_id }, user: { user_id: sub } },
-        { accessToken: { setCustomClaim: (k: string, v: unknown) => (claims[k] = v) }, access: { deny: (...why: string[]) => { throw new Error(why.join()); } } },
+      void handler(
+        { secrets: this.actionSecrets.get(action.id) ?? {}, resource_server: { identifier: audience }, client: { client_id: client.client_id },
+          user: { user_id: sub, identities: this.linked.has(sub) ? [{}, {}] : [{}] }, transaction: { protocol } },
+        { accessToken: { setCustomClaim: (k: string, v: unknown) => (claims[k] = v) }, access: { deny: (...why: string[]) => { denied = why.at(-1)!; } } },
       );
     }
+    return denied === undefined ? { claims } : { claims, denied };
+  }
+
+  /** Gives no token when an Action denies it. */
+  #issue(trigger: 'post-login' | 'credentials-exchange', client: Row, audience: string, sub: string, scopes: string[], protocol = ''): { token: string } | { denied: string } {
+    const { claims, denied } = this.#runActions(trigger, client, audience, sub, protocol);
+    if (denied !== undefined) return { denied };
     const now = Math.floor(Date.now() / 1000);
-    return this.#sign({
+    const token = this.#sign({
       iss: `https://${this.domain}/`, sub, aud: audience, iat: now, exp: now + 3600, client_id: client.client_id, jti: randomBytes(8).toString('hex'),
       scope: scopes.join(' '), ...claims,
     });
+    return { token };
   }
 
   async #token(body: Row): Promise<Response> {
@@ -107,14 +143,14 @@ export class FakeAuth0 {
         else if (!asked.every((s) => scopes.includes(s))) return json(403, { error: 'access_denied', error_description: 'not granted' });
       }
       this.machineTokens++;
-      const access_token = await this.#issue('credentials-exchange', client, body['audience'], `${client.client_id}@clients`, scopes);
-      return json(200, { access_token, token_type: 'Bearer', expires_in: 3600 });
+      const made = this.#issue('credentials-exchange', client, body['audience'], `${client.client_id}@clients`, scopes);
+      if ('denied' in made) return json(403, { error: 'server_error', error_description: made.denied });
+      return json(200, { access_token: made.token, token_type: 'Bearer', expires_in: 3600 });
     }
     let session: { sub: string; client: string; audience: string; scope: string } | undefined;
     if (body['grant_type'] === 'authorization_code') {
       const code = this.#codes.get(body['code']);
       this.#codes.delete(body['code']);
-      const { createHash } = await import('node:crypto');
       if (code?.challenge !== createHash('sha256').update(String(body['code_verifier'])).digest('base64url')) return json(400, { error: 'invalid_grant' });
       session = code;
     } else {
@@ -125,8 +161,10 @@ export class FakeAuth0 {
     const client = this.clients.find((c) => c.client_id === session.client)!;
     const grant = this.grants.find((g) => g.client_id === session.client && g.audience === session.audience && g.subject_type === 'user');
     if (grant === undefined) return json(403, { error: 'access_denied' });
-    const access_token = await this.#issue('post-login', client, session.audience, session.sub, grant.scope);
-    const answer: Row = { access_token, token_type: 'Bearer', expires_in: 3600, scope: session.scope };
+    const protocol = body['grant_type'] === 'refresh_token' ? 'oauth2-refresh-token' : 'oidc-basic-profile';
+    const made = this.#issue('post-login', client, session.audience, session.sub, grant.scope, protocol);
+    if ('denied' in made) return json(403, { error: 'access_denied', error_description: made.denied });
+    const answer: Row = { access_token: made.token, token_type: 'Bearer', expires_in: 3600, scope: session.scope };
     if (session.scope.includes('offline_access')) {
       const refresh = `v1.${randomBytes(24).toString('base64url')}`;
       this.tokens.push(refresh);
@@ -180,21 +218,49 @@ export class FakeAuth0 {
     }
     if (kind === 'actions' && id === 'triggers') return list('bindings', this.bindings[more!]!);
     if (kind === 'actions') return more === undefined ? list('actions', this.actions) : one(this.actions.find((a) => a.id === more));
+    if (kind === 'connections' && more === 'clients' && method === 'PATCH') {
+      const connection = this.connections.find((c) => c.id === id)!;
+      for (const { client_id, status } of body as unknown as { client_id: string; status: boolean }[]) {
+        connection.clients = connection.clients.filter((c: string) => c !== client_id);
+        if (status) connection.clients.push(client_id);
+      }
+      return new Response(null, { status: 204 });
+    }
     if (kind === 'connections' && more === 'clients') {
       return json(200, { clients: this.connections.find((c) => c.id === id)!.clients.map((client_id: string) => ({ client_id })) });
     }
-    if (kind === 'connections') return list('connections', this.connections.filter((c) => c.name === url.searchParams.get('name')));
+    if (kind === 'connections') {
+      if (method === 'POST') {
+        this.connections.push({ id: newId('con'), clients: [], ...body });
+        return json(201, this.connections.at(-1));
+      }
+      if (id === undefined) {
+        // Only the fields asked for, so that no other sign-in's secret is ever read.
+        const fields = url.searchParams.get('fields')!.split(',');
+        return list('connections', this.connections.map((c) => Object.fromEntries(fields.filter((f) => f in c).map((f) => [f, c[f]]))));
+      }
+      const connection = this.connections.find((c) => c.id === id);
+      if (connection !== undefined && method === 'PATCH') Object.assign(connection, body);
+      if (connection === undefined) return one(undefined);
+      const { clients: _, options, ...shown }: Row = connection;
+      const { client_secret: __, ...withoutSecret } = options ?? {};
+      return json(200, this.faults.hidesOptions ? shown : { ...shown, options: this.faults.hidesSecret ? withoutSecret : options });
+    }
     const table = tables[kind];
     if (table === undefined) return json(404, {});
     const [key, rows, set, idKey, prefix] = table;
     if (method === 'POST') {
-      const made = { [idKey]: newId(prefix), ...body, ...(kind === 'clients' ? { client_secret: randomBytes(24).toString('base64url') } : {}) };
-      if (kind === 'clients') this.tokens.push(made['client_secret'] as string);
+      const made: Row = { [idKey]: newId(prefix), ...body, ...(kind === 'clients' ? { client_secret: randomBytes(24).toString('base64url') } : {}) };
+      if (kind === 'clients') {
+        this.tokens.push(made['client_secret'] as string);
+        this.newClient(made['client_id'] as string);
+      }
       set([...rows(), made]);
       return json(201, made);
     }
     if (method === 'DELETE') {
       set(rows().filter((row) => row[idKey] !== id));
+      if (kind === 'clients') for (const connection of this.connections) connection.clients = connection.clients.filter((c: string) => c !== id);
       const gone = kind === 'clients' ? (g: Row) => g.client_id === id : (g: Row) => !this.apis.some((a) => a.identifier === g.audience);
       this.grants = this.grants.filter((g) => !gone(g));
       return new Response(null, { status: 204 });

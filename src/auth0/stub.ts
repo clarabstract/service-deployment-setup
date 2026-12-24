@@ -22,6 +22,18 @@ export const STUB_ACTIONS = {
   },
 } as const;
 
+/** What post-login is also told while the service has its admin UI on. */
+export const STUB_ADMIN_SECRETS = ['ADMIN_UI_CLIENT_ID', 'SERVICE_ROLES'] as const;
+
+/** The most the stub lets the three claims take together. */
+export const LARGEST_CLAIMS = 4096;
+
+/** The size of the owner's claims with these roles, counted as the stub does. */
+export const ownerClaimsSize = (namespace: string, householdId: string, userId: string, roles: readonly string[]): number =>
+  Buffer.byteLength(JSON.stringify({
+    [`${namespace}user_id`]: userId, [`${namespace}tenants`]: { [householdId]: roles }, [`${namespace}default_tenant`]: householdId,
+  }), 'utf8');
+
 export function readStub(): Stub {
   const file = createRequire(import.meta.url).resolve('auth0-membership-stub/membership-stub.cjs');
   const bytes = readFileSync(file);

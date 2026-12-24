@@ -6,7 +6,7 @@ export const MANAGEMENT_SCOPES = [
   'read:clients', 'create:clients', 'update:clients', 'delete:clients', 'update:client_keys',
   'read:client_grants', 'create:client_grants', 'update:client_grants', 'delete:client_grants',
   'read:actions', 'create:actions', 'update:actions', 'delete:actions',
-  'read:connections', 'update:connections',
+  'read:connections', 'create:connections', 'update:connections', 'read:connections_options', 'update:connections_options',
   'read:tenant_settings', 'update:tenant_settings',
   'read:rules', 'read:hooks',
 ] as const;
@@ -19,6 +19,9 @@ export interface Auth0Client {
   readonly app_type?: string;
   readonly grant_types?: readonly string[];
   readonly callbacks?: readonly string[];
+  readonly allowed_logout_urls?: readonly string[];
+  readonly web_origins?: readonly string[];
+  readonly allowed_origins?: readonly string[];
   readonly token_endpoint_auth_method?: string;
   readonly refresh_token?: Readonly<Record<string, unknown>>;
   readonly client_metadata?: Readonly<Record<string, string>>;
@@ -72,6 +75,14 @@ export interface Auth0Binding {
   readonly id: string;
   readonly display_name?: string;
   readonly action: { readonly id: string; readonly name?: string };
+}
+
+export interface Auth0Connection {
+  readonly id: string;
+  readonly name: string;
+  readonly strategy: string;
+  /** Whether third-party apps may use it too. */
+  readonly is_domain_connection?: boolean;
 }
 
 export interface TenantSettings {
@@ -175,9 +186,23 @@ export class Auth0Management {
     }
   }
 
-  async connectionNamed(name: string): Promise<{ readonly id: string } | undefined> {
-    const found = await this.#all<{ id: string; name: string }>(`/connections?name=${id(name)}`, 'connections');
-    return found.find((connection) => connection.name === name);
+  /** Every connection, without its options, which can hold secrets of other sign-ins. */
+  connections(): Promise<Auth0Connection[]> {
+    return this.#all<Auth0Connection>('/connections?fields=id,name,strategy,is_domain_connection&include_fields=true', 'connections');
+  }
+  /** One connection's options. They can hold its client secret. Undefined when Auth0 leaves them out. */
+  async connectionOptions(connectionId: string): Promise<Readonly<Record<string, unknown>> | undefined> {
+    return (await this.#api.get(`/connections/${id(connectionId)}`))['options'];
+  }
+  async createConnection(body: unknown): Promise<void> {
+    await this.#api.request('POST', '/connections', body);
+  }
+  /** Replaces all of a connection's options. */
+  async writeConnectionOptions(connectionId: string, options: unknown): Promise<void> {
+    await this.#api.request('PATCH', `/connections/${id(connectionId)}`, { options });
+  }
+  async setConnectionClients(connectionId: string, changes: readonly { readonly client_id: string; readonly status: boolean }[]): Promise<void> {
+    await this.#api.request('PATCH', `/connections/${id(connectionId)}/clients`, changes);
   }
   async connectionClients(connectionId: string): Promise<string[]> {
     const found: string[] = [];
@@ -206,7 +231,12 @@ export interface TokenAnswer {
   /** Auth0's `scope`, when it gives one. */
   readonly scope: string | undefined;
   readonly error: string;
+  /** Auth0's `error_description`, fit to show. */
+  readonly reason: string;
 }
+
+/** A text from Auth0 as a person may see it: no control or invisible formatting characters, and 300 characters at most. */
+export const shownReason = (text: unknown): string => (typeof text === 'string' ? text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '').slice(0, 300) : '');
 
 /** Auth0's sign-in endpoints for one tenant. No token or secret reaches an error from here. */
 export class Auth0SignIn {
@@ -249,6 +279,7 @@ export class Auth0SignIn {
     return {
       status: answer.status, accessToken: textOf('access_token'), refreshToken: textOf('refresh_token'), scope: textOf('scope'),
       error: /^[a-z_]{1,60}$/.test(textOf('error') ?? '') ? textOf('error')! : '',
+      reason: shownReason(answer.body['error_description']),
     };
   }
 

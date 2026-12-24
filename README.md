@@ -7,7 +7,8 @@
 > it put a throwaway service online on real Auth0, Neon and Google Cloud
 > accounts, and every check passed after two fixes and a re-run. Making the
 > service's image came after that run, and only the upload has been tried for
-> real, not a whole `apply` with it. Its tests use fakes of the three. A mistake
+> real, not a whole `apply` with it. The admin page's app and Google sign-in have
+> only run against fakes. Its tests use fakes of the three. A mistake
 > here can put a service online that lets a stranger in. Details in
 > [AI-DECLARATION.md](AI-DECLARATION.md).
 
@@ -34,6 +35,7 @@ environment. They are never read from the config or an argument.
 | `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | A machine-to-machine app with exactly the scopes `init` lists |
 | `GOOGLE_OAUTH_ACCESS_TOKEN` | What `gcloud auth print-access-token` prints |
 | `NEON_API_KEY` | A key that may make projects in the organisation |
+| `GOOGLE_SIGN_IN_CLIENT_SECRET` | The secret of your Google client, on the first run in a tenant and after a change of client |
 
 ```
 service-deployment-setup apply my-service.yaml
@@ -41,13 +43,45 @@ service-deployment-setup confirm-sign-in my-service.yaml
 ```
 
 Run `apply` again for each change to the code or a setting. `confirm-sign-in` needs
-you at a browser, and a second Auth0 login that isn't yours. After it passes, one
-more `apply` takes its callback address off the owner's app.
+you at a browser, and a second Google account that isn't yours. After it passes,
+one more `apply` takes its callback address off the owner's app.
 
 Options of `apply`: `--remake database` or `--remake script` makes a credential
 again, `--new-api` lets the audience change, and `--adopt` takes back what an
 earlier run made after `state-dir` was lost. Exit codes are in the
 [contract](spec/cli.md#exit-codes).
+
+## Signing in with Google
+
+Everyone signs in with Google, through one Google client of your own that every
+service in the Auth0 tenant shares. Make it once in Google Cloud's console, as a
+web application whose only redirect address is
+`https://<tenant>.auth0.com/login/callback`, and put its client ID in the config.
+The setup writes the tenant's Google sign-in with calls of its own and not with
+OpenTofu, because Auth0 may give the client's secret back and OpenTofu would keep
+it in its state.
+
+A run refuses to go on while Google sign-in is open to an app that no run of the
+setup made. On a new tenant that can be Auth0's Default App. Close it for that
+app, or list it in `auth0.other-google-apps`.
+
+An Auth0 app made for the setup before version 0.2.0 needs three more scopes:
+`create:connections`, `read:connections_options` and `update:connections_options`.
+Auth0 [leaves a connection's options out](https://auth0.com/docs/troubleshoot/product-lifecycle/deprecations-and-migrations/migrate-connection-options-scope)
+without the last two.
+
+## The admin page
+
+A service with its admin UI on has a page at `<address>/admin/`, with an Auth0 app
+of its own. The owner gets every role there, and `CHAT` alone everywhere else. The
+membership stub is told of that app only after Auth0, read back, shows it as it has
+to be. `confirm-sign-in` then has more steps, at that page: whoever signed in
+second is refused, the owner is let in, and signing out works. With the admin UI
+off, `apply` deletes the app.
+
+If `confirm-sign-in` closed the service, the page can't be reached until you set
+the service's ingress to All by hand in Google Cloud's console. The command says
+when. The contract doesn't cover this yet.
 
 ## The service's image
 
@@ -118,6 +152,9 @@ again and deleting old ones worked. The first took 10 seconds and the later ones
 
 ## What isn't verified
 
+- **Auth0's Google sign-in and the admin page's app:** all of it on a real tenant.
+  That includes whether Auth0 gives the Google client's secret back, whether it
+  adds options of its own that the read-back would refuse, and deleting the app.
 - **OpenTofu:** `--adopt` on real accounts, and that an import and a change work
   in one.
 - **Neon:** the error code for a wrong password on the direct and the pooled
@@ -143,7 +180,7 @@ npm test
 builds, checks the types and runs every test, with a PostgreSQL 18 of its own
 in `.data`. `npm run test:unit` leaves out the ones that need the database.
 
-Two of the tests plan the configurations with the real OpenTofu, from
+Three of the tests plan the configurations with the real OpenTofu, from
 `.data/tofu/bin` or the `PATH`, and are skipped without it. The first time, they
 download the providers into `.data/tofu`. They reach no vendor. After changing a
 provider's version, run `tofu init -upgrade -backend=false` in its folder under

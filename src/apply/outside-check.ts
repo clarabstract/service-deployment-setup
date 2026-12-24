@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Address } from '../address.ts';
+import { SETUP_MARK, placeApps } from '../auth0/connections.ts';
 import { decodeToken, membershipProblems, scopesOf } from '../auth0/token-claims.ts';
 import type { Config } from '../config.ts';
 import type { Fetch } from '../http.ts';
@@ -142,9 +143,10 @@ export class OutsideCheck {
       await this.#deleteLeftovers();
       const made = await auth0.createClient({
         name: names.check.name, app_type: 'non_interactive', grant_types: ['client_credentials'],
-        token_endpoint_auth_method: 'client_secret_post', client_metadata: { [MARK]: names.service },
+        token_endpoint_auth_method: 'client_secret_post', client_metadata: { [MARK]: names.service, [SETUP_MARK]: names.service },
       });
       this.#clients.push(made.client_id);
+      await placeApps(auth0, [], [made.client_id]);
       if (typeof made.client_secret !== 'string') throw new Error('Auth0 gave the temporary app no secret');
       client = { id: made.client_id, secret: secrets.add(made.client_secret) };
       api = `${names.check.apiPrefix}${randomBytes(8).toString('hex')}`;

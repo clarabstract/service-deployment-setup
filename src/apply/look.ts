@@ -1,9 +1,12 @@
 import type { Address } from '../address.ts';
+import { GOOGLE_SIGN_IN, appsOnGoogle, googleOptionProblems, isGoogleSignIn, openToThirdParties, readConnections } from '../auth0/connections.ts';
 import { REGIONS, type Config, type Region } from '../config.ts';
 import type { ImportTarget, RootName } from '../infrastructure/infrastructure.ts';
 import { readSavedState, type SavedState } from '../infrastructure/saved-state.ts';
 import type { Names } from '../names.ts';
 import { badInput, refused } from '../setup-error.ts';
+import type { Secrets } from '../secrets.ts';
+import type { ServiceDescription } from '../service-code/describe.ts';
 import type { StateDir } from '../state-dir.ts';
 import type { Auth0Api, Auth0Client, Auth0Management } from '../vendors/auth0.ts';
 import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
@@ -25,6 +28,13 @@ export interface Found {
   readonly imports: readonly ImportTarget[];
 }
 
+export interface GoogleSignIn {
+  /** Undefined when the tenant has none yet. */
+  readonly id: string | undefined;
+  /** Whether its options have to be written, and with which secret. */
+  readonly write: { readonly clientSecret: string; readonly newKeys: boolean } | undefined;
+}
+
 /** Everything `apply` learns before it changes anything. */
 export interface Look {
   readonly saved: { readonly auth0: SavedState; readonly neon: SavedState; readonly google: SavedState; readonly cloudRun: SavedState };
@@ -32,7 +42,7 @@ export interface Look {
   readonly oldAudiences: readonly string[];
   /** Regions other than this run's that the setup's state has a service in. */
   readonly oldRegions: readonly Region[];
-  readonly connectionId: string;
+  readonly googleSignIn: GoogleSignIn;
   readonly profileIsOn: boolean;
   readonly found: readonly Found[];
   readonly notFound: readonly string[];
@@ -50,6 +60,9 @@ export interface LookOptions {
   readonly config: Config;
   readonly address: Address;
   readonly names: Names;
+  readonly description: ServiceDescription;
+  readonly googleSignInSecret: string | undefined;
+  readonly secrets: Secrets;
   /** The image this run put together, unless the owner named one. */
   readonly packed: ServiceImage | undefined;
   readonly images: ServiceImages;
@@ -74,6 +87,9 @@ function savedIdentity(auth0: SavedState): Record<string, string> | undefined {
   const input = auth0.attributes('terraform_data.identity')?.['input'];
   return input?.value ?? input ?? undefined;
 }
+
+/** The admin page's app in the setup's state. */
+export const ADMIN_APP = 'auth0_client.admin[0]';
 
 export const cloudRunState = (region: Region): string => `cloud-run-${region}`;
 const SERVICE = 'google_cloud_run_v2_service.service';
@@ -135,7 +151,7 @@ export async function look(options: LookOptions): Promise<Look> {
   if (reasons.length > 0) throw refusal(reasons);
   return {
     saved, oldAudiences, oldRegions, found,
-    connectionId: inAuth0.connectionId, profileIsOn: inAuth0.profileIsOn,
+    googleSignIn: inAuth0.googleSignIn, profileIsOn: inAuth0.profileIsOn,
     notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
     oldImageRegions: saved.google.keys(IMAGES).filter((region) => region !== config.google.region) as Region[],
     service: inGoogle.service, runningImage, caps: inGoogle.caps, neonProjectId: inNeon.projectId,
@@ -145,11 +161,11 @@ export async function look(options: LookOptions): Promise<Look> {
 const refusal = (reasons: readonly string[]) => refused(`Refused, and nothing was changed:\n${reasons.map((r) => `- ${r}`).join('\n')}`);
 
 async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: string[]) {
-  const { config, address, names, auth0 } = options;
-  const [settings, clients, apis, actions, connection] = await Promise.all([
-    auth0.settings(), auth0.clients(), auth0.apis(), auth0.actions(), auth0.connectionNamed(config.owner.connection),
+  const { config, address, names, auth0, description } = options;
+  const [settings, clients, apis, actions] = await Promise.all([
+    auth0.settings(), auth0.clients(), auth0.apis(), auth0.actions(),
   ]);
-  if (connection === undefined) throw badInput(`owner.connection: the tenant has no connection named ${config.owner.connection}.`);
+  const googleSignIn = await lookAtGoogleSignIn(options, clients, reasons);
   if (settings.flags?.enable_dynamic_client_registration === true) {
     reasons.push('Dynamic client registration is on in the Auth0 tenant, so anyone could register an app. Turn it off.');
   }
@@ -165,7 +181,11 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
   };
 
   const isOurCheck = (client: Auth0Client): boolean => client.name === names.check.name;
-  for (const [address_, name] of [['auth0_client.owner', names.ownerApp], ['auth0_client.script', names.scriptApp]] as const) {
+  // While the admin UI is off its app is wanted only to be deleted.
+  const adminIsThere = clients.some((client) => client.name === names.adminApp);
+  const apps = [['auth0_client.owner', names.ownerApp], ['auth0_client.script', names.scriptApp]];
+  if (description.adminUi || adminIsThere) apps.push([ADMIN_APP, names.adminApp]);
+  for (const [address_, name] of apps as [string, string][]) {
     const recorded = saved.attributes(address_)?.['id'] as string | undefined;
     if (recorded !== undefined) {
       if (!clients.some((client) => client.client_id === recorded)) missing.apps++;
@@ -181,10 +201,7 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
       { address: address_, id: app.client_id },
       { address: address_.replace('auth0_client.', 'auth0_client_credentials.'), id: app.client_id },
     ];
-    if (address_ === 'auth0_client.owner' && (await auth0.connectionClients(connection.id)).includes(app.client_id)) {
-      imports.push({ address: 'auth0_connection_client.owner', id: `${connection.id}::${app.client_id}` });
-    }
-    found.push({ account, kind: 'the app', name, id: app.client_id, madeAt: undefined, root: 'auth0', imports });
+    found.push({ account, kind: address_ === ADMIN_APP && !description.adminUi ? "the admin page's app, which is then deleted because the admin UI is off," : 'the app', name, id: app.client_id, madeAt: undefined, root: 'auth0', imports });
   }
 
   const recordedApis = new Set(saved.keys('auth0_resource_server.service'));
@@ -198,12 +215,13 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
       { address: `auth0_resource_server.service${key}`, id: api.id },
       { address: `auth0_resource_server_scopes.service${key}`, id: api.identifier },
     ];
-    const apps = {
+    const granted = {
       owner: { id: appId(saved, found, 'auth0_client.owner'), subject: 'user' },
+      admin: { id: appId(saved, found, ADMIN_APP), subject: 'user' },
       script: { id: appId(saved, found, 'auth0_client.script'), subject: 'client' },
     };
     for (const grant of await auth0.grants(api.identifier)) {
-      for (const [app, { id, subject }] of Object.entries(apps)) {
+      for (const [app, { id, subject }] of Object.entries(granted)) {
         if (grant.client_id !== undefined && grant.client_id === id && (grant.subject_type ?? 'client') === subject) {
           imports.push({ address: `auth0_client_grant.${app}${key}`, id: grant.id });
         }
@@ -239,14 +257,42 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
   }
 
   // What an earlier check left behind is deleted before this one makes its own.
-  const apps = clients.filter((client) => !isOurCheck(client)).length + missing.apps + 1;
+  // The check from outside makes one app for a moment. An admin page's app that is to go is gone by then.
+  const adminGoes = !description.adminUi && adminIsThere;
+  const appCount = clients.filter((client) => !isOurCheck(client)).length + missing.apps + (adminGoes ? 0 : 1);
   const apiCount = apis.filter((a) => !a.identifier.startsWith(names.check.apiPrefix)).length + missing.apis + 1;
-  if (apps > FREE.apps) reasons.push(`The Auth0 tenant would have ${apps} apps, with the one the check makes and deletes, and its free plan has ${FREE.apps}.`);
+  if (appCount > FREE.apps) reasons.push(`The Auth0 tenant would have ${appCount} apps, with the one the check makes and deletes, and its free plan has ${FREE.apps}.`);
   if (apiCount > FREE.apis) reasons.push(`The Auth0 tenant would have ${apiCount} APIs, with the one the check makes and deletes, and its free plan has ${FREE.apis}.`);
   if (actions.length + missing.actions > FREE.actions) {
     reasons.push(`The Auth0 tenant would have ${actions.length + missing.actions} Actions, and its free plan has ${FREE.actions}.`);
   }
-  return { found, notFound, connectionId: connection.id, profileIsOn: settings.resource_parameter_profile === 'compatibility' };
+  return { found, notFound, googleSignIn, profileIsOn: settings.resource_parameter_profile === 'compatibility' };
+}
+
+/** The tenant's Google sign-in: whether this run may use it, and what it has to write. */
+async function lookAtGoogleSignIn(options: LookOptions, clients: readonly Auth0Client[], reasons: string[]): Promise<GoogleSignIn> {
+  const { config, names, auth0, googleSignInSecret: given, secrets } = options;
+  const connections = await readConnections(auth0);
+  const connection = connections.find(isGoogleSignIn);
+  const wanted = config.auth0.googleClientId;
+  const lacks = (why: string) => badInput(`The environment lacks GOOGLE_SIGN_IN_CLIENT_SECRET, the secret of the Google client ${wanted}. ${why}`);
+  if (connection === undefined) {
+    if (connections.some((c) => c.name === GOOGLE_SIGN_IN)) reasons.push(`The Auth0 tenant has a connection named ${GOOGLE_SIGN_IN} of another kind, so Google sign-in can't be made.`);
+    if (given === undefined) throw lacks('It is needed because the Auth0 tenant has no Google sign-in yet.');
+    return { id: undefined, write: { clientSecret: given, newKeys: true } };
+  }
+  if (connection.is_domain_connection === true) reasons.push(openToThirdParties);
+  for (const { problem } of appsOnGoogle(connection, clients, config, names.service)) if (problem !== undefined) reasons.push(problem);
+
+  const found = await auth0.connectionOptions(connection.id);
+  const kept = typeof found?.['client_secret'] === 'string' && found['client_secret'] !== '' ? secrets.add(found['client_secret']) : undefined;
+  const newKeys = found?.['client_id'] !== wanted;
+  if (newKeys && given === undefined) throw lacks("It is needed because the Auth0 tenant's Google sign-in doesn't have that client ID.");
+  if (given === undefined && googleOptionProblems(found, wanted).length === 0) return { id: connection.id, write: undefined };
+  // Auth0 replaces all options at once, so the secret has to go with them.
+  const clientSecret = given ?? kept;
+  if (clientSecret === undefined) throw lacks("It is needed because other settings of the Auth0 tenant's Google sign-in differ, and Auth0 doesn't show the secret it has.");
+  return { id: connection.id, write: { clientSecret, newKeys: given !== undefined } };
 }
 
 const appId = (saved: SavedState, found: readonly Found[], address: string): string | undefined =>

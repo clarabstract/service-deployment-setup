@@ -14,6 +14,8 @@ export interface Credentials {
   readonly auth0ClientSecret: string;
   readonly googleToken: string;
   readonly neonKey: string;
+  /** The Google client's secret, on a run that is given it. */
+  readonly googleSignInSecret: string | undefined;
 }
 
 /** Takes the run's credentials from the environment, and remembers them so that nothing prints them. */
@@ -23,7 +25,10 @@ export function readCredentials(environment: NodeJS.ProcessEnv, secrets: Secrets
   if (missing.length > 0) throw badInput(`The environment lacks ${missing.join(', ')}.`);
   const value = (name: (typeof names)[number]): string => environment[name]!;
   for (const name of names.slice(1)) secrets.add(value(name));
+  const googleSignInSecret = environment['GOOGLE_SIGN_IN_CLIENT_SECRET'] || undefined;
+  if (googleSignInSecret !== undefined) secrets.add(googleSignInSecret);
   return {
+    googleSignInSecret,
     auth0ClientId: value('AUTH0_CLIENT_ID'), auth0ClientSecret: value('AUTH0_CLIENT_SECRET'),
     googleToken: value('GOOGLE_OAUTH_ACCESS_TOKEN'), neonKey: value('NEON_API_KEY'),
   };
@@ -91,6 +96,8 @@ export async function withCredential<T>(variable: string, work: () => Promise<T>
     throw error;
   }
 }
+
+export const signInAppSetting = (address: Address, clientId: string): string => JSON.stringify({ issuer: address.issuer, clientId });
 
 export const trustedIssuersSetting = (address: Address): string =>
   JSON.stringify([{ issuer: address.issuer, keysUrl: address.keysUrl, claims: { provider: 'auth0', namespace: address.namespace } }]);

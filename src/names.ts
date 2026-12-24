@@ -9,6 +9,7 @@ export interface Names {
   readonly service: string;
   readonly ownerApp: string;
   readonly scriptApp: string;
+  readonly adminApp: string;
   readonly postLogin: string;
   readonly credentialsExchange: string;
   readonly login: string;
@@ -30,6 +31,7 @@ export function namesFor(service: string, project: string): Names {
     service,
     ownerApp: `${service}-owner`,
     scriptApp: `${service}-script`,
+    adminApp: `${service}-admin`,
     postLogin: `${service}-post-login`,
     credentialsExchange: `${service}-credentials-exchange`,
     login: `${service}-login`,

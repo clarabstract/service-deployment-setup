@@ -22,7 +22,9 @@ export const starterConfig = (): string => `# The config of service-deployment-s
 # fewer and no more:
 ${scopeLines()}
 # GOOGLE_OAUTH_ACCESS_TOKEN is what "gcloud auth print-access-token"
-# prints, and NEON_API_KEY is a Neon API key.
+# prints, and NEON_API_KEY is a Neon API key. GOOGLE_SIGN_IN_CLIENT_SECRET
+# is the secret of the Google client below, needed on the first run and
+# after a change of client.
 
 service:
   # The service's code, with its dependencies installed. Relative to this file.
@@ -65,12 +67,23 @@ auth0:
   # service's namespace, adds no scope, links no accounts and doesn't change
   # a login's primary user. Another service's membership stub counts too.
   known-items: []
+  # The client ID of a Google OAuth client of your own: a web application
+  # whose only redirect address is https://<tenant>.auth0.com/login/callback.
+  # Every service in the tenant shares it. It is no secret.
+  google-client-id: <....apps.googleusercontent.com>
+  # Client IDs of apps in the tenant that you sign in through with Google
+  # and that no run of the setup made.
+  other-google-apps: []
 
 owner:
-  # Auth0's own user_id of your login, and not an email address.
-  auth0-user-id: <auth0|...>
-  # The name of the Auth0 connection that login signs in through.
-  connection: Username-Password-Authentication
+  # The number of the one Google account you sign in with, in quotes. Not an
+  # email address. With gcloud signed in as that account, it is "sub" in
+  # what this gives (in PowerShell):
+  #   $h = @{ Authorization = "Bearer $(gcloud auth print-access-token)" }
+  #   Invoke-RestMethod https://openidconnect.googleapis.com/v1/userinfo -Headers $h
+  # It is also what follows google-oauth2| in the ID of your user in Auth0's
+  # dashboard, once you have signed in there with Google.
+  google-account-id: "<number>"
   # Your user ID and your household's ID inside the service. New ones.
   user-id: ${newWireId()}
   household-id: ${newWireId()}

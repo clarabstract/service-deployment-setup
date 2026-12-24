@@ -34,10 +34,12 @@ export interface Config {
     readonly domain: string;
     readonly allFirstPartyAppsAreMine: boolean;
     readonly knownItems: readonly string[];
+    readonly googleClientId: string;
+    readonly otherGoogleApps: readonly string[];
   };
   readonly owner: {
-    readonly auth0UserId: string;
-    readonly connection: string;
+    /** The number Google gives the account. */
+    readonly googleAccountId: string;
     readonly userId: string;
     readonly householdId: string;
     readonly redirectUrls: readonly string[];
@@ -151,10 +153,13 @@ const KEYS: Readonly<Record<string, Key>> = {
     fallback: false,
   },
   'auth0.known-items': { check: list(text, 0), fallback: [] },
-  'owner.auth0-user-id': {
-    check: matching(/^[^\s|@]+\|\S+$/, "must be Auth0's own user_id, such as auth0|..., and not an email address"),
+  'auth0.google-client-id': {
+    check: matching(/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/, 'must be the client ID of your Google client, which ends in .apps.googleusercontent.com'),
   },
-  'owner.connection': { check: text },
+  'auth0.other-google-apps': { check: list(text, 0), fallback: [] },
+  'owner.google-account-id': {
+    check: matching(/^\d{1,255}$/, "must be the Google account's number, digits only and in quotes, and not an email address"),
+  },
   'owner.user-id': { check: wireId },
   'owner.household-id': { check: wireId },
   'owner.redirect-urls': { check: list(redirectUrlProblem, 1) },
@@ -230,10 +235,11 @@ export function parseConfig(source: string, base: string): Config {
       domain: values['auth0.domain'] as string,
       allFirstPartyAppsAreMine: values['auth0.all-first-party-apps-are-mine'] as boolean,
       knownItems: values['auth0.known-items'] as string[],
+      googleClientId: values['auth0.google-client-id'] as string,
+      otherGoogleApps: values['auth0.other-google-apps'] as string[],
     },
     owner: {
-      auth0UserId: values['owner.auth0-user-id'] as string,
-      connection: values['owner.connection'] as string,
+      googleAccountId: values['owner.google-account-id'] as string,
       userId: values['owner.user-id'] as string,
       householdId: values['owner.household-id'] as string,
       redirectUrls: values['owner.redirect-urls'] as string[],
@@ -251,6 +257,9 @@ export function readConfig(file: string): Config {
   }
   return parseConfig(source, path.dirname(path.resolve(file)));
 }
+
+/** Auth0's own `user_id` of the owner's login. */
+export const ownerAuth0UserId = (config: Config): string => `google-oauth2|${config.owner.googleAccountId}`;
 
 /** The http addresses the owner chose to list, each of which `apply` warns about. */
 export const httpRedirectUrls = (config: Config): string[] =>

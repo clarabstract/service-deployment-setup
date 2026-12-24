@@ -96,6 +96,8 @@ export class OpenTofu implements Infrastructure {
     return this.#inFolder(run, async (step) => {
       const parallel = run.root === 'auth0' ? ['-parallelism=1'] : [];
       if (run.root === 'auth0') await this.#keepCredentials(run.state, step);
+      const saved = readSavedState(run.state);
+      for (const address of (run.forget ?? []).filter((a) => saved.has(a))) await step(['state', 'rm', `-backup=${run.state}.backup`, address], [0]);
       const planned = await step(['plan', '-no-color', '-detailed-exitcode', '-out=plan', ...parallel], [0, 2]);
       if (planned.code === 0) return [];
       const shown = await step(['show', '-json', 'plan'], [0]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { workOutAddress } from '../../src/address.ts';
-import { parseConfig, redirectUrlProblem, serviceNameProblem } from '../../src/config.ts';
+import { ownerAuth0UserId, parseConfig, redirectUrlProblem, serviceNameProblem } from '../../src/config.ts';
 import { SetupError } from '../../src/setup-error.ts';
 import { isWireId, newWireId } from '../../src/wire-id.ts';
 
@@ -13,10 +13,9 @@ service: { folder: ./svc }
 state-dir: ./state
 google: { project: my-project }
 neon: { organization: org-abc-123 }
-auth0: { domain: example.eu.auth0.com }
+auth0: { domain: example.eu.auth0.com, google-client-id: 1-a.apps.googleusercontent.com }
 owner:
-  auth0-user-id: auth0|abc
-  connection: Username-Password-Authentication
+  google-account-id: "100200300"
   user-id: ${A}
   household-id: ${B}
   redirect-urls: [https://claude.ai/api/mcp/auth_callback]
@@ -51,8 +50,15 @@ test('an unknown key, a missing key and a shared user ID are each refused', () =
   assert.match(refusal(yaml('', A)), /must differ/);
 });
 
-test('an email address is no auth0 user id', () => {
-  assert.match(refusal(yaml().replace('auth0|abc', 'me@example.org')), /auth0-user-id/);
+test('the Google account is a number in quotes, and the client an ID of Google’s', () => {
+  for (const wrong of ['me@example.org', '"google-oauth2|100200300"', '100200300']) {
+    assert.match(refusal(yaml().replace('"100200300"', wrong)), /google-account-id/, wrong);
+  }
+  assert.match(refusal(yaml().replace('1-a.apps.googleusercontent.com', 'GOCSPX-abc')), /google-client-id/);
+  const config = parseConfig(yaml(), '/base');
+  assert.equal(ownerAuth0UserId(config), 'google-oauth2|100200300');
+  assert.deepEqual(config.auth0.otherGoogleApps, []);
+  for (const old of ['auth0-user-id: auth0|abc', 'connection: x']) assert.match(refusal(yaml().replace('owner:\n', `owner:\n  ${old}\n`)), /isn't a key/);
 });
 
 test('redirect addresses', () => {

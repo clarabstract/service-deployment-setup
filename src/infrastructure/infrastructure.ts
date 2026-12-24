@@ -20,6 +20,8 @@ export interface RootRun {
   readonly imports?: readonly ImportTarget[];
   /** Which protected resources this run may delete. None, when left out. */
   readonly mayDelete?: (address: string) => boolean;
+  /** Taken out of the state first, where they are in it, and left as they are at the vendor. */
+  readonly forget?: readonly string[];
 }
 
 export interface Change {

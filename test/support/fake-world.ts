@@ -16,7 +16,9 @@ import { FAKE_BASE, FakeRegistry, IMAGE, OTHER_IMAGE } from './fake-registry.ts'
 import { FakeTofu } from './fake-tofu.ts';
 import { DESCRIPTION, makeService } from './fixture-service.ts';
 
-export const OWNER = 'auth0|owner';
+export const OWNER = 'google-oauth2|100000000000000000001';
+export const SECOND = 'google-oauth2|200000000000000000002';
+export const GOOGLE_CLIENT = { id: '123-abc.apps.googleusercontent.com', secret: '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789' };
 export const IDS = { user: '01jdq8m2k4t9v6x3c5b7n0p2r4', household: '01jdq8m2k4t9v6x3c5b7n0p2r5', script: '01jdq8m2k4t9v6x3c5b7n0p2r6' };
 export { IMAGE, OTHER_IMAGE };
 const NEON_KEY = 'neon-key-0123456789abcdef';
@@ -103,9 +105,17 @@ export class FakeWorld {
     this.environment = {
       ...process.env, AUTH0_CLIENT_ID: this.auth0.setup.id, AUTH0_CLIENT_SECRET: this.auth0.setup.secret,
       GOOGLE_OAUTH_ACCESS_TOKEN: this.google.token, NEON_API_KEY: NEON_KEY,
+      GOOGLE_SIGN_IN_CLIENT_SECRET: GOOGLE_CLIENT.secret,
     };
-    makeService(path.join(folder, 'service'), keysFile, { ...DESCRIPTION, name });
+    this.#keysFile = keysFile;
+    this.describe();
     this.configure();
+  }
+
+  readonly #keysFile: string;
+  /** Has the service describe itself anew, with its admin UI off unless `more` says otherwise. */
+  describe(more: object = {}): void {
+    makeService(path.join(this.folder, 'service'), this.#keysFile, { ...DESCRIPTION, name: this.name, ...more });
   }
 
   static async make(root: string): Promise<FakeWorld> {
@@ -126,15 +136,15 @@ export class FakeWorld {
     return path.join(this.folder, 'state');
   }
 
-  configure(change: { region?: string; domain?: string; cap?: number; access?: string; known?: string[]; redirects?: string[]; org?: string; household?: string } = {}): void {
+  configure(change: { region?: string; domain?: string; cap?: number; access?: string; known?: string[]; redirects?: string[]; org?: string; household?: string; googleClient?: string; otherApps?: string[] } = {}): void {
     writeFileSync(path.join(this.folder, 'config.yaml'), JSON.stringify({
       service: { folder: './service', ...(change.domain === undefined ? {} : { 'custom-domain': change.domain }) },
       'state-dir': this.stateDir,
       google: { project: this.google.project, region: change.region ?? 'us-west1', 'spend-cap': change.cap ?? 1 },
       neon: { organization: change.org ?? 'org-1' },
-      auth0: { domain: this.auth0.domain, 'known-items': change.known ?? [] },
+      auth0: { domain: this.auth0.domain, 'known-items': change.known ?? [], 'google-client-id': change.googleClient ?? GOOGLE_CLIENT.id, 'other-google-apps': change.otherApps ?? [] },
       owner: {
-        'auth0-user-id': OWNER, connection: 'Username-Password-Authentication', 'user-id': IDS.user, 'household-id': change.household ?? IDS.household,
+        'google-account-id': OWNER.split('|')[1], 'user-id': IDS.user, 'household-id': change.household ?? IDS.household,
         'redirect-urls': change.redirects ?? ['https://chat.example.com/callback'],
       },
       script: { 'user-id': IDS.script, access: change.access ?? 'read' },
@@ -225,7 +235,7 @@ export class FakeWorld {
     return this.run('confirm-sign-in', path.join(this.folder, 'config.yaml'));
   }
 
-  readonly #everySecret = new Set<string>([NEON_KEY, OWNER_PASSWORD]);
+  readonly #everySecret = new Set<string>([NEON_KEY, OWNER_PASSWORD, GOOGLE_CLIENT.secret]);
   #searchForSecrets(out: string, err: string): void {
     for (const value of [this.auth0.setup.secret, this.google.token, ...this.auth0.tokens]) this.#everySecret.add(value);
     for (const versions of this.google.secrets.values()) for (const { value } of versions) if (value !== '') this.#everySecret.add(value);
@@ -242,9 +252,9 @@ export class FakeWorld {
 
   /** Everything at the vendors, to compare two moments. */
   snapshot(): string {
-    const { clients, apis, grants, actions, bindings, settings } = this.auth0;
+    const { clients, apis, grants, actions, bindings, settings, connections } = this.auth0;
     const { services, secrets, accounts, exclusions, budgets, mappings, enabled } = this.google;
-    return JSON.stringify([clients, apis, grants, actions, bindings, settings, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
+    return JSON.stringify([clients, apis, grants, actions, bindings, settings, connections, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
       [...this.google.registry.repositories].map(([key, images]) => [key, [...images].map(([name, { tags }]) => [name, [...tags]])])]);
   }
 }

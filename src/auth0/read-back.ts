@@ -1,10 +1,12 @@
 import type { Address } from '../address.ts';
+import { scriptScopes } from '../apply/wanted.ts';
 import type { Config } from '../config.ts';
-import { redirectUrls, scriptScopes } from '../apply/wanted.ts';
 import type { Names } from '../names.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
-import type { Auth0Action, Auth0Management, Trigger } from '../vendors/auth0.ts';
-import { STUB_ACTIONS, STUB_RUNTIME, type Stub } from './stub.ts';
+import type { Auth0Action, Auth0Client, Auth0Management, Trigger } from '../vendors/auth0.ts';
+import { appProblems, type WantedApp } from './apps.ts';
+import { appsOnGoogle, googleOptionProblems, isGoogleSignIn, openToThirdParties, readConnections } from './connections.ts';
+import { STUB_ACTIONS, STUB_ADMIN_SECRETS, STUB_RUNTIME, type Stub } from './stub.ts';
 
 export interface Installed {
   readonly config: Config;
@@ -14,9 +16,12 @@ export interface Installed {
   readonly stub: Stub;
   /** The audience, and with --new-api the ones that go last. */
   readonly audiences: readonly string[];
-  readonly proven: boolean;
-  readonly ownerClientId: string;
-  readonly scriptClientId: string;
+  readonly apps: {
+    readonly owner: WantedApp;
+    readonly script: WantedApp;
+    /** Undefined while the service has its admin UI off. Then neither the app nor a trace of it may be there. */
+    readonly admin: WantedApp | undefined;
+  };
   readonly actionIds: Readonly<Record<Trigger, string>>;
 }
 
@@ -25,9 +30,14 @@ export interface ReadBack {
   readonly differences: readonly string[];
   /** Ways in that are neither the setup's nor named by the owner. */
   readonly strangers: readonly string[];
+  /** What an app of the setup's has beyond Writes that could hand a sign-in to a stranger. */
+  readonly waysIn: readonly string[];
   /** What couldn't be read. */
   readonly unread: readonly string[];
   readonly firstPartyApps: readonly string[];
+  readonly appsOnGoogle: readonly string[];
+  /** Connections to Google besides the one the setup writes. */
+  readonly otherGoogleConnections: readonly string[];
   /** False when Auth0 says that the tenant can't have Hooks. */
   readonly hooksAllowed: boolean;
   readonly knownItems: readonly string[];
@@ -38,11 +48,14 @@ const same = (a: readonly string[] | undefined, b: readonly string[]): boolean =
 
 /** Reads everything the contract's `Auth0 settings` names, and compares it with what the setup installs. */
 export async function readAuth0Back(auth0: Auth0Management, installed: Installed): Promise<ReadBack> {
-  const { config, address, names, scopes, stub, ownerClientId, scriptClientId, actionIds } = installed;
+  const { config, address, names, scopes, stub, apps, actionIds } = installed;
   const differences: string[] = [];
   const strangers: string[] = [];
+  const waysIn: string[] = [];
   const unread: string[] = [];
   const firstPartyApps: string[] = [];
+  const openTo: string[] = [];
+  const otherGoogleConnections: string[] = [];
   const known = new Map(config.auth0.knownItems.map((id) => [id, `${id} (not found among what runs now)`]));
 
   const part = async (what: string, read: () => Promise<void>): Promise<void> => {
@@ -87,8 +100,9 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
   await part('the grants', async () => {
     for (const audience of installed.audiences) {
       const wanted = [
-        { who: "the owner's app", clientId: ownerClientId, subject: 'user', scopes: [scopes.read, scopes.write] },
-        { who: "the script's app", clientId: scriptClientId, subject: 'client', scopes: scriptScopes(config, scopes) },
+        { ...apps.owner, subject: 'user', scopes: [scopes.read, scopes.write] },
+        ...(apps.admin === undefined ? [] : [{ ...apps.admin, subject: 'user', scopes: [scopes.read, scopes.write] }]),
+        { ...apps.script, subject: 'client', scopes: scriptScopes(config, scopes) },
       ];
       const grants = await auth0.grants(audience);
       for (const grant of grants) {
@@ -105,39 +119,34 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     }
   });
 
+  let clients: Auth0Client[] | undefined;
   await part('the apps', async () => {
-    const clients = await auth0.clients();
+    clients = await auth0.clients();
     for (const client of clients) if (client.is_first_party !== false) firstPartyApps.push(`${client.name}, ${client.client_id}`);
-    const owner = clients.find((client) => client.client_id === ownerClientId);
-    if (owner === undefined) differences.push("the owner's app isn't there");
-    else {
-      expect("the owner's app's kind", owner.app_type, 'native');
-      expect("the owner's app's way to sign in with a secret", owner.token_endpoint_auth_method, 'none');
-      if (!same(owner.grant_types, ['authorization_code', 'refresh_token'])) differences.push("the owner's app's grant types differ");
-      if (!same(owner.callbacks, redirectUrls(config, installed.proven))) differences.push("the owner's app's redirect addresses differ");
-      const refresh = owner.refresh_token ?? {};
-      for (const [name, wanted] of Object.entries({
-        rotation_type: 'rotating', expiration_type: 'expiring', leeway: 0, idle_token_lifetime: 1296000, token_lifetime: 2592000,
-        infinite_idle_token_lifetime: false, infinite_token_lifetime: false,
-      })) {
-        expect(`the owner's app's refresh token setting ${name}`, refresh[name] ?? (typeof wanted === 'boolean' ? false : undefined), wanted);
-      }
-      if (Array.isArray(refresh['policies']) && refresh['policies'].length > 0) differences.push("the owner's app has a multi-resource refresh token policy");
-    }
-    const script = clients.find((client) => client.client_id === scriptClientId);
-    if (script === undefined) differences.push("the script's app isn't there");
-    else {
-      if (!same(script.grant_types, ['client_credentials'])) differences.push("the script's app's grant types differ");
-      if ((script.callbacks ?? []).length > 0) differences.push("the script's app has a redirect address");
-      const policies = script.refresh_token?.['policies'];
-      if (Array.isArray(policies) && policies.length > 0) differences.push("the script's app has a multi-resource refresh token policy");
+    if (apps.admin === undefined && clients.some((client) => client.name === names.adminApp)) {
+      differences.push(`the admin UI is off, and its app ${names.adminApp} is still there`);
     }
   });
 
-  await part("the owner's connection", async () => {
-    const connection = await auth0.connectionNamed(config.owner.connection);
-    if (connection === undefined) return void differences.push(`there is no connection ${config.owner.connection}`);
-    if (!(await auth0.connectionClients(connection.id)).includes(ownerClientId)) differences.push(`the owner's app isn't enabled on ${config.owner.connection}`);
+  await part('the connections', async () => {
+    const connections = await readConnections(auth0);
+    // Without the apps nothing here can be told, and that they couldn't be read already fails the run.
+    if (clients === undefined) return;
+    for (const app of [apps.owner, apps.script, apps.admin]) {
+      if (app === undefined) continue;
+      const problems = appProblems(app, clients, connections);
+      differences.push(...problems.differences);
+      waysIn.push(...problems.waysIn);
+    }
+    otherGoogleConnections.push(...connections.filter((c) => !isGoogleSignIn(c) && /^google-/.test(c.strategy)).map((c) => `${c.name}, of the kind ${c.strategy}, ${c.id}`));
+    const google = connections.find(isGoogleSignIn);
+    if (google === undefined) return void differences.push('the tenant has no Google sign-in');
+    if (google.is_domain_connection === true) differences.push(openToThirdParties);
+    for (const { shown, problem } of appsOnGoogle(google, clients, config, names.service)) {
+      openTo.push(shown);
+      if (problem !== undefined) differences.push(problem);
+    }
+    differences.push(...googleOptionProblems(await auth0.connectionOptions(google.id), config.auth0.googleClientId));
   });
 
   for (const trigger of ['post-login', 'credentials-exchange'] as const) {
@@ -154,7 +163,7 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     await part(`the Action ${name}`, async () => {
       const action = await auth0.action(actionIds[trigger]);
       if (action === undefined) differences.push(`the Action ${name} isn't there`);
-      else differences.push(...stubProblems(action, trigger, stub).map((problem) => `the Action ${name}: ${problem}`));
+      else differences.push(...stubProblems(action, trigger, stub, apps.admin !== undefined).map((problem) => `the Action ${name}: ${problem}`));
     });
   }
   await part('the Rules', async () => {
@@ -166,11 +175,12 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     hooksAllowed = hooks !== undefined;
     for (const hook of hooks ?? []) running('the Hook', hook.id, hook.name);
   });
-  return { differences, strangers, unread, firstPartyApps, hooksAllowed, knownItems: [...known.values()] };
+  return { differences, strangers, waysIn, unread, firstPartyApps, appsOnGoogle: openTo, otherGoogleConnections, hooksAllowed, knownItems: [...known.values()] };
 }
 
-function stubProblems(action: Auth0Action, trigger: Trigger, stub: Stub): string[] {
+function stubProblems(action: Auth0Action, trigger: Trigger, stub: Stub, toldTheAdminApp: boolean): string[] {
   const { version, secrets } = STUB_ACTIONS[trigger];
+  const wanted = trigger === 'post-login' && toldTheAdminApp ? [...secrets, ...STUB_ADMIN_SECRETS] : secrets;
   const problems: string[] = [];
   if (action.code !== stub.code || action.deployed_version?.code !== stub.code) problems.push("its code isn't the stub's file");
   if (action.runtime !== STUB_RUNTIME || action.deployed_version?.runtime !== STUB_RUNTIME) problems.push(`its runtime isn't ${STUB_RUNTIME}`);
@@ -178,6 +188,6 @@ function stubProblems(action: Auth0Action, trigger: Trigger, stub: Stub): string
   if (triggers.length !== 1 || triggers[0]!.id !== trigger || triggers[0]!.version !== version) problems.push(`its trigger isn't ${trigger} ${version}`);
   if (action.all_changes_deployed !== true) problems.push('it has changes that are not deployed');
   if ((action.dependencies ?? []).length > 0) problems.push('it has dependencies');
-  if (!same(action.secrets?.map((secret) => secret.name), secrets)) problems.push("its secrets aren't the ones its handler needs");
+  if (!same(action.secrets?.map((secret) => secret.name), wanted)) problems.push("its secrets aren't the ones its handler needs");
   return problems;
 }

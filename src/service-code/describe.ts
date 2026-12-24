@@ -5,16 +5,23 @@ import { SETUP_SCHEMA } from '../database/login-rights.ts';
 import { badInput } from '../setup-error.ts';
 import { runChild } from './child.ts';
 
-export const NEEDED_SETTINGS = ['databaseUrl', 'directDatabaseUrl', 'publicAddress', 'trustedIssuers'] as const;
+const NEEDED_SETTINGS = ['databaseUrl', 'directDatabaseUrl', 'publicAddress', 'trustedIssuers'] as const;
 export type NeededSetting = (typeof NEEDED_SETTINGS)[number];
+/** Needed too while the service has its admin UI on. */
+const ADMIN_SETTING = 'signInApp';
+type GivenSetting = NeededSetting | typeof ADMIN_SETTING;
 
 /** What the setup takes from a service's `DeploymentDescription`, checked. */
 export interface ServiceDescription {
   readonly name: string;
   readonly scopes: { readonly read: string; readonly write: string };
   readonly schemas: readonly string[];
-  /** The environment variable each of the four settings is read from. */
-  readonly variables: Readonly<Record<NeededSetting, string>>;
+  /** The names of every role the service declares. */
+  readonly roles: readonly string[];
+  /** Whether the service has its admin UI on. */
+  readonly adminUi: boolean;
+  /** The environment variable each setting is read from. `signInApp` is there exactly while the admin UI is on. */
+  readonly variables: Readonly<Record<NeededSetting, string>> & { readonly signInApp?: string };
 }
 
 const script = (packageName: string): string => `
@@ -48,7 +55,16 @@ export function checkDescription(value: unknown): ServiceDescription {
 
   const roles = Array.isArray(description['roles']) ? (description['roles'] as { name?: unknown }[]).map((role) => role?.name) : undefined;
   if (roles === undefined) problems.push('it has no roles');
-  else for (const role of ['CHAT', 'SCRIPT']) if (!roles.includes(role)) problems.push(`the service doesn't declare the role ${role}`);
+  else {
+    for (const role of ['CHAT', 'SCRIPT']) if (!roles.includes(role)) problems.push(`the service doesn't declare the role ${role}`);
+    // The membership stub would refuse every login over either.
+    if (!roles.every((role) => typeof role === 'string' && /^[_A-Za-z][_0-9A-Za-z]*$/.test(role))) problems.push("a role's name isn't a GraphQL name");
+    if (new Set(roles).size !== roles.length) problems.push('it names a role twice');
+  }
+
+  const admin = description['adminUi'] as { signInReturnPath?: unknown } | null | undefined;
+  const adminUi = admin !== null;
+  if (adminUi && admin?.signInReturnPath !== '/admin/') problems.push("its adminUi is neither null nor gives the signInReturnPath /admin/");
 
   if (!Array.isArray(schemas) || schemas.length === 0 || !schemas.every(isText)) problems.push('it has no schemas');
   else {
@@ -59,22 +75,23 @@ export function checkDescription(value: unknown): ServiceDescription {
     }
   }
 
-  const variables: Partial<Record<NeededSetting, string>> = {};
+  const needed: readonly GivenSetting[] = adminUi ? [...NEEDED_SETTINGS, ADMIN_SETTING] : NEEDED_SETTINGS;
+  const variables: Partial<Record<GivenSetting, string>> = {};
   if (!Array.isArray(description['settings'])) problems.push('it has no settings');
   else {
     for (const entry of description['settings'] as Record<string, unknown>[]) {
       const setting = entry?.['setting'];
-      if (NEEDED_SETTINGS.includes(setting as NeededSetting)) {
+      if (needed.includes(setting as GivenSetting)) {
         const variable = entry['variable'];
         if (typeof variable !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) continue;
         // https://docs.cloud.google.com/run/docs/configuring/services/environment-variables
         if (/^(PORT$|K_|X_GOOGLE_|CLOUD_RUN_)/.test(variable)) problems.push(`the setting ${String(setting)} is in ${variable}, which Cloud Run keeps for itself`);
-        variables[setting as NeededSetting] = variable;
+        variables[setting as GivenSetting] = variable;
       } else if (entry?.['required'] === true) {
         problems.push(`the service requires the setting ${String(setting)}, which the setup can't give`);
       }
     }
-    for (const setting of NEEDED_SETTINGS) if (variables[setting] === undefined) problems.push(`it lacks the setting ${setting}`);
+    for (const setting of needed) if (variables[setting] === undefined) problems.push(`it lacks the setting ${setting}`);
     if (new Set(Object.values(variables)).size !== Object.values(variables).length) problems.push('two settings share a variable');
   }
   if (problems.length > 0) {
@@ -84,7 +101,9 @@ export function checkDescription(value: unknown): ServiceDescription {
     name: name as string,
     scopes: { read: scopes['read'] as string, write: scopes['write'] as string },
     schemas: schemas as string[],
-    variables: variables as Record<NeededSetting, string>,
+    roles: roles as string[],
+    adminUi,
+    variables: variables as ServiceDescription['variables'],
   };
 }
 

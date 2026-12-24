@@ -1,7 +1,9 @@
 import { workOutAddress, type Address } from '../address.ts';
+import { adminApp, adminPage, appProblems, ownerApp, scriptApp } from '../auth0/apps.ts';
+import { GOOGLE_SIGN_IN, googleOptions, placeApps, readConnections } from '../auth0/connections.ts';
 import { readAuth0Back } from '../auth0/read-back.ts';
-import { STUB_RUNTIME, readStub, type Stub } from '../auth0/stub.ts';
-import { NEON_REGION, httpRedirectUrls, readConfig, type Config } from '../config.ts';
+import { LARGEST_CLAIMS, STUB_RUNTIME, ownerClaimsSize, readStub, type Stub } from '../auth0/stub.ts';
+import { NEON_REGION, httpRedirectUrls, ownerAuth0UserId, readConfig, type Config } from '../config.ts';
 import { readMigrationFiles, type MigrationFile } from '../database/migration-files.ts';
 import { KEY_TABLE } from '../database/login-rights.ts';
 import { parseImage, type Image } from '../image.ts';
@@ -22,12 +24,12 @@ import type { Neon } from '../vendors/neon.ts';
 import type { World } from '../world.ts';
 import { DatabaseStep, newestSecret } from './database-step.ts';
 import { signInSubject, type LastApply } from './last-apply.ts';
-import { IMAGES, cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
+import { ADMIN_APP, IMAGES, cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
 import { OutsideCheck, type ScriptCredential } from './outside-check.ts';
 import { newClientSecret } from './passwords.ts';
 import { PublicAccess } from './public-access.ts';
 import { ServiceImages } from './service-images.ts';
-import { auth0Management, auth0SignIn, googleCloud, neonApi, readCredentials, trustedIssuersSetting, withCredential } from './vendors.ts';
+import { auth0Management, auth0SignIn, googleCloud, neonApi, readCredentials, signInAppSetting, trustedIssuersSetting, withCredential } from './vendors.ts';
 import { redirectUrls, scriptScopes } from './wanted.ts';
 
 export interface ApplyOptions {
@@ -82,6 +84,12 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   const google = googleCloud(world, secrets, config.google.project, credentials.googleToken);
   const projectNumber = await withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => google.projectNumber());
   const address = workOutAddress(config, name, projectNumber);
+  if (description.adminUi) {
+    const size = ownerClaimsSize(address.namespace, config.owner.householdId, config.owner.userId, description.roles);
+    if (size > LARGEST_CLAIMS) {
+      throw badInput(`The owner's claims with every role the service declares would take ${size} bytes, and the membership stub allows ${LARGEST_CLAIMS}. Declare fewer or shorter roles.`);
+    }
+  }
   const tokenCheck = new ServiceTokenCheck(config.service.folder, tokenCheckValues(address), world.environment);
   await tokenCheck.prepare();
   const names = namesFor(name, config.google.project);
@@ -95,7 +103,7 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   try {
     const run = new ApplyRun({
       options, world, report, secrets, config, given, givenSize, packed, images, state, description, files, address, projectNumber, tokenCheck, auth0, google,
-      names, stub: readStub(), infrastructure: tofu(token),
+      names, googleSignInSecret: credentials.googleSignInSecret, stub: readStub(), infrastructure: tofu(token),
       signIn: auth0SignIn(world, secrets, config.auth0.domain), neon: neonApi(world, secrets, credentials.neonKey),
     });
     return await run.go();
@@ -117,6 +125,7 @@ interface Parts {
   readonly packed: ServiceImage | undefined;
   readonly images: ServiceImages;
   readonly names: Names;
+  readonly googleSignInSecret: string | undefined;
   readonly state: StateDir;
   readonly description: ServiceDescription;
   readonly files: readonly MigrationFile[];
@@ -138,8 +147,19 @@ const ROOT_TITLE: Readonly<Record<RootName, string>> = {
 interface Auth0Result {
   readonly ownerClientId: string;
   readonly script: ScriptCredential;
+  /** Undefined while the service has its admin UI off. */
+  readonly adminClientId: string | undefined;
   readonly scriptWasRemade: boolean;
   readonly proven: boolean;
+}
+
+/** What changes between two runs of OpenTofu for Auth0. */
+interface Auth0Stage {
+  readonly audiences: readonly string[];
+  readonly proven: boolean;
+  readonly secretVersion: number;
+  /** Whether the admin page's app is there, and whether the stub is told of it. */
+  readonly admin: 'none' | 'there' | 'told';
 }
 
 /** Steps 3 to 7 of one `apply`, with the lock held. */
@@ -262,6 +282,7 @@ class ApplyRun {
       this.#stopOnFailures(outside);
       const last: LastApply = {
         config, serviceName: names.service, address, scopes: description.scopes, ownerClientId: auth0.ownerClientId,
+        adminClientId: auth0.adminClientId ?? null, roles: description.roles,
         stubHash: stub.hash, signInAddressIsRegistered: !auth0.proven, regions: [config.google.region, ...seen.oldRegions],
       };
       state.writeLastApply(last);
@@ -384,26 +405,46 @@ class ApplyRun {
 
   async #root(
     root: RootName, state: string, imports: ReadonlyMap<RootName, ImportTarget[]>, variables: Record<string, unknown>,
-    more: { secrets?: Record<string, string>; mayDelete?: (address: string) => boolean } = {},
+    more: { secrets?: Record<string, string>; mayDelete?: (address: string) => boolean; forget?: readonly string[] } = {},
   ): Promise<void> {
     this.#goOn();
     this.#p.report.doing(`${ROOT_TITLE[root]}: working out what to change.`);
+    const file = this.#p.state.stateFile(state);
+    // OpenTofu refuses an import of what the configuration no longer has, so what an earlier run took in isn't named again.
+    const saved = readSavedState(file);
+    const toTakeIn = (imports.get(root) ?? []).filter(({ address }) => !saved.has(address));
     const changes = await this.#p.infrastructure.apply({
-      root, state: this.#p.state.stateFile(state), variables, imports: imports.get(root) ?? [], ...more,
+      root, state: file, variables, imports: toTakeIn, ...more,
     });
     for (const { address, action } of changes) this.#p.report.line(`OpenTofu ${action} ${address}.`);
   }
 
-  #auth0Variables(audiences: readonly string[], proven: boolean, connectionId: string, secretVersion: number): Record<string, unknown> {
+  #auth0Variables({ audiences, proven, secretVersion, admin }: Auth0Stage): Record<string, unknown> {
     const { config, names, address, description, stub } = this.#p;
     return {
       identity: identityOf(config, names), name: names.service, audience: address.audience, audiences,
       scopes: description.scopes, script_scopes: scriptScopes(config, description.scopes),
-      skip_consent: config.auth0.allFirstPartyAppsAreMine, callbacks: redirectUrls(config, proven), connection_id: connectionId,
-      household_id: config.owner.householdId, namespace: address.namespace, owner_auth0_user_id: config.owner.auth0UserId,
+      skip_consent: config.auth0.allFirstPartyAppsAreMine, callbacks: redirectUrls(config, proven),
+      admin_ui: admin !== 'none', admin_told: admin === 'told', admin_page: adminPage(address), roles: description.roles.join(' '),
+      household_id: config.owner.householdId, namespace: address.namespace, owner_auth0_user_id: ownerAuth0UserId(config),
       owner_user_id: config.owner.userId, script_user_id: config.script.userId, stub_code: stub.code, stub_runtime: STUB_RUNTIME,
       script_secret_version: secretVersion,
     };
+  }
+
+  /**
+   * The tenant's Google sign-in, by the setup's own calls: Auth0 may give the client's secret back, and OpenTofu would keep it in its state.
+   */
+  async #setUpGoogleSignIn(seen: Look): Promise<void> {
+    const { config, auth0, report } = this.#p;
+    const { id, write } = seen.googleSignIn;
+    if (write === undefined) return;
+    this.#goOn();
+    const options = googleOptions(config.auth0.googleClientId, write.clientSecret);
+    if (id === undefined) await auth0.createConnection({ name: GOOGLE_SIGN_IN, strategy: GOOGLE_SIGN_IN, is_domain_connection: false, options });
+    else await auth0.writeConnectionOptions(id, options);
+    const what = id === undefined ? 'Made the Auth0 tenant\'s Google sign-in' : write.newKeys ? "Gave the Auth0 tenant's Google sign-in new keys" : "Put the settings of the Auth0 tenant's Google sign-in right";
+    report.line(`${what}, with the Google client ${config.auth0.googleClientId}. It is for every service in the tenant.`);
   }
 
   async #setUpAuth0(
@@ -414,22 +455,35 @@ class ApplyRun {
       await auth0.turnOnResourceParameter();
       report.line("Turned on the Auth0 tenant's resource parameter compatibility profile. It is for the whole tenant, and the setup never turns it off.");
     }
-    const recorded =
-      (seen.saved.auth0.attributes('auth0_client.owner')?.['id'] as string | undefined) ??
-      imports.get('auth0')?.find((target) => target.address === 'auth0_client.owner')?.id;
-    const isProven = (ownerClientId: string | undefined): boolean =>
-      ownerClientId !== undefined && state.isProvenFor(signInSubject(config, address, ownerClientId, stub.hash));
+    await this.#setUpGoogleSignIn(seen);
+    const recorded = (of: string): string | undefined =>
+      (seen.saved.auth0.attributes(of)?.['id'] as string | undefined) ?? imports.get('auth0')?.find((target) => target.address === of)?.id;
+    const adminUi = description.adminUi;
+    const isProven = (ownerClientId: string | undefined, adminClientId: string | undefined): boolean =>
+      ownerClientId !== undefined && (!adminUi || adminClientId !== undefined) &&
+      state.isProvenFor(signInSubject(config, address, { ownerClientId, adminClientId: adminUi ? adminClientId! : null }, description.roles, stub.hash));
+    const adminProblems = async (clientId: string) => appProblems(adminApp(clientId, address), await auth0.clients(), await readConnections(auth0));
     const audiences = [address.audience, ...seen.oldAudiences];
     const oldVersion = seen.saved.auth0.attributes('auth0_client_credentials.script')?.['client_secret_wo_version'] as number | undefined;
     const secretVersion = credential === undefined ? Math.max(Math.floor(world.now() / 1000), (oldVersion ?? 0) + 1) : oldVersion!;
     // OpenTofu sends the secret only with a new version. What it gets otherwise is never used.
     const clientSecret = secrets.add(credential?.clientSecret ?? newClientSecret());
-    let proven = isProven(recorded);
-    const run = (): Promise<void> =>
-      this.#root('auth0', 'auth0', imports, this.#auth0Variables(audiences, proven, seen.connectionId, secretVersion), {
-        secrets: { script_secret: credential === undefined ? clientSecret : newClientSecret() },
+    const oldAdmin = recorded(ADMIN_APP);
+    const adminIsThere = oldAdmin !== undefined && (await auth0.clients()).some((client) => client.client_id === oldAdmin);
+    let proven = isProven(recorded('auth0_client.owner'), oldAdmin);
+    // The stub hears of the admin page's app only while that app is known to be as it has to be. So one that isn't is taken from the stub first.
+    let admin: Auth0Stage['admin'] = 'none';
+    if (adminUi && adminIsThere) {
+      const { differences, waysIn } = await adminProblems(oldAdmin);
+      admin = differences.length + waysIn.length === 0 ? 'told' : 'there';
+    } else if (adminUi || adminIsThere) admin = 'there';
+    const run = (more: { mayDelete?: (address: string) => boolean; forget?: readonly string[] } = {}): Promise<void> =>
+      this.#root('auth0', 'auth0', imports, this.#auth0Variables({ audiences, proven, secretVersion, admin }), {
+        secrets: { script_secret: credential === undefined ? clientSecret : newClientSecret() }, ...more,
       });
-    await run();
+    // Gone from Auth0 already, the app may still be in the state.
+    const mayDeleteAdmin = adminUi ? {} : { mayDelete: (resource: string) => resource === ADMIN_APP };
+    await run(admin === 'none' ? mayDeleteAdmin : {});
     const saved = readSavedState(state.stateFile('auth0'));
     const id = (of: string): string => {
       const found = saved.attributes(of)?.['id'] as unknown;
@@ -437,34 +491,68 @@ class ApplyRun {
       return found;
     };
     const ownerClientId = id('auth0_client.owner');
-    if (proven && !isProven(ownerClientId)) {
-      // The app was gone and has been made again, so the sign-in has to be proven for the new one.
-      proven = false;
+    const scriptClientId = id('auth0_client.script');
+    const adminClientId = adminUi ? id(ADMIN_APP) : undefined;
+    for (const line of await placeApps(auth0, [ownerClientId, ...(adminClientId === undefined ? [] : [adminClientId])], [scriptClientId])) report.line(line);
+
+    // An app that was gone has been made again, so the sign-in has to be proven for the new one.
+    const stillProven = proven && isProven(ownerClientId, adminClientId);
+    if (adminClientId === undefined) {
+      if (admin === 'there') {
+        // The stub no longer knows the app, so it goes now, its grant before it.
+        admin = 'none';
+        proven = stillProven;
+        // To delete an app's credentials the provider needs a permission the setup doesn't have. They go with the app.
+        await run({ ...mayDeleteAdmin, forget: ['auth0_client_credentials.admin[0]'] });
+        report.line("The admin UI is off, so its app in Auth0 was deleted.");
+      }
+    } else if (admin === 'there') {
+      const { differences, waysIn } = await adminProblems(adminClientId);
+      const problems = [...waysIn, ...differences];
+      if (problems.length > 0) {
+        report.stub(false);
+        const text = `The admin page's app isn't as it has to be, so the membership stub wasn't told of it:\n${problems.map((p) => `- ${p}`).join('\n')}`;
+        throw waysIn.length > 0 ? new WayIn(text) : checkFailed(text);
+      }
+      admin = 'told';
+      proven = stillProven;
+      await run();
+    }
+    if (proven !== stillProven) {
+      proven = stillProven;
       await run();
     }
     report.stub(proven);
     if (credential === undefined) report.line("Made the script's secret.");
 
-    const scriptClientId = id('auth0_client.script');
     const back = await readAuth0Back(auth0, {
-      config, address, names, scopes: description.scopes, stub, audiences, proven, ownerClientId, scriptClientId,
+      config, address, names, scopes: description.scopes, stub, audiences,
+      apps: {
+        owner: ownerApp(ownerClientId, config, proven), script: scriptApp(scriptClientId),
+        admin: adminClientId === undefined ? undefined : adminApp(adminClientId, address),
+      },
       actionIds: { 'post-login': id('auth0_action.post_login'), 'credentials-exchange': id('auth0_action.credentials_exchange') },
     });
     report.line(`First-party apps in the Auth0 tenant:${back.firstPartyApps.map((app) => `\n- ${app}`).join('')}`);
     if (back.knownItems.length > 0) report.line(`Left running on your word, from auth0.known-items:${back.knownItems.map((item) => `\n- ${item}`).join('')}`);
+    if (back.appsOnGoogle.length > 0) report.line(`Google sign-in in the Auth0 tenant is open to:${back.appsOnGoogle.map((app) => `\n- ${app}`).join('')}`);
+    if (back.otherGoogleConnections.length > 0) {
+      report.line(`Other Google connections in the Auth0 tenant, which the setup leaves alone:${back.otherGoogleConnections.map((c) => `\n- ${c}`).join('')}`);
+    }
     if (!back.hooksAllowed) report.line("Auth0 says this tenant can't have Hooks, so there are none to check.");
     const problems = [
       ...back.strangers.map((item) => `${item} is neither the setup's nor in auth0.known-items`),
+      ...back.waysIn,
       ...back.differences,
       ...back.unread.map((item) => `couldn't read ${item}`),
     ];
     if (problems.length > 0) {
       report.line('Check: Auth0, read back, is as the setup installs it: FAILED');
       const text = `Auth0 isn't as it has to be:\n${problems.map((p) => `- ${p}`).join('\n')}`;
-      throw back.strangers.length > 0 ? new WayIn(text) : checkFailed(text);
+      throw back.strangers.length + back.waysIn.length > 0 ? new WayIn(text) : checkFailed(text);
     }
     report.line('Check: Auth0, read back, is as the setup installs it: passed');
-    return { ownerClientId, script: { clientId: scriptClientId, clientSecret }, scriptWasRemade: credential === undefined, proven };
+    return { ownerClientId, adminClientId, script: { clientId: scriptClientId, clientSecret }, scriptWasRemade: credential === undefined, proven };
   }
 
   /** Puts this run's image where Cloud Run can get it, and gives the reference to run it by. */
@@ -585,7 +673,10 @@ class ApplyRun {
     const start = (): Promise<void> =>
       this.#root('cloud-run', cloudRunState(region), imports, {
         project, region, name: names.service, image, service_account: names.accountEmail, ingress: before?.ingress ?? CLOSED,
-        settings: { [variables.publicAddress]: address.origin, [variables.trustedIssuers]: trustedIssuersSetting(address) },
+        settings: {
+          [variables.publicAddress]: address.origin, [variables.trustedIssuers]: trustedIssuersSetting(address),
+          ...(variables.signInApp === undefined ? {} : { [variables.signInApp]: signInAppSetting(address, auth0.adminClientId!) }),
+        },
         secret_settings: { [variables.databaseUrl]: versions.databaseUrl, [variables.directDatabaseUrl]: versions.directDatabaseUrl },
         revision_marker: marker,
       });
@@ -642,6 +733,7 @@ class ApplyRun {
   #tellWhatThereIs(auth0: Auth0Result): void {
     const { config, address, names, description, report } = this.#p;
     report.line(`Address: ${address.origin}\nAudience: ${address.audience}`);
+    if (auth0.adminClientId !== undefined) report.line(`Admin page: ${adminPage(address)}`);
     report.line(`The owner's app's client ID: ${auth0.ownerClientId}`);
     report.line(
       `The script's credential: the secret ${names.secrets.scriptCredential} in Secret Manager, project ${config.google.project}, as JSON with client_id and ` +
@@ -721,8 +813,9 @@ class ApplyRun {
     const { region, project } = config.google;
     if (seen.oldAudiences.length > 0) {
       const version = readSavedState(state.stateFile('auth0')).attributes('auth0_client_credentials.script')!['client_secret_wo_version'] as number;
+      const admin = auth0.adminClientId === undefined ? 'none' : 'told';
       const old = new Set(seen.oldAudiences.map((audience) => `auth0_resource_server.service[${JSON.stringify(audience)}]`));
-      await this.#root('auth0', 'auth0', new Map(), this.#auth0Variables([address.audience], auth0.proven, seen.connectionId, version), {
+      await this.#root('auth0', 'auth0', new Map(), this.#auth0Variables({ audiences: [address.audience], proven: auth0.proven, secretVersion: version, admin }), {
         secrets: { script_secret: newClientSecret() }, mayDelete: (resource) => old.has(resource),
       });
     }
