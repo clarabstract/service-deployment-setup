@@ -81,8 +81,14 @@ export interface Auth0Connection {
   readonly id: string;
   readonly name: string;
   readonly strategy: string;
+}
+
+/** What is only read of a connection by itself. */
+export interface Auth0ConnectionDetails {
   /** Whether third-party apps may use it too. */
   readonly is_domain_connection?: boolean;
+  /** They can hold its client secret. Undefined when Auth0 leaves them out. */
+  readonly options?: Readonly<Record<string, unknown>>;
 }
 
 export interface TenantSettings {
@@ -186,13 +192,16 @@ export class Auth0Management {
     }
   }
 
-  /** Every connection, without its options, which can hold secrets of other sign-ins. */
+  /**
+   * Every connection, without its options, which can hold secrets of other sign-ins.
+   * Auth0 refuses `is_domain_connection` among the fields, though its answers have it.
+   */
   connections(): Promise<Auth0Connection[]> {
-    return this.#all<Auth0Connection>('/connections?fields=id,name,strategy,is_domain_connection&include_fields=true', 'connections');
+    return this.#all<Auth0Connection>('/connections?fields=id,name,strategy&include_fields=true', 'connections');
   }
-  /** One connection's options. They can hold its client secret. Undefined when Auth0 leaves them out. */
-  async connectionOptions(connectionId: string): Promise<Readonly<Record<string, unknown>> | undefined> {
-    return (await this.#api.get(`/connections/${id(connectionId)}`))['options'];
+  /** One connection, with its options. */
+  connection(connectionId: string): Promise<Auth0ConnectionDetails> {
+    return this.#api.get<Auth0ConnectionDetails>(`/connections/${id(connectionId)}`);
   }
   async createConnection(body: unknown): Promise<void> {
     await this.#api.request('POST', '/connections', body);

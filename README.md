@@ -159,6 +159,8 @@ again and deleting old ones worked. The first took 10 seconds and the later ones
 ## What isn't verified
 
 - **Auth0's Google sign-in and the admin page's app:** all of it on a real tenant.
+  The first try, on 2026-12-24, stopped before changing anything: Auth0 refused the
+  query for the tenant's connections. The query is mended, and not tried again yet.
   That includes whether Auth0 gives the Google client's secret back, whether it
   adds options of its own that the read-back would refuse, and deleting the app.
   Also that signing out lands back on `/admin/`: the page adds `?state=` to that

@@ -141,12 +141,13 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     otherGoogleConnections.push(...connections.filter((c) => !isGoogleSignIn(c) && /^google-/.test(c.strategy)).map((c) => `${c.name}, of the kind ${c.strategy}, ${c.id}`));
     const google = connections.find(isGoogleSignIn);
     if (google === undefined) return void differences.push('the tenant has no Google sign-in');
-    if (google.is_domain_connection === true) differences.push(openToThirdParties);
     for (const { shown, problem } of appsOnGoogle(google, clients, config, names.service)) {
       openTo.push(shown);
       if (problem !== undefined) differences.push(problem);
     }
-    differences.push(...googleOptionProblems(await auth0.connectionOptions(google.id), config.auth0.googleClientId));
+    const { is_domain_connection: openToAll, options } = await auth0.connection(google.id);
+    if (openToAll === true) differences.push(openToThirdParties);
+    differences.push(...googleOptionProblems(options, config.auth0.googleClientId));
   });
 
   for (const trigger of ['post-login', 'credentials-exchange'] as const) {

@@ -281,10 +281,10 @@ async function lookAtGoogleSignIn(options: LookOptions, clients: readonly Auth0C
     if (given === undefined) throw lacks('It is needed because the Auth0 tenant has no Google sign-in yet.');
     return { id: undefined, write: { clientSecret: given, newKeys: true } };
   }
-  if (connection.is_domain_connection === true) reasons.push(openToThirdParties);
+  const { is_domain_connection: openToAll, options: found } = await auth0.connection(connection.id);
+  if (openToAll === true) reasons.push(openToThirdParties);
   for (const { problem } of appsOnGoogle(connection, clients, config, names.service)) if (problem !== undefined) reasons.push(problem);
 
-  const found = await auth0.connectionOptions(connection.id);
   const kept = typeof found?.['client_secret'] === 'string' && found['client_secret'] !== '' ? secrets.add(found['client_secret']) : undefined;
   const newKeys = found?.['client_id'] !== wanted;
   if (newKeys && given === undefined) throw lacks("It is needed because the Auth0 tenant's Google sign-in doesn't have that client ID.");

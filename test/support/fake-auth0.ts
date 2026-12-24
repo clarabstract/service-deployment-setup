@@ -9,6 +9,40 @@ const json = (status: number, body: unknown): Response => new Response(JSON.stri
 let n = 0;
 export const newId = (prefix: string): string => `${prefix}_${(++n).toString().padStart(6, '0')}`;
 
+const number = (min: number, max = Infinity) => (value: string): boolean => /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
+const oneOf = (...allowed: string[]) => (value: string): boolean => allowed.includes(value);
+const anyText = (): boolean => true;
+const bool = oneOf('true', 'false');
+const pages = { page: number(0), per_page: number(1, 100), include_totals: bool };
+const actionPages = { page: number(0), per_page: number(1) };
+/** As real Auth0 lists them in its refusal. `is_domain_connection` is in its answers, and can't be asked for. */
+const CONNECTION_FIELDS = [
+  'name', 'display_name', 'strategy', 'options', 'id', 'provisioning_ticket_url', 'metadata', 'show_as_button', 'clients', 'authentication',
+  'connected_accounts', 'api_strategy', 'cross_app_access_requesting_app', 'cross_app_access_resource_app', 'enabled_clients',
+];
+const connectionFields = { fields: (value: string): boolean => value.split(',').every((field) => CONNECTION_FIELDS.includes(field)), include_fields: bool };
+/**
+ * The query parameters of each list and read the setup makes, from Auth0's API description:
+ * https://auth0.com/docs/api/management/openapi.json. Of those it has, only the ones the setup has a use for.
+ */
+const QUERIES: readonly (readonly [RegExp, Readonly<Record<string, (value: string) => boolean>>])[] = [
+  [/^(clients|resource-servers|rules|hooks)$/, pages],
+  [/^client-grants$/, { ...pages, audience: anyText, subject_type: oneOf('client', 'user', 'anonymous_user'), default_for: oneOf('third_party_clients') }],
+  [/^actions\/(actions|triggers\/[^/]+\/bindings)$/, actionPages],
+  [/^connections$/, { ...pages, ...connectionFields }],
+  [/^connections\/[^/]+$/, connectionFields],
+  [/^connections\/[^/]+\/clients$/, { take: number(1, 1000), from: anyText }],
+];
+/** Why Auth0 would refuse the query, or undefined. A parameter that isn't listed above is refused, and so is any on another path. */
+function queryProblem(path: string, query: URLSearchParams): string | undefined {
+  const known = QUERIES.find(([pattern]) => pattern.test(path))?.[1] ?? {};
+  for (const [name, value] of query) {
+    if (!Object.hasOwn(known, name)) return `Additional properties not allowed: ${name}`;
+    if (!known[name]!(value)) return `'${value}' isn't valid for property ${name}`;
+  }
+  return undefined;
+}
+
 export class FakeAuth0 {
   readonly domain = 'tenant.example.auth0.com';
   readonly setup = { id: 'setup-client', secret: 'setup-secret-0123456789' };
@@ -199,7 +233,10 @@ export class FakeAuth0 {
     if (kind === 'hooks' && this.faults.hooksNotAllowed) {
       return json(403, { statusCode: 403, error: 'Forbidden', message: 'Feature is deprecated to read-only.', errorCode: 'hooks_not_allowed' });
     }
-    if (kind === 'actions' && url.searchParams.has('include_totals')) return json(400, { errorCode: 'invalid_query_string' });
+    const refused = queryProblem(url.pathname.slice('/api/v2/'.length), url.searchParams);
+    if (refused !== undefined) {
+      return json(400, { statusCode: 400, error: 'Bad Request', message: `Query validation error: ${refused}`, errorCode: 'invalid_query_string' });
+    }
     const list = (key: string, rows: Row[]): Response => {
       const [page, size] = [Number(url.searchParams.get('page') ?? 0), Number(url.searchParams.get('per_page') ?? 50)];
       return json(200, { total: rows.length, [key]: rows.slice(page * size, (page + 1) * size) });
