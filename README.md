@@ -155,6 +155,9 @@ again and deleting old ones worked. The first took 10 seconds and the later ones
 - **Auth0's Google sign-in and the admin page's app:** all of it on a real tenant.
   That includes whether Auth0 gives the Google client's secret back, whether it
   adds options of its own that the read-back would refuse, and deleting the app.
+  Also that signing out lands back on `/admin/`: the page adds `?state=` to that
+  address, and Auth0 has to ignore it when it compares the address with the app's.
+  `confirm-sign-in` tries this. If Auth0 refuses, a wildcard address isn't a fix.
 - **OpenTofu:** `--adopt` on real accounts, and that an import and a change work
   in one.
 - **Neon:** the error code for a wrong password on the direct and the pooled
