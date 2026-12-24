@@ -79,7 +79,7 @@ The owner sees to these, which the setup doesn't do:
 | --- | --- | --- | --- | --- |
 | `init` | one of the three | none | Writes `<config>` with every key, its explanation, and three new IDs for `owner.user-id`, `owner.household-id` and `script.user-id`. Refuses with code `2` if the file exists. Needs no environment and contacts nobody | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `apply` | one of the three | none | Sets the service up, or brings it in line with the config and the code. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `confirm-sign-in` | one of the three | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second Google account that isn't the owner's. While the service has its admin UI on, both then sign in on the admin page too, and signing out there is tried in between. Last, the owner types `yes` to confirm that their Auth0 user has no linked identity at all, not even one they control, and that nothing on the tenant links accounts automatically. Of the environment it uses only `GOOGLE_OAUTH_ACCESS_TOKEN` | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `confirm-sign-in` | one of the three | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second Google account that isn't the owner's. While the service has its admin UI on, both then sign in on the admin page too, the owner in a private window, and the owner tries signing out there. Last, the owner types `yes` to confirm that their Auth0 user has no linked identity at all, not even one they control, and that nothing on the tenant links accounts automatically. Of the environment it uses only `GOOGLE_OAUTH_ACCESS_TOKEN` | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in both of the login's addresses, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
@@ -752,30 +752,37 @@ run, as code `3` says.
   UI is on, whoever signed in second then opens the admin page in the
   same browser window and signs in there, and the owner types
   `refused` or `let in`. On `let in` the setup writes the failed
-  sign-in record and closes the service. Then, with the second login
-  still signed in, the owner presses sign out on the page and then
-  sign in, and types `signed out` only if both happened: the tab came
-  back to the admin page by itself, and signing in then stopped at
+  sign-in record and closes the service. Then the owner closes every
+  private window, opens the admin page in a new one, signs in there as
+  themselves and types `shown` if the page offers the service's
+  operations, one that `CHAT` may not run among them if the service
+  has such a one. No other check sees the roles in that app's token.
+  It is a new private window because the page offers whoever it
+  refuses no way to sign out, so the first window would sign the
+  second login in again. Last, in that private window, the owner
+  presses sign out on the page and then sign in, and types `signed
+  out` only if all of this happened: the tab came back to the admin
+  page by itself; the page said they are signed out, and not that they
+  may still be known in this browser; and signing in then stopped at
   Auth0's sign-in page, the one that offers Google, without going on
   to Google or back to the admin page. An error page of Auth0's counts
-  as neither. The setup asks for this answer before the owner goes on
-  to Google. Any other answer means Auth0 refused the way back or
-  still remembers the browser, and stderr says so. It fails the check
-  and leaves the stub unproven, but closes nothing and writes no
-  failed sign-in record. Last, the owner signs in there as themselves
-  and types `shown` if the page offers the service's operations, one
-  that `CHAT` may not run among them if the service has such a one. No
-  other check sees the roles in that app's token. Any other answer to
-  one of the three fails the check, and `yes` is taken for none. The
-  admin UI's app returns only to the page, so the setup never receives
-  its token: for that app the service's own token check is the one
-  answering the page, and what the owner types is its result. It
-  listens on `127.0.0.1` only, and only while it waits for a sign-in,
-  and fails if it can't have port 8976. Each sign-in has a fresh
-  `state`, which it checks. If the owner's first token has another
-  subject than the owner's Auth0 user, the check fails, and stderr
-  gives both Google account numbers and says that the config may name
-  someone else's account. Before the first sign-in it tries
+  as none of these. The owner needn't sign in again after it. Any
+  other answer means Auth0 refused the way back or still remembers the
+  browser, and stderr says so. It fails the check and leaves the stub
+  unproven, but closes nothing and writes no failed sign-in record.
+  When the check ends, the setup says that the first window still
+  holds the second login's Auth0 session, and that opening
+  `https://<auth0.domain>/v2/logout` there ends it. Any other answer
+  to one of the three fails the check, and `yes` is taken for none.
+  The admin UI's app returns only to the page, so the setup never
+  receives its token: for that app the service's own token check is
+  the one answering the page, and what the owner types is its result.
+  It listens on `127.0.0.1` only, and only while it waits for a
+  sign-in, and fails if it can't have port 8976. Each sign-in has a
+  fresh `state`, which it checks. If the owner's first token has
+  another subject than the owner's Auth0 user, the check fails, and
+  stderr gives both Google account numbers and says that the config
+  may name someone else's account. Before the first sign-in it tries
   `GOOGLE_OAUTH_ACCESS_TOKEN` by reading the Cloud Run service, and
   says so if it couldn't close it. The second login asks for no
   refresh token. The owner's latest refresh token is revoked when the
