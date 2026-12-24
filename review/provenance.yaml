@@ -59,11 +59,12 @@ environment.AUTH0_CLIENT_SECRET:
 environment.GOOGLE_OAUTH_ACCESS_TOKEN:
   origin: specialist
   specialist: security
-  decision: "the cap needs only four project-level permissions, and confirm-sign-in uses the token only to close the service (D8, F1)"
-  why: "telling the owner leaves the service open to the stranger until they act"
+  decision: "F1-R2: confirm-sign-in uses the token only to read, close and open the service, and needs one that works while a failed sign-in record stands; the cap needs only four project-level permissions (D8)"
+  why: "without a working token it can neither close the service first nor close it again after opening"
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
 environment.NEON_API_KEY:
   origin: own
 environment.GOOGLE_SIGN_IN_CLIENT_SECRET:
@@ -303,6 +304,7 @@ writes.<config>:
   origin: own
 writes.state-dir:
   origin: own
+  added: which files it holds, and that a run that finds a way in takes the last apply away (F1-R6)
 writes.the sign-in record:
   origin: specialist
   specialist: security
@@ -316,13 +318,12 @@ writes.the sign-in record:
 writes.the failed sign-in record:
   origin: specialist
   specialist: security
-  decision: "written before the service is closed, and also when the admin page lets the second login in; the rest as in F1, its addendum and W3"
-  why: "a close that fails or is cut short must still keep apply from opening the service"
+  decision: "F1-R5: it also says whether the service was open, and one written while another stands says what that one says; written before the service is closed, and also when the admin page lets the second login in; the rest as in F1, its addendum and W3"
+  why: "a service that wasn't open may have been closed for a hole only apply's calls can find, so only apply may leave it open; and a close that fails must still keep apply from opening it"
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-24
 "writes.Auth0: the API":
   origin: own
 "writes.Auth0: the owner's app":
@@ -464,15 +465,18 @@ writes.the failed sign-in record:
   quote: "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client); yep (to: the Cloud Run service takes no extra settings and is capped at 1 CPU, 512 MB and one instance)"
   date: 2026-12-22
 "writes.Google Cloud: closing the service":
-  origin: specialist
-  specialist: security
-  decision: "as in F1 and W3, and also when an app the setup made has a return address, web origin or grant type beyond Writes"
-  why: "a stray return address on the admin UI's app hands a stranger the owner's sign-in with every role"
-  checked:
-    - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
-    - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  origin: told
+  quote: "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)"
+  date: 2026-12-24
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record stands and only after the second login's token gave no access; a service that wasn't open when the record was written waits for an apply; a close that fails is said plainly"
+    why: "apply's check from outside is the only one that calls the service without a token or with another API's"
+    checked:
+      - spec/cli.md
+      - spec/conventions/security-conditions.md
+    date: 2026-12-24
 "writes.Google Cloud: the spend cap":
   origin: told
   quote: "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)"
@@ -529,7 +533,7 @@ writes.nothing else:
 exit-codes.0:
   origin: specialist
   specialist: security
-  decision: "apply may end with 0 while the stub is unproven"
+  decision: "apply may end with 0 while the stub is unproven, and confirm-sign-in while the service still waits for an apply (F1-R5)"
   why: "the script's path is proven on every run, and stdout puts unproven first"
   checked:
     - spec/cli.md
@@ -537,7 +541,8 @@ exit-codes.0:
 exit-codes.2:
   origin: own
   added: >
-    also when the owner's claims with every role would be too large
+    also when the owner's claims with every role would be too large, and when confirm-sign-in
+    has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
 exit-codes.3:
   origin: own
   added: >

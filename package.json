@@ -1,6 +1,6 @@
 {
   "name": "service-deployment-setup",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Puts one service built on the runtime online from its own code: its address, its Auth0 sign-in, its Neon database and its Cloud Run hosting, then checks from outside who can get in",
   "license": "MIT",

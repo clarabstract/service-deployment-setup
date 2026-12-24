@@ -458,3 +458,19 @@ Copied as written from the security review of 2026-12-23, whose decisions are fi
 
 **A14 (adds to A14; the old A14 still holds).**
 > A14-admin. While the service has its admin UI on, the check of A14 is made with the stub already told the admin UI's app and the declared roles, so that `CHAT` alone in the owner's two tokens also shows those roles don't reach the owner's app. The setup never gets a token through the admin UI's app. That app gets no callback address for a check, and the page never shows or hands over its token. Instead, in the same check and in this order: the second login signs in on the admin page and must be refused; then the owner signs in there and must be let in. The owner types what the page did each time, and any answer but the expected one fails the check. If the second login was let in, the setup closes the service and records the failure. No refresh through the admin UI's app is checked, because it has no refresh grant (A5-admin, read back on every run); if it ever had one, a refresh through it would have to be checked with the service's own token check first. Besides what A14 lists, the proof is stale when the admin UI's app changes, when the admin UI goes from off to on, and when the roles the service declares change.
+
+Copied as written from the security review of 2026-12-24, except the last sentence of F1-R5, which the setup's thread added so that a second failed check doesn't undo the owner's decision.
+
+## Addendum: opening again after a failed sign-in check (2026-12-24)
+
+Replaces, in "Addendum: F1 in the draft at 5c780dd", point (2): "It uses it for one thing only" and "The service opens again only after a later `confirm-sign-in` passes, followed by an `apply`". With the admin UI on, `confirm-sign-in` needs the admin page, so that order could never be met. The owner decided the replacement on 2026-12-24, accepting that the service is public during the admin page steps and that a killed command leaves it open until the next `apply` or `confirm-sign-in`.
+
+- **F1-R1.** While a failed sign-in record is newer than the sign-in record, `apply` keeps the service closed and makes no call to it. Only `confirm-sign-in` opens it, and only while such a record stands.
+- **F1-R2.** Such a `confirm-sign-in` needs a `GOOGLE_OAUTH_ACCESS_TOKEN` that works, or ends with code `2`. It uses the token only to read, close and open the service. It closes the service first if it is open.
+- **F1-R3.** It opens the service only after the service's own token check has given `unauthenticated` for the second login's token and the token holds no claim in the namespace. With the admin UI on it opens for the admin page steps. With it off it opens after the whole check has passed.
+- **F1-R4.** If any part fails or can't run, or the owner stops the command, it closes the service before ending. If that close fails, it says plainly that the service is open and ends with code `5`.
+- **F1-R5.** If every part passes, the service stays open with no `apply`, but only when the standing record says the service was open when it was written. Otherwise (written by `apply` after `--adopt`, or while the service was already closed or unread) it closes the service again, and an `apply` opens it for its check from outside. A record written while another stands says what that one says.
+- **F1-R6.** `confirm-sign-in` never opens a closed service that has no standing failed sign-in record. An `apply` that finds a way in for a stranger removes the record of the last passing `apply` before it closes the service, so `confirm-sign-in` ends with code `2` until an `apply` passes those checks again.
+- **F1-R7.** After a pass that leaves the service open, stdout says that `apply`'s check from outside hasn't called the service since it was closed, and that the owner should run `apply`.
+
+The adopt addendum's rule for a service found closed is unchanged and is what F1-R5 enforces.

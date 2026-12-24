@@ -201,6 +201,7 @@ class ApplyRun {
       const closedAtTheStart = this.#mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
       return await this.#setUp(seen, imports, credential, access, closedAtTheStart);
     } catch (error) {
+      if (error instanceof WayIn) state.removeLastApply();
       if (access !== undefined && error instanceof WayIn) await this.#closeOnce(access);
       if (this.#stillOpen !== undefined) throw new SetupError(EXIT.checkFailed, `${message(error)}\n${this.#stillOpen}`);
       if (this.#mustClose && !this.#closed) {
@@ -291,7 +292,7 @@ class ApplyRun {
       if (failure !== undefined) {
         throw checkFailed(
           `The service stays closed to the internet, and wasn't called, because of the sign-in check of ${failure.date}: ${failure.found}. ` +
-            'Find out why, then run confirm-sign-in until it passes, and then apply.',
+            `Find out why and put it right, then run confirm-sign-in. ${failure.serviceWasOpen ? 'The service is open again once that passes.' : 'Once that passes, apply opens the service.'}`,
         );
       }
       if (closedAtTheStart) {
@@ -316,6 +317,7 @@ class ApplyRun {
           error = wayIn;
         }
       }
+      if (error instanceof WayIn) state.removeLastApply();
       // Before the clean-up, which can take a while.
       if (error instanceof WayIn || state.openedForChecks) await this.#closeOnce(access);
       throw error;
@@ -368,6 +370,7 @@ class ApplyRun {
       state.writeFailedSignIn({
         date: new Date(world.now()).toISOString(),
         found: '--adopt found the service closed to the internet, and a failed sign-in check whose record was lost may be why',
+        serviceWasOpen: false,
       });
     } else if (state.signIn() === undefined) {
       report.line(

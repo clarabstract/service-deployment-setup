@@ -26,6 +26,8 @@ export interface SignInRecord {
 export interface FailedSignInRecord {
   readonly date: string;
   readonly found: string;
+  /** Whether the service was open then. If not, something else may have closed it, and only `apply` leaves it open again. */
+  readonly serviceWasOpen: boolean;
 }
 
 const RECORDS = {
@@ -168,6 +170,10 @@ export class StateDir {
   writeLastApply(value: unknown): void {
     this.#write('lastApply', value);
   }
+  /** After an `apply` found a way in, so that `confirm-sign-in` can't open the service over it. */
+  removeLastApply(): void {
+    rmSync(path.join(this.folder, RECORDS.lastApply), { force: true });
+  }
 
   signIn(): SignInRecord | undefined {
     return this.#read<SignInRecord>('signIn');
@@ -180,7 +186,8 @@ export class StateDir {
     return this.#read<FailedSignInRecord>('failedSignIn');
   }
   writeFailedSignIn(record: FailedSignInRecord): void {
-    this.#write('failedSignIn', record);
+    // One that still stands knows why the service was closed first.
+    this.#write('failedSignIn', { ...record, serviceWasOpen: this.standingFailure()?.serviceWasOpen ?? record.serviceWasOpen });
   }
 
   /** The failed sign-in that no passed one has followed. One of the same moment counts as newer. */

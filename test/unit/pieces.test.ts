@@ -101,7 +101,7 @@ test('the state folder', () => {
   state.writeSignIn({ date: '2026-01-02T00:00:00.000Z', passedFor: subject });
   assert.equal(state.isProvenFor(subject), true);
   for (const key of Object.keys(subject)) assert.equal(state.isProvenFor({ ...subject, [key]: 'other' }), false, key);
-  state.writeFailedSignIn({ date: '2026-01-03T00:00:00.000Z', found: 'x' });
+  state.writeFailedSignIn({ date: '2026-01-03T00:00:00.000Z', found: 'x', serviceWasOpen: true });
   assert.equal(state.isProvenFor(subject), false);
   state.writeSignIn({ date: '2026-01-04T00:00:00.000Z', passedFor: subject });
   assert.equal(state.standingFailure(), undefined);

@@ -79,9 +79,15 @@ to be. `confirm-sign-in` then has more steps, at that page: whoever signed in
 second is refused, the owner is let in, and signing out works. With the admin UI
 off, `apply` deletes the app.
 
-If `confirm-sign-in` closed the service, the page can't be reached until you set
-the service's ingress to All by hand in Google Cloud's console. The command says
-when. The contract doesn't cover this yet.
+## When a sign-in check finds a stranger getting in
+
+`confirm-sign-in` then takes the service off the internet, for you as well. Put
+the cause right and run it again. It checks with the service still down that the
+second account's sign-in gives no access, and only then opens the service for the
+steps at the admin page. If every part passes, the service stays up. If one fails,
+or you stop it, the service goes down again. If the terminal is killed in those
+few minutes, the service stays up until the next `apply` or `confirm-sign-in`,
+which takes it down.
 
 ## The service's image
 

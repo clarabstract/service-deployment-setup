@@ -18,7 +18,9 @@ async function ask(question: string): Promise<string> {
   const lines = createInterface({ input: process.stdin, output: process.stderr });
   lines.once('SIGINT', () => stopping.abort());
   try {
-    return await lines.question(question, { signal: stopping.signal });
+    // The end of the input, as from Ctrl+D, is no answer. Without this, Node would end the run there and then.
+    const ended = new Promise<string>((resolve) => lines.once('close', () => resolve('')));
+    return await Promise.race([lines.question(question, { signal: stopping.signal }), ended]);
   } catch {
     return '';
   } finally {

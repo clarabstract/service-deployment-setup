@@ -41,7 +41,7 @@ export class FakeGoogle {
   /** Roles on one secret or account, by its name. */
   roles = new Map<string, Row[]>();
   accountKeys: string[] = [];
-  faults = { ingressFails: false };
+  faults = { ingressFails: false, ingressAnswerIsLost: false };
 
   service(region = 'us-west1', name = 'wish-service'): FakeService | undefined {
     return this.services.find((s) => s.region === region && s.name === name);
@@ -67,6 +67,10 @@ export class FakeGoogle {
             if (this.faults.ingressFails) return json(500, { error: { status: 'INTERNAL' } });
             service.ingress = body['ingress'];
             this.ingressChanges.push(`${service.region} ${service.ingress}`);
+            if (this.faults.ingressAnswerIsLost) {
+              this.faults.ingressAnswerIsLost = false;
+              return json(500, { error: { status: 'INTERNAL' } });
+            }
             return json(200, { name: 'operations/1', done: true });
           }
           const failed = service.created !== service.ready;

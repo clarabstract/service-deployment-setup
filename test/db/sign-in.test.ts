@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { OWNER, SECOND, type FakeWorld } from '../support/fake-world.ts';
@@ -8,6 +9,8 @@ import { worlds } from '../support/worlds.ts';
 // Every sign-in uses the one port the contract names, so these run one after another, in one file.
 const makeWorld = worlds('sign-in');
 const CALLBACK = 'http://127.0.0.1:8976/callback';
+const OPEN = 'INGRESS_TRAFFIC_ALL';
+const CLOSED = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
 
 /** Signs in at each address the command prints, as these users in turn. */
 function browser(w: FakeWorld, ...users: string[]): Promise<number>[] {
@@ -49,7 +52,7 @@ test('confirm-sign-in proves the stub, and the next apply takes its address away
   assert.ok(callbacks(w).includes(CALLBACK));
 });
 
-test('a stranger with the household’s claims closes the service until both commands pass', async () => {
+test('a stranger with the household’s claims closes the service until a sign-in check passes', async () => {
   const w = await makeWorld();
   await w.apply();
   const secrets = [...w.auth0.actionSecrets.values()].find((s) => 'OWNER_AUTH0_USER_ID' in s)!;
@@ -68,7 +71,7 @@ test('a stranger with the household’s claims closes the service until both com
   assert.match(result.err, /A STRANGER GETS IN/);
   assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_INTERNAL_ONLY');
   assert.equal(w.auth0.liveRefreshTokens, 0);
-  assert.deepEqual(Object.keys(w.record('failed-sign-in.json')).sort(), ['date', 'found']);
+  assert.deepEqual(Object.keys(w.record('failed-sign-in.json')).sort(), ['date', 'found', 'serviceWasOpen']);
   secrets['OWNER_AUTH0_USER_ID'] = OWNER;
 
   w.calls.length = 0;
@@ -80,9 +83,11 @@ test('a stranger with the household’s claims closes the service until both com
   w.answers = ['yes'];
   const passed = await w.confirm();
   assert.equal(passed.code, 0, passed.err);
-  const opened = await w.apply();
-  assert.equal(opened.code, 0, opened.err);
-  assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
+  assert.match(passed.out, /The service is open again.*run apply now/);
+  assert.equal(w.service()!.ingress, OPEN);
+  const after = await w.apply();
+  assert.equal(after.code, 0, after.err);
+  assert.equal(w.service()!.ingress, OPEN);
 });
 
 test('without a Google token the owner is told to close the service', async () => {
@@ -188,16 +193,154 @@ test('a second login the admin page lets in closes the service, which then says 
   assert.equal(w.auth0.liveRefreshTokens, 0);
   assert.equal((await w.apply()).code, 5);
 
+  // The service is open only from the first question on, and stays so only after the last.
+  const seen: string[] = [];
+  const during = (at: string): void => { seen.push(`${at} ${w.service()!.ingress === OPEN ? 'open' : 'closed'}`); };
+  const watch = (): void => {
+    seen.length = 0;
+    browser(w, OWNER, SECOND);
+    const print = w.onOutput!;
+    w.onOutput = (text) => {
+      if (text.includes('/authorize?')) during('sign-in');
+      print(text);
+    };
+    w.onQuestion = () => during('question');
+  };
+  for (const answers of [['no'], ['refused', 'no'], [...PASSES.slice(0, -1), 'no'], ['let in']]) {
+    watch();
+    w.answers = [...answers];
+    assert.equal((await w.confirm()).code, 5);
+    assert.deepEqual(seen, ['sign-in closed', 'sign-in closed', ...answers.map(() => 'question open')]);
+    assert.equal(w.service()!.ingress, CLOSED);
+    assert.equal(w.record('sign-in.json'), undefined);
+  }
+  watch();
+  w.answers = [...PASSES];
+  const passed = await w.confirm();
+  assert.equal(passed.code, 0, passed.err);
+  assert.deepEqual(seen, ['sign-in closed', 'sign-in closed', ...PASSES.map(() => 'question open')]);
+  assert.equal(w.service()!.ingress, OPEN);
+  assert.equal((await w.apply()).code, 0);
+  assert.equal(w.service()!.ingress, OPEN);
+});
+
+const failedBefore = (w: FakeWorld, serviceWasOpen = true): void =>
+  writeFileSync(`${w.stateDir}/failed-sign-in.json`, JSON.stringify({ date: '2026-01-02T00:00:00.000Z', found: 'x', serviceWasOpen }));
+
+test('a service that something else may have closed waits for apply after the sign-in check', async () => {
+  for (const admin of [true, false]) {
+    const w = admin ? await withAdminPage() : await makeWorld();
+    if (!admin) await w.apply();
+    failedBefore(w, false);
+    w.google.ingressChanges.length = 0;
+    browser(w, OWNER, SECOND);
+    w.answers = admin ? [...PASSES] : ['yes'];
+    const passed = await w.confirm();
+    assert.equal(passed.code, 0, passed.err);
+    assert.match(passed.out, /still closed.*Run apply now/);
+    assert.deepEqual(w.google.ingressChanges.map((c) => c.split(' ')[1]), admin ? [CLOSED, OPEN, CLOSED] : [CLOSED]);
+    assert.equal((await w.apply()).code, 0);
+    assert.equal(w.service()!.ingress, OPEN);
+  }
+});
+
+test('stopping while the sign-in check has the service open closes it', async () => {
+  const w = await withAdminPage();
+  failedBefore(w);
+  browser(w, OWNER, SECOND);
+  w.answers = ['refused', 'shown'];
+  w.onQuestion = () => { if (w.questions.length === 2) w.stop.abort(); };
+  const result = await w.confirm();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /Stopped/);
+  assert.deepEqual(w.google.ingressChanges.slice(-3).map((c) => c.split(' ')[1]), [CLOSED, OPEN, CLOSED]);
+});
+
+test('a service left open after a failed sign-in check is closed before anyone signs in', async () => {
+  const w = await withAdminPage();
+  failedBefore(w);
+  assert.equal(w.service()!.ingress, OPEN);
+  browser(w, SECOND);
+  assert.equal((await w.confirm()).code, 5);
+  assert.equal(w.service()!.ingress, CLOSED);
+});
+
+test('a service that can’t be closed again is said to be open', async () => {
+  const w = await withAdminPage();
+  failedBefore(w);
   browser(w, OWNER, SECOND);
   w.answers = ['no'];
-  const closed = await w.confirm();
-  assert.match(closed.out, /nobody can reach the admin page.*set Ingress to All/);
-  assert.match(closed.out, /set its Ingress back to Internal/);
+  w.onQuestion = () => { w.google.faults.ingressFails = true; };
+  const result = await w.confirm();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /admin page refused the second login[^]*THE SERVICE IS OPEN TO A STRANGER/);
+});
+
+test('a service that can’t be opened after the last part is left to apply', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  failedBefore(w);
   browser(w, OWNER, SECOND);
-  w.answers = [...PASSES];
-  assert.equal((await w.confirm()).code, 0);
+  w.answers = ['yes'];
+  w.onQuestion = () => { w.google.faults.ingressFails = true; };
+  const result = await w.confirm();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /couldn't be opened[^]*an apply opens it/);
+  assert.equal(w.service()!.ingress, CLOSED);
+  w.google.faults.ingressFails = false;
   assert.equal((await w.apply()).code, 0);
-  assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
+  assert.equal(w.service()!.ingress, OPEN);
+});
+
+test('an opening that Google does but doesn’t confirm is closed again', async () => {
+  const w = await withAdminPage();
+  failedBefore(w);
+  browser(w, OWNER, SECOND);
+  const print = w.onOutput;
+  w.onOutput = (text) => {
+    if (text.includes('holds no membership')) w.google.faults.ingressAnswerIsLost = true;
+    print(text);
+  };
+  const result = await w.confirm();
+  assert.equal(result.code, 5);
+  assert.deepEqual(w.google.ingressChanges.slice(-3).map((c) => c.split(' ')[1]), [CLOSED, OPEN, CLOSED]);
+});
+
+test('a stranger found after an apply was cut short leaves the opening to apply', async () => {
+  const w = await withAdminPage();
+  writeFileSync(`${w.stateDir}/opened-for-checks.json`, '{}');
+  browser(w, OWNER, SECOND);
+  w.answers = ['let in'];
+  assert.equal((await w.confirm()).code, 5);
+  assert.equal(w.record('failed-sign-in.json')['serviceWasOpen'], false);
+});
+
+test('after a failed sign-in check the next one needs a Google token that works', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  failedBefore(w);
+  for (const token of [undefined, 'expired-google-token']) {
+    w.environment['GOOGLE_OAUTH_ACCESS_TOKEN'] = token;
+    const result = await w.confirm();
+    assert.equal(result.code, 2);
+    assert.match(result.err, /GOOGLE_OAUTH_ACCESS_TOKEN/);
+    assert.ok(!result.out.includes('1 of 2'));
+  }
+});
+
+test('a service that apply closed is never opened by the sign-in check', async () => {
+  const w = await withAdminPage();
+  w.service()!.ingress = CLOSED;
+  const closed = await w.confirm();
+  assert.equal(closed.code, 2);
+  assert.match(closed.err, /Run apply first/);
+
+  // A way in that apply found, with a failed sign-in check as well.
+  failedBefore(w);
+  w.auth0.grants.push({ id: 'cgr_stranger', client_id: 'setup-client', audience: w.audience(), subject_type: 'client', scope: [] });
+  assert.equal((await w.apply()).code, 5);
+  assert.equal((await w.confirm()).code, 2);
+  assert.equal(w.service()!.ingress, CLOSED);
 });
 
 test('any other answer about the admin page fails the check and closes nothing', async () => {

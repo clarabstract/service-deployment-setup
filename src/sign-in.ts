@@ -11,13 +11,17 @@ import { SIGN_IN_CALLBACK, SIGN_IN_PORT, ownerAuth0UserId, readConfig } from './
 import type { Report } from './report.ts';
 import type { Secrets } from './secrets.ts';
 import { ServiceTokenCheck, tokenCheckValues } from './service-code/token-check.ts';
-import { EXIT, badInput, checkFailed, type ExitCode } from './setup-error.ts';
+import { EXIT, SetupError, badInput, checkFailed, type ExitCode } from './setup-error.ts';
 import { StateDir } from './state-dir.ts';
 import { shownReason } from './vendors/auth0.ts';
 import { CLOSED } from './vendors/google.ts';
 import type { World } from './world.ts';
 
 const WAIT_MS = 10 * 60_000;
+const STOPPED = 'Stopped before the sign-in check ended.';
+const NEEDS_TOKEN =
+  'An earlier sign-in check failed, so the service has to stay closed until this one passes, and only this command opens it. It needs a ' +
+  "GOOGLE_OAUTH_ACCESS_TOKEN that works for that, and there isn't one. Set a new one and run it again. Until then the service may be open: an apply closes it.";
 
 /** `confirm-sign-in`: the one check that needs a person at a browser. */
 export async function confirmSignIn(file: string, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
@@ -44,19 +48,30 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
   if (googleToken) secrets.add(googleToken);
   report.stub(false);
   const google = googleToken ? googleCloud(world, secrets, config.google.project, googleToken) : undefined;
-  let isClosed = state.standingFailure() !== undefined;
+  // Then the service has to be closed, and only this check opens it again.
+  const failedBefore = state.standingFailure();
+  let isClosed = false;
+  let wasOpen = false;
   if (google === undefined) {
+    if (failedBefore !== undefined) throw badInput(NEEDS_TOKEN);
     report.line("WARNING: GOOGLE_OAUTH_ACCESS_TOKEN isn't set. If a stranger gets in, this command can't close the service, and you would have to.");
   } else {
     try {
       for (const region of last.regions) isClosed = (await google.service(region, last.serviceName))?.ingress === CLOSED || isClosed;
+      // Open only for the checks of an apply that was cut short isn't open: that apply never passed.
+      wasOpen = !isClosed && !state.openedForChecks;
     } catch {
+      if (failedBefore !== undefined) throw badInput(NEEDS_TOKEN);
       report.line(
         "WARNING: GOOGLE_OAUTH_ACCESS_TOKEN doesn't work: this command couldn't read the service in Cloud Run with it. If a stranger gets in, it can't " +
           'close the service either, and you would have to. Stop here and set a new one if you can.',
       );
     }
   }
+  if (isClosed && failedBefore === undefined && adminClientId !== null) {
+    throw badInput("The service is closed to the internet, so nobody can reach the admin page, and it wasn't a sign-in check that closed it. Run apply first, which opens it once its checks pass.");
+  }
+  const access = google && new PublicAccess(google, last.serviceName, last.regions, report);
   report.line(
     "NOTE: at the end, the refresh token of this check is revoked. If the Auth0 tenant's setting Refresh Token Revocation Deletes Grant is on, that also " +
       "ends the owner's other refresh tokens for this app and audience, such as a working chat sign-in.",
@@ -99,14 +114,28 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     report.line(`Check: ${what}: passed`);
   };
   const strangerGotIn = async (found: string): Promise<never> => {
-    state.writeFailedSignIn({ date: new Date(world.now()).toISOString(), found });
-    const open = google !== undefined
-      ? await new PublicAccess(google, last.serviceName, last.regions, report).close()
-      : openToAStranger(last.serviceName, last.regions);
+    state.writeFailedSignIn({ date: new Date(world.now()).toISOString(), found, serviceWasOpen: wasOpen });
+    const open = access !== undefined ? await access.close() : openToAStranger(last.serviceName, last.regions);
+    opened = false;
     throw checkFailed(
       `A STRANGER GETS IN: ${found}. ${open ?? "The service is closed to the internet."} ` +
-        'It stays closed until you find the cause, confirm-sign-in passes and an apply follows.',
+        `It stays closed until you have put the cause right and confirm-sign-in passes${state.standingFailure()?.serviceWasOpen ? '' : ', and then apply'}.`,
     );
+  };
+
+  /** Whether this check has opened the service, and so has to close it unless every part passes. */
+  let opened = false;
+  const openAgain = async (): Promise<void> => {
+    if (failedBefore === undefined || opened) return;
+    if (world.stop.aborted) throw checkFailed(STOPPED);
+    // Before the call, which can fail after Google has done it.
+    opened = true;
+    try {
+      await access!.open(config.google.region);
+    } catch (error) {
+      const next = state.standingFailure() === undefined ? 'Every part of the check passed, so an apply opens it.' : "So the check couldn't go on.";
+      throw checkFailed(`The service couldn't be opened to the internet: ${error instanceof Error ? error.message : String(error)}\n${next}`);
+    }
   };
 
   /** The parts at the admin page, where what the owner sees and types is the result. */
@@ -114,15 +143,9 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     const page = adminPage(address);
     const ask = async (question: string): Promise<string> => {
       const answer = (await world.ask(question)).trim().toLowerCase();
-      if (world.stop.aborted) throw checkFailed('Stopped before the sign-in check ended.');
+      if (world.stop.aborted) throw checkFailed(STOPPED);
       return answer;
     };
-    if (isClosed) {
-      report.line(
-        "The service is closed to the internet, so nobody can reach the admin page. Once you have found why a stranger got in, and put it right, open it by hand for the next " +
-          `parts: in Google Cloud's console, Cloud Run, ${last.serviceName} (${last.regions.join(', ')}), Networking, set Ingress to All.`,
-      );
-    }
     const second = await ask(
       `Admin page, 1 of 3. Whoever signed in second now opens ${page} in the SAME browser window, and signs in there. Type refused if the page refuses ` +
         'them, or let in if it shows them the service: ',
@@ -146,7 +169,7 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     if (out !== 'signed out') {
       throw checkFailed(
         `Signing out on the admin page doesn't work: Auth0 refused the way back to ${page}, or it still remembers the browser. So the check hasn't passed. ` +
-          'Nobody else gets in through this, and nothing was closed.',
+          'Nobody else gets in through this.',
       );
     }
     report.line('Check: signing out on the admin page ends the sign-in: passed');
@@ -163,8 +186,12 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
   };
 
   let secondSignedIn = false;
-  let passed = false;
   try {
+    if (failedBefore !== undefined) {
+      const open = await access!.close();
+      if (open !== undefined) throw checkFailed(open);
+      report.line(`The service stays closed to the internet for now, because of the sign-in check of ${failedBefore.date}: ${failedBefore.found}.`);
+    }
     const both = `${scopes.read} ${scopes.write}`;
     const owner = await oneSignIn("1 of 2. Open this address and sign in as the owner:", `${both} offline_access`);
     const subjectFound = decodeToken(owner.accessToken)?.['sub'];
@@ -203,14 +230,31 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     ];
     if (problems.length > 0) throw checkFailed(`The second login's token proves nothing: ${problems.join('; ')}.`);
     report.line("Check: a second login's token holds no membership: passed");
-    if (adminClientId !== null) await tryAdminPage();
-    passed = true;
+    if (adminClientId !== null) {
+      await openAgain();
+      await tryAdminPage();
+    }
+    const answer = await world.ask(
+      `In Auth0's dashboard, look at the user ${ownerId}. Type yes if it has no linked identity at all, not even one that you control, and nothing on ` +
+        'the tenant links accounts automatically: ',
+    );
+    if (answer.trim() !== 'yes') throw checkFailed("You didn't confirm that the owner's user has no linked identity, so the check hasn't passed.");
+    if (failedBefore !== undefined && !failedBefore.serviceWasOpen && opened) {
+      const open = await access!.close();
+      if (open !== undefined) throw checkFailed(open);
+      opened = false;
+    }
+    // Until this is written, the failed check stands, and whatever runs next closes the service.
+    state.writeSignIn({ date: new Date(world.now()).toISOString(), passedFor: subject });
+    if (failedBefore?.serviceWasOpen) await openAgain();
+  } catch (error) {
+    // Before the clean-up, which can take a while.
+    const stillOpen = opened ? await access!.close() : undefined;
+    if (stillOpen !== undefined) throw new SetupError(EXIT.checkFailed, `${error instanceof Error ? error.message : String(error)}\n${stillOpen}`);
+    throw error;
   } finally {
     if (secondSignedIn) {
       report.line(`The first private window still holds the second login's Auth0 session, if it is still open. Opening https://${config.auth0.domain}/v2/logout there ends it.`);
-    }
-    if (!passed && isClosed && adminClientId !== null) {
-      report.line('If you opened the service by hand for this check, set its Ingress back to Internal.');
     }
     try {
       if (refreshToken !== undefined && !(await signIn.revoke(ownerClientId, refreshToken))) {
@@ -224,13 +268,12 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     }
   }
 
-  const answer = await world.ask(
-    `In Auth0's dashboard, look at the user ${ownerId}. Type yes if it has no linked identity at all, not even one that you control, and nothing on ` +
-      'the tenant links accounts automatically: ',
-  );
-  if (answer.trim() !== 'yes') throw checkFailed("You didn't confirm that the owner's user has no linked identity, so the check hasn't passed.");
-  state.writeSignIn({ date: new Date(world.now()).toISOString(), passedFor: subject });
-  report.line(`Every part passed. The stub is proven. The next apply takes ${SIGN_IN_CALLBACK} off the owner's app${state.failedSignIn() === undefined ? '' : ', and opens the service'}.`);
+  report.line(`Every part passed. The stub is proven. The next apply takes ${SIGN_IN_CALLBACK} off the owner's app.`);
+  if (opened) {
+    report.line("The service is open again. The check from outside, which is part of apply, hasn't called it since it was closed, so run apply now.");
+  } else if (isClosed || failedBefore !== undefined) {
+    report.line('The service is still closed to the internet: something other than a sign-in may have closed it. Run apply now, which opens it once its checks pass.');
+  }
   return EXIT.ok;
 }
 
@@ -252,7 +295,7 @@ function waitForCode(expected: string, stop: AbortSignal, listening: () => void)
       server.closeIdleConnections();
       settle();
     };
-    const stopped = (): void => finish(() => reject(checkFailed('Stopped before the sign-in check ended.')));
+    const stopped = (): void => finish(() => reject(checkFailed(STOPPED)));
     const server: Server = createServer((request, response) => {
       const say = (status: number, text: string): void => {
         response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', connection: 'close', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });

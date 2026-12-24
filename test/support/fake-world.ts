@@ -87,6 +87,7 @@ export class FakeWorld {
   readonly calls: string[] = [];
   /** Sees each address the owner is told to open. */
   onOutput: (text: string) => void = () => {};
+  onQuestion: (() => void) | undefined;
   #clock = 0;
   stop = new AbortController();
   /** Runs as the database's endpoint restarts. */
@@ -213,7 +214,7 @@ export class FakeWorld {
       sleep: async (ms) => void (this.#clock += ms), now: () => Date.now() + this.#clock,
       stdout: (text) => { out += text; this.onOutput(text); },
       stderr: (text) => void (err += text),
-      ask: async (question) => { this.questions.push(question); return this.answers.shift() ?? ''; },
+      ask: async (question) => { this.questions.push(question); this.onQuestion?.(); return this.answers.shift() ?? ''; },
       stop: this.stop.signal,
     };
     const code = await run(args, world);

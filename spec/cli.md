@@ -97,7 +97,7 @@ code gets any of them.
 | --- | --- | --- | --- |
 | `AUTH0_CLIENT_ID` | with `apply` | The Auth0 app the setup calls the Management API as | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `AUTH0_CLIENT_SECRET` | with `apply` | That app's secret. Its grant lists exactly the scopes the setup uses, which `init` lists in a comment in `<config>`. The run is refused if one is missing, if there are others, or if it has `read:client_keys` or `read:client_credentials` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
-| `GOOGLE_OAUTH_ACCESS_TOKEN` | with `apply`, and wanted by `confirm-sign-in` | A short-lived access token of the owner's, such as `gcloud auth print-access-token` prints. For the spend cap it needs only `resourcemanager.projects.get`, `billing.resourcebudgets.read`, `billing.resourcebudgets.write` and `billing.resourcebudgets.configureSpendCap` on the project, and never Billing Account Administrator. `confirm-sign-in` uses it for one thing, to close the service if a stranger gets in. Without it, it says before the first sign-in that it couldn't do that | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `GOOGLE_OAUTH_ACCESS_TOKEN` | with `apply`, and wanted by `confirm-sign-in` | A short-lived access token of the owner's, such as `gcloud auth print-access-token` prints. For the spend cap it needs only `resourcemanager.projects.get`, `billing.resourcebudgets.read`, `billing.resourcebudgets.write` and `billing.resourcebudgets.configureSpendCap` on the project, and never Billing Account Administrator. `confirm-sign-in` uses it only to read, close and open the service, as Writes says. Without it, it says before the first sign-in that it couldn't close the service if a stranger gets in. While a failed sign-in record is newer than the sign-in record it has to have one that works, and ends with code `2` otherwise, saying that the service may be open and that an `apply` closes it | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `NEON_API_KEY` | with `apply` | A Neon API key that may make projects in `neon.organization` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `GOOGLE_SIGN_IN_CLIENT_SECRET` | with `apply`, while the Auth0 tenant's Google sign-in doesn't have the client ID `auth0.google-client-id` names | The secret of that Google client. The setup hands it to Auth0's Google sign-in, which keeps it, and nowhere else. It goes there by a write-only route or the setup's own call, so it is in no OpenTofu state, plan, value or output, and only the process that sends it gets it. Needed on the first run and after a change of client; without it such a run ends with code `2`. If it is given on another run it is written again, which is how a new secret is put in. A wrong one isn't noticed until someone signs in | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `AUTH0_DEBUG` | no | Debug logging, which can print credentials. The setup removes them from what it starts | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
@@ -408,10 +408,11 @@ run, as code `3` says.
 - `<config>`: by `init` only.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `state-dir`: the OpenTofu state and its backup, a lock while a run
-  is using it, the config of the last `apply` that passed every
-  check it could make without calling the service, the sign-in
-  record and the failed sign-in record. No credential is in any of
-  them, nor in a plan file, encrypted or not.
+  is using it, the config of the last `apply` that passed every check
+  it could make without calling the service, which an `apply` that
+  finds a way in for a stranger takes away before it closes the
+  service, the sign-in record and the failed sign-in record. No
+  credential is in any of them, nor in a plan file, encrypted or not.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the sign-in record`: by `confirm-sign-in`, in `state-dir`, only
   when every part of the check passed. It holds the date and what it
@@ -427,7 +428,12 @@ run, as code `3` says.
   admin page lets the second login in, and by `apply` when `--adopt`
   finds the service closed. It is written before the service is
   closed, so a close that fails or is cut short still keeps `apply`
-  from opening it. It holds the date and what was found, and no token.
+  from opening it. It holds the date, what was found and whether the
+  service was open to the internet when it was found, and no token.
+  One written by `apply` after `--adopt`, or by a run that read the
+  service as closed, couldn't read it, or found it open only for the
+  checks of an `apply` that was cut short, says that it wasn't. One
+  written while another still stands says what that one says.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: the API`: its identifier is the audience. Its scopes are the
   two the description gives. User access and client access are both
@@ -682,11 +688,36 @@ run, as code `3` says.
   otherwise, it says plainly that the service is open to a stranger
   and that the owner has to close it. A closed service is opened by an
   `apply`, for the checks that call it, once every other check has
-  passed. It is closed again before the run ends if any check fails.
-  While the failed sign-in record is newer than the sign-in record,
-  `apply` doesn't open the service, closes it if it is open, makes no
-  call to it, says why and ends with code `5`. So after that a
-  `confirm-sign-in` has to pass, and then an `apply`. A service that
+  passed, or by `confirm-sign-in`, as below. It is closed again before
+  the run ends if any check fails. While the failed sign-in record is
+  newer than the sign-in record, `apply` doesn't open the service,
+  closes it if it is open, makes no call to it, says why and ends with
+  code `5`. Only `confirm-sign-in` opens it then, and only while such
+  a record stands. It first closes the service if it is open, and the
+  sign-ins up to the second login's token are checked with it closed.
+  Once the service's own token check has given `unauthenticated` for
+  that token, and it holds no claim in the namespace, it opens the
+  service for the admin page, or, with the admin UI off, once the
+  whole check has passed. If every part passes, the service stays
+  open, with no `apply` in between, and stdout says that the check
+  from outside hasn't called it since it was closed and that the owner
+  should run `apply`. That holds only if the standing record says that
+  the service was open. Otherwise something other than a sign-in may
+  have closed it, which only the check from outside can clear. Then a
+  `confirm-sign-in` that passes closes the service again before it
+  ends, or with the admin UI off never opens it, writes the sign-in
+  record, and says in stdout that an `apply` now opens the service.
+  With the admin UI off the record is written before the service is
+  opened, so if the opening fails, the run ends with code `5` and says
+  that an `apply` opens it. If any part fails or can't run, or the
+  owner stops the command with Ctrl+C or ends the input at a prompt,
+  it closes the service again before it ends. If it can't, it says
+  plainly that the service is open and that the owner has to close it,
+  and ends with code `5`. If the command is killed while the service
+  is open, the record still stands, so the next `apply` or
+  `confirm-sign-in` closes it. If `confirm-sign-in` finds the service
+  closed and no such record, an `apply` found a way in or never
+  finished, and `confirm-sign-in` doesn't open it. A service that
   `--adopt` finds closed stays closed, since a lost failed sign-in
   record may be why: `apply` writes a new one. A service that is open
   when a run starts is never closed only to run the checks, nor
@@ -755,8 +786,9 @@ run, as code `3` says.
   `unauthenticated`, and the token holds no claim whose name starts
   with the namespace. A second login that is the owner's, or that gets
   no token, fails the check. Both sign in with Google. While the admin
-  UI is on, whoever signed in second then opens the admin page in the
-  same browser window and signs in there, and the owner types
+  UI is on, the setup opens the service if a failed sign-in record
+  kept it closed. Whoever signed in second then opens the admin page
+  in the same browser window and signs in there, and the owner types
   `refused` or `let in`. On `let in` the setup writes the failed
   sign-in record and closes the service. Then the owner closes every
   private window, opens the admin page in a new one, signs in there as
@@ -774,19 +806,20 @@ run, as code `3` says.
   to Google or back to the admin page. An error page of Auth0's counts
   as none of these. Any other answer means Auth0 refused the way back
   or still remembers the browser, and stderr says so. It fails the
-  check and leaves the stub unproven, but closes nothing and writes no
-  failed sign-in record. After `signed out`, the owner goes on to
-  Google from there and types `asked` if Google showed the account to
-  choose, or `not asked` if it went straight on. Nothing more is
-  needed of the owner there. On `not asked` stdout says that Google
-  doesn't ask which account to use, so someone who picked the wrong
-  one may not get to pick again. That doesn't fail the check, since it
-  lets nobody in. When the check ends, the setup says that the first
-  window still holds the second login's Auth0 session, and that
-  opening `https://<auth0.domain>/v2/logout` there ends it. Any other
-  answer to one of the first three fails the check, and `yes` is taken
-  for none of the four. An answer to the last that is neither is asked
-  for again. The admin UI's app returns only to the page, so the setup
+  check and leaves the stub unproven, but closes only a service this
+  check opened, and writes no failed sign-in record. After `signed
+  out`, the owner goes on to Google from there and types `asked` if
+  Google showed the account to choose, or `not asked` if it went
+  straight on. Nothing more is needed of the owner there. On `not
+  asked` stdout says that Google doesn't ask which account to use, so
+  someone who picked the wrong one may not get to pick again. That
+  doesn't fail the check, since it lets nobody in. When the check
+  ends, the setup says that the first window still holds the second
+  login's Auth0 session, and that opening
+  `https://<auth0.domain>/v2/logout` there ends it. Any other answer
+  to one of the first three fails the check, and `yes` is taken for
+  none of the four. An answer to the last that is neither is asked for
+  again. The admin UI's app returns only to the page, so the setup
   never receives its token: for that app the service's own token check
   is the one answering the page, and what the owner types is its
   result. It listens on `127.0.0.1` only, and only while it waits for
@@ -844,8 +877,8 @@ stays, and the next `apply` carries on from there.
 
 | Code | Meaning | Serves |
 | --- | --- | --- |
-| `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, or the image `--image` names isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, or the image `--image` names isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. Nothing was changed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a spend cap or a plan isn't as it has to be; Google sign-in is open to third-party apps, to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB, of which only this project's images are counted); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, the check's temporary app and API counted; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app or the admin UI's app has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its app, its grant or what the stub was told of them is still there, Google sign-in is open to an app that Exit code `3` would refuse, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside or the sign-in check failed or couldn't run. | @spec(framework-runtime:requirements.deploy.only-intended-callers) |

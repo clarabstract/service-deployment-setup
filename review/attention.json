@@ -1654,10 +1654,10 @@
       "factors": {
         "decided": {
           "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-23",
-          "why": "Matches security's closing rules, stray addresses, origins and grant types included"
+          "quote": "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)",
+          "origin": "told",
+          "date": "2026-12-24",
+          "why": "The reviewer decided it"
         },
         "uncertainty": {
           "value": "low",
