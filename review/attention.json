@@ -62,7 +62,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Security decided it, the second Google account, the admin page sign-ins and no linked identity at all included"
+          "why": "Security decided it, the second Google account, admin page sign-ins with sign-out tried between, and no linked identity included"
         },
         "uncertainty": {
           "value": "low",
@@ -964,33 +964,6 @@
       "route": "reviewer",
       "step": 4
     },
-    "reads.the issuer's discovery document": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-23",
-          "why": "The check before any change is decided; code 3, the same-origin rule and the hint for a missing sign-out address are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Standard discovery fields, with a stated outcome for each failure"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "The admin page signs in and out through these addresses"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
     "reads.Auth0 settings": {
       "factors": {
         "decided": {
@@ -1333,15 +1306,15 @@
     "writes.Auth0: the admin UI's app": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "App settings and removal order are decided in A5, A7 and A13-admin; how coming back to the page goes is added"
+          "why": "Security decided the app settings and the state query on return from sign-out; the reviewer had already accepted the extra click back"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "Says coming back takes a click through to Google, though stays-signed-in allows no more than choosing the account"
+          "value": "low",
+          "why": "The extra click is accepted, and the unregistered query is sourced to Auth0 and tried by confirm-sign-in"
         },
         "impact": {
           "value": "medium",
@@ -1353,9 +1326,9 @@
         }
       },
       "specialist": null,
-      "level": "maybe",
+      "level": "skip",
       "route": "reviewer",
-      "step": 3
+      "step": 1
     },
     "writes.Auth0: Google sign-in": {
       "factors": {
@@ -1470,7 +1443,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Restates the recorded decision, the sign-out confirmation included"
+          "why": "Restates the recorded decision, sign-out confirmation no longer being asked for included"
         },
         "uncertainty": {
           "value": "low",
@@ -1817,7 +1790,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "The hand-tried sign-ins, the operation CHAT may not run and the handling of a denied sign-in are security's decision"
+          "why": "Order of the hand-tried sign-ins, the sign-out try, typed answers and what a failure closes are in security's decision"
         },
         "uncertainty": {
           "value": "low",
@@ -1949,11 +1922,11 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: refusals over the discovery document, sign-out confirmation and who Google sign-in is open to"
+          "why": "Added: the refusal over who Google sign-in is open to and the drafter's list of causes; dropping two refusals is decided"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added refusals follow security decisions and change nothing when they fire"
+          "why": "The Google sign-in refusal follows security decisions and changes nothing when it fires"
         },
         "impact": {
           "value": "medium",
