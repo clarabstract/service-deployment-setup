@@ -17,11 +17,17 @@ async function untilNone<T>(read: () => Promise<readonly T[]>, { sleep, now }: W
   }
 }
 
-/** Ends every person's agreement to a client, for these APIs or for all, and reads back that none is left. */
-export async function endAgreements(auth0: Auth0Management, clientId: string, audiences: readonly string[] | 'all', waiting: Waiting): Promise<void> {
+/** Ends every person's agreement to a client, for these APIs or for all, and reads back that none is left. `onFound` is told of each API as soon as one is seen. */
+export async function endAgreements(
+  auth0: Auth0Management, clientId: string, audiences: readonly string[] | 'all', waiting: Waiting, onFound?: (audience: string) => void,
+): Promise<void> {
   const read = async (): Promise<Auth0Agreement[]> => {
     const found: Auth0Agreement[] = [];
-    for (const audience of audiences === 'all' ? [undefined] : audiences) found.push(...(await auth0.agreements(clientId, audience === undefined ? {} : { audience })));
+    for (const audience of audiences === 'all' ? [undefined] : audiences) {
+      const some = await auth0.agreements(clientId, audience === undefined ? {} : { audience });
+      for (const agreement of some) onFound?.(agreement.audience);
+      found.push(...some);
+    }
     return found;
   };
   const left = await untilNone(async () => {
@@ -40,9 +46,25 @@ export async function endAgreements(auth0: Auth0Management, clientId: string, au
  */
 export async function takeAccessAway(
   auth0: Auth0Management, clientId: string, audiences: readonly string[] | 'all', waiting: Waiting,
-  more: { /** The APIs to begin with. */ readonly first?: readonly string[]; /** Told of each API as its grant goes. */ readonly cutOff?: (audience: string) => void } = {},
+  more: {
+    /** The APIs to begin with. */
+    readonly first?: readonly string[];
+    /** Told of each API as its grant goes. */
+    readonly cutOff?: (audience: string) => void;
+    /** Told of the API of each grant or agreement as soon as it is seen, so that a run that fails knows there was one. */
+    readonly onFound?: (audience: string) => void;
+  } = {},
 ): Promise<boolean> {
-  const read = async (): Promise<Auth0Grant[]> => (await auth0.grantsOf(clientId)).filter((grant) => audiences === 'all' || audiences.includes(grant.audience));
+  let hadAny = false;
+  const onFound = (audience: string): void => {
+    hadAny = true;
+    more.onFound?.(audience);
+  };
+  const read = async (): Promise<Auth0Grant[]> => {
+    const found = (await auth0.grantsOf(clientId)).filter((grant) => audiences === 'all' || audiences.includes(grant.audience));
+    for (const { audience } of found) onFound(audience);
+    return found;
+  };
   const isFirst = (grant: Auth0Grant): number => (more.first?.includes(grant.audience) ? 0 : 1);
   const grants = (await read()).sort((a, b) => isFirst(a) - isFirst(b));
   for (const grant of grants) {
@@ -51,9 +73,8 @@ export async function takeAccessAway(
   }
   const left = await untilNone(read, waiting);
   if (left.length > 0) throw new Error(`Auth0 still lists its grant on ${left.map((grant) => grant.audience).join(' and ')} after a minute`);
-  const agreements = await hasAgreements(auth0, clientId, audiences);
-  await endAgreements(auth0, clientId, audiences, waiting);
-  return grants.length > 0 || agreements;
+  await endAgreements(auth0, clientId, audiences, waiting, onFound);
+  return hadAny;
 }
 
 export async function hasAgreements(auth0: Auth0Management, clientId: string, audiences: readonly string[] | 'all'): Promise<boolean> {

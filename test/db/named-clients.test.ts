@@ -506,11 +506,30 @@ test('nothing is said to be taken back when the owner then accepts no client', a
   assert.equal(w.snapshot(), before);
 });
 
-test('a client’s own grant of another shape is put right, and one nobody names closes the service', async () => {
+test('a client’s own grant that was changed or is gone is made afresh, and one nobody names closes the service', async () => {
   const w = await named(CHAT);
-  grantsOf(w, CHAT)[0]!['allow_all_scopes'] = true;
-  ok(await w.apply());
-  assert.equal(grantsOf(w, CHAT)[0]!['allow_all_scopes'], undefined);
+  const prove = async (): Promise<void> => {
+    w.auth0.agreements.length = 0;
+    agreeing(w, CHAT);
+    w.answers = ['right host'];
+    ok(await w.confirmClient(CHAT));
+    assert.equal(w.clientRecord(CHAT).state, 'proven');
+  };
+  for (const [change, said] of [
+    [(grant: Record<string, any>) => void (grant['allow_all_scopes'] = true), /had a grant here for people, with every scope of the API/],
+    [(grant: Record<string, any>) => void (grant['scope'] = ['x:read']), /had a grant here for people, with x:read, and not one/],
+    [(grant: Record<string, any>) => void (w.auth0.grants = w.auth0.grants.filter((g) => g !== grant)), /had no grant here/],
+  ] as const) {
+    await prove();
+    change(grantsOf(w, CHAT)[0]!);
+    const result = ok(await w.apply());
+    assert.match(result.out, said);
+    assert.match(result.out, /everyone has to agree to the client again, and confirm-client is needed again/);
+    const [grant, ...more] = grantsOf(w, CHAT);
+    assert.deepEqual([more.length, grant!['allow_all_scopes'], grant!['scope'].length], [0, undefined, 2]);
+    assert.equal(w.auth0.agreements.length, 0);
+    assert.equal(w.clientRecord(CHAT).state, 'unproven');
+  }
   w.auth0.register(LOCAL);
   w.auth0.grants.push({ id: 'g-local', client_id: id(w, LOCAL), audience: w.audience(), subject_type: 'user', scope: [] });
   fails(await w.apply(), 5, /the grant g-local/);
@@ -650,4 +669,158 @@ test('the check from outside ends with what each caller got', async () => {
   w.auth0.faults.registersAnyone = true;
   const failed = fails(await w.apply(), 5);
   assert.match(failed.out, /one who registers a client: NOT SHOWN/);
+});
+
+test('an unknown Rule, Hook or Action closes the service in step 3, whatever else is wrong', async () => {
+  const w = await named(CHAT);
+  // Alone this would refuse the run with code 3.
+  w.auth0.settings['default_audience'] = 'x';
+  const { rules, hooks, bindings } = w.auth0;
+  for (const [put, take, shown] of [
+    [() => rules.push({ id: 'rul_1', name: 'a', enabled: true }), () => rules.pop(), /the Rule a, rul_1/],
+    [() => hooks.push({ id: 'hok_1', name: 'b', enabled: true }), () => hooks.pop(), /the Hook b, hok_1/],
+    [() => bindings['post-login']!.push({ id: 'b', action: { id: 'act_1', name: 'c' } }), () => bindings['post-login']!.pop(), /the Action c, act_1/],
+    [() => bindings['credentials-exchange']!.push({ id: 'b', action: { id: 'act_1', name: 'c' } }), () => bindings['credentials-exchange']!.pop(), /the Action c, act_1/],
+  ] as const) {
+    w.service()!.ingress = OPEN;
+    put();
+    w.auth0.writes.length = 0;
+    const runs = w.tofu.runs.length;
+    fails(await w.apply('--remake', 'script'), 5, shown, /may still be in Auth0/, /--remake or --accept-client again/);
+    assert.notEqual(w.service()!.ingress, OPEN);
+    assert.deepEqual(w.auth0.writes, []);
+    assert.equal(w.tofu.runs.length, runs);
+    take();
+  }
+  // It has no last apply to go by any more, but the addresses it named are kept.
+  assert.equal(w.record('last-apply.json'), undefined);
+  assert.deepEqual(w.record('last-named-clients.json'), [CHAT]);
+  fails(await w.confirmClient(CHAT), 2, /No apply for this config/);
+  fails(await w.apply(), 3, /default audience/);
+  delete w.auth0.settings['default_audience'];
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== id(w, CHAT));
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(w.record('last-named-clients.json'), undefined);
+  assert.equal(w.service()!.ingress, OPEN);
+});
+
+test('an unknown Rule comes before the question of --adopt and before a preview', async () => {
+  const w = await named();
+  rmSync(w.stateDir, { recursive: true });
+  w.auth0.rules.push({ id: 'rul_1', name: 'a', enabled: true });
+  fails(await w.apply('--adopt'), 5, /the Rule a, rul_1/);
+  assert.deepEqual(w.questions, []);
+  assert.notEqual(w.service()!.ingress, OPEN);
+
+  const preview = await makeWorld();
+  preview.auth0.publish(CHAT);
+  preview.auth0.faults.previewNeedsSetting = true;
+  preview.auth0.rules.push({ id: 'rul_1', name: 'a', enabled: true });
+  preview.configure({ clients: [CHAT] });
+  fails(await preview.apply(), 5, /the Rule a, rul_1/);
+  assert.deepEqual(preview.auth0.writes, []);
+  assert.equal(preview.record('clients.json'), undefined);
+});
+
+test('a client that failed its check stays out when only its record is lost', async () => {
+  const w = await named(CHAT);
+  agreeing(w, CHAT);
+  w.answers = ['other host', 'sure'];
+  fails(await w.confirmClient(CHAT), 5);
+  const forget = (): void => rmSync(`${w.stateDir}/clients.json`);
+  forget();
+  for (let run = 0; run < 2; run++) {
+    assert.match(ok(await w.apply()).out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*whose record was lost/);
+    assert.equal(grantsOf(w, CHAT).length, 0);
+    assert.match(w.clientRecord(CHAT).mustBeAccepted, /there is no record of it/);
+  }
+
+  // Accepting it puts that on record first, so a run that stops can't lose it.
+  forget();
+  w.auth0.publish(CHAT, { name: 'Another' });
+  w.auth0.faults.registerFails = true;
+  w.answers = ['yes'];
+  fails(await w.apply('--accept-client', CHAT), 5);
+  assert.match(w.clientRecord(CHAT).mustBeAccepted, /there is no record of it/);
+  w.auth0.faults.registerFails = false;
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', CHAT));
+  assert.equal(grantsOf(w, CHAT).length, 1);
+
+  // With its grant, or gone from the tenant, it is taken on with a warning.
+  forget();
+  assert.match(ok(await w.apply()).out, /WARNING: there was no record of the client/);
+  forget();
+  const gone = id(w, CHAT);
+  w.auth0.clients = w.auth0.clients.filter((c) => c['client_id'] !== gone);
+  w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== gone);
+  assert.match(ok(await w.apply()).out, /WARNING: there was no record of the client/);
+  assert.equal(grantsOf(w, CHAT).length, 1);
+});
+
+test('the preview’s setting doesn’t lose that a client without a record must be accepted', async () => {
+  const w = await named(CHAT);
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== id(w, CHAT));
+  w.auth0.settings[SUPPORTED] = false;
+  w.auth0.faults.previewNeedsSetting = true;
+  w.answers = ['no'];
+  fails(await w.apply('--accept-client', CHAT), 3, /wasn't accepted/);
+  assert.match(w.clientRecord(CHAT).mustBeAccepted, /there is no record of it/);
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+});
+
+test('a client’s access closes the service only when the run has seen some of it', async () => {
+  const w = await named(CHAT);
+  agreeing(w, CHAT);
+  w.answers = ['other host', 'sure'];
+  fails(await w.confirmClient(CHAT), 5);
+  ok(await w.apply());
+  const { faults } = w.auth0;
+  for (const read of ['/client-grants?client_id=', '/v2/grants?']) {
+    faults.readFails = read;
+    fails(await w.apply(), 5, /couldn't see whether the client \S+ still has access here/, /was left as it was/);
+    assert.equal(w.service()!.ingress, OPEN);
+    assert.notEqual(w.record('last-apply.json'), undefined);
+  }
+
+  // Step 3 saw a grant, and then its agreements can't be read.
+  w.auth0.grants.push({ id: 'g-1', client_id: id(w, CHAT), audience: w.audience(), subject_type: 'user', scope: [] });
+  fails(await w.apply(), 5, /couldn't be taken away/);
+  assert.notEqual(w.service()!.ingress, OPEN);
+  faults.readFails = '';
+  ok(await w.apply());
+  assert.equal(w.service()!.ingress, OPEN);
+
+  // An agreement it found and can't delete.
+  w.auth0.agree(id(w, CHAT), OWNER, w.audience());
+  faults.agreementsStay = true;
+  fails(await w.apply(), 5, /couldn't be taken away/);
+  assert.notEqual(w.service()!.ingress, OPEN);
+});
+
+test('a named client is taken off a connection it is enabled on, and keeps its access', async () => {
+  const w = await named(CHAT);
+  agreeing(w, CHAT);
+  w.answers = ['right host'];
+  ok(await w.confirmClient(CHAT));
+  const users = { id: 'con_9', name: 'users', strategy: 'auth0', clients: ['someone', id(w, CHAT)] };
+  w.auth0.connections.push(users);
+  const [grant, agreements] = [JSON.stringify(grantsOf(w, CHAT)), JSON.stringify(w.auth0.agreements)];
+  for (const more of [[], ['--accept-client', CHAT]]) {
+    users.clients = ['someone', id(w, CHAT)];
+    w.questions = [];
+    fails(await w.confirmClient(CHAT), 2, /enabled by name on the connection users/);
+    const result = ok(await w.apply(...more));
+    assert.match(result.out, new RegExp(`Closed the Auth0 connection users for the app ${id(w, CHAT)}`));
+    assert.deepEqual(w.auth0.connections.find((c) => c['id'] === 'con_9')!['clients'], ['someone']);
+    assert.deepEqual([JSON.stringify(grantsOf(w, CHAT)), JSON.stringify(w.auth0.agreements)], [grant, agreements]);
+    assert.equal(w.clientRecord(CHAT).state, 'proven');
+    assert.deepEqual(w.questions, []);
+  }
+  // On Google sign-in it is refused first, as any app there is.
+  w.auth0.google!['clients'].push(id(w, CHAT));
+  fails(await w.apply(), 3, /Google sign-in is open to/);
 });

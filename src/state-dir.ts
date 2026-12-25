@@ -60,6 +60,7 @@ export interface ClientRecord {
 
 const RECORDS = {
   lastApply: 'last-apply.json',
+  lastNamedClients: 'last-named-clients.json',
   signIn: 'sign-in.json',
   failedSignIn: 'failed-sign-in.json',
   openedForChecks: 'opened-for-checks.json',
@@ -198,10 +199,29 @@ export class StateDir {
   }
   writeLastApply(value: unknown): void {
     this.#write('lastApply', value);
+    rmSync(path.join(this.folder, RECORDS.lastNamedClients), { force: true });
   }
-  /** After an `apply` found a way in, so that `confirm-sign-in` can't open the service over it. */
+  /**
+   * After an `apply` found a way in, so that `confirm-sign-in` can't open the
+   * service over it. The addresses of the clients it named stay, since they
+   * can be all that shows that a client's record was lost.
+   */
   removeLastApply(): void {
+    try {
+      const named = this.#namedByLastApply();
+      if (named !== undefined) this.#write('lastNamedClients', named);
+    } catch {
+      // Closing the service comes next, and nothing here may stop that.
+    }
     rmSync(path.join(this.folder, RECORDS.lastApply), { force: true });
+  }
+  #namedByLastApply(): readonly string[] | undefined {
+    const last = this.#read<{ readonly config?: { readonly service?: { readonly namedClients?: readonly string[] } } }>('lastApply');
+    return last === undefined ? undefined : (last.config?.service?.namedClients ?? []);
+  }
+  /** The clients the last `apply` named, for telling whether a client's record was lost, and for nothing else. */
+  lastNamedClients(): readonly string[] {
+    return this.#namedByLastApply() ?? this.#read<string[]>('lastNamedClients') ?? [];
   }
 
   /** The client records, one for each client's address. */

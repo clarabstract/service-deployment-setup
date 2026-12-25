@@ -2,6 +2,7 @@ import type { Address } from '../address.ts';
 import { GOOGLE_SIGN_IN, appsOnGoogle, googleOptionProblems, isGoogleSignIn, readConnections } from '../auth0/connections.ts';
 import { registeredItself } from '../auth0/named-clients.ts';
 import { REGIONS, type Config, type Region } from '../config.ts';
+import { VendorError } from '../http.ts';
 import type { ImportTarget, RootName } from '../infrastructure/infrastructure.ts';
 import { readSavedState, type SavedState } from '../infrastructure/saved-state.ts';
 import type { Names } from '../names.ts';
@@ -10,7 +11,7 @@ import { badInput, refused } from '../setup-error.ts';
 import type { Secrets } from '../secrets.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
 import type { StateDir } from '../state-dir.ts';
-import { shownReason, type Auth0Api, type Auth0Client, type Auth0Management } from '../vendors/auth0.ts';
+import { shownReason, type Auth0Api, type Auth0Binding, type Auth0Client, type Auth0Management } from '../vendors/auth0.ts';
 import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
 import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
@@ -108,7 +109,8 @@ export const IMAGES = 'google_artifact_registry_repository.images';
 /**
  * Reads the vendors and the saved state, and throws code 3 with every
  * reason at once when the run can't go on. Changes nothing. Throws a WayIn
- * when an app nobody vouched for can get a token for the service.
+ * when an app nobody vouched for can get a token for the service, or
+ * something the owner doesn't know of runs while Auth0 makes one.
  */
 export async function look(options: LookOptions): Promise<Look> {
   const { config, address, names, packed, images, state, auth0, google, neon } = options;
@@ -149,7 +151,14 @@ export async function look(options: LookOptions): Promise<Look> {
     const client = tenant.clients.find((c) => c.client_id === grant.client_id);
     return client !== undefined && registeredItself(client) ? [`the app ${shownReason(client.name)}, ${client.client_id}, registered itself and has a grant on ${grant.audience}. Delete the app in Auth0.`] : [];
   });
-  if (waysIn.length > 0) throw new WayIn(`Apps that nobody vouched for can get a token for the service:\n${waysIn.map((w) => `- ${w}`).join('\n')}`);
+  waysIn.push(...(await unknownInTokenPath(options, saved.auth0)));
+  if (waysIn.length > 0) {
+    throw new WayIn(
+      `A stranger could get in:\n${waysIn.map((w) => `- ${w}`).join('\n')}\n` +
+        "This run sets nothing up. Access that this run was to take away may still be in Auth0, and the next apply that gets as far as setting up Auth0 takes it away before the service can open. " +
+        'Give an option such as --remake or --accept-client again then.',
+    );
+  }
 
   const clients = await NamedClients.look({
     config, address, scopes: options.description.scopes, state, auth0, report: options.report, adopt: options.adopt, accept: options.acceptClients,
@@ -186,6 +195,35 @@ export async function look(options: LookOptions): Promise<Look> {
     oldImageRegions: saved.google.keys(IMAGES).filter((region) => region !== config.google.region) as Region[],
     service: inGoogle.service, runningImage, caps: inGoogle.caps, neonProjectId: inNeon.projectId, clients,
   };
+}
+
+/**
+ * Rules, Hooks and Actions that are neither the setup's nor in
+ * auth0.known-items. A list that can't be read is left to the read-back,
+ * which fails the run for it.
+ */
+async function unknownInTokenPath({ config, names, auth0 }: LookOptions, saved: SavedState): Promise<string[]> {
+  const listed = async <T>(read: () => Promise<readonly T[] | undefined>): Promise<readonly T[]> => {
+    try {
+      return (await read()) ?? [];
+    } catch (error) {
+      if (error instanceof VendorError) return [];
+      throw error;
+    }
+  };
+  const recorded = ['auth0_action.post_login', 'auth0_action.credentials_exchange'].map((address) => saved.attributes(address)?.['id']);
+  const isOurs = ({ id, name }: Auth0Binding['action']): boolean => recorded.includes(id) || name === names.postLogin || name === names.credentialsExchange;
+  const [rules, hooks, ...bound] = await Promise.all([
+    listed(() => auth0.enabledRules()), listed(() => auth0.enabledHooks()), listed(() => auth0.bindings('post-login')), listed(() => auth0.bindings('credentials-exchange')),
+  ]);
+  const running = [
+    ...rules.map((rule) => ({ ...rule, kind: 'Rule' })),
+    ...hooks.map((hook) => ({ ...hook, kind: 'Hook' })),
+    ...bound.flat().filter(({ action }) => !isOurs(action)).map(({ action }) => ({ ...action, kind: 'Action' })),
+  ];
+  return running
+    .filter(({ id }) => !config.auth0.knownItems.includes(id))
+    .map(({ kind, id, name }) => `the ${kind} ${name ?? '(no name)'}, ${id}, runs while Auth0 makes a token, and is neither the setup's nor in auth0.known-items. Turn it off in Auth0, or list its ID there if you know what it does.`);
 }
 
 const refusal = (reasons: readonly string[]) => refused(`Refused, and nothing was changed:\n${reasons.map((r) => `- ${r}`).join('\n')}`);

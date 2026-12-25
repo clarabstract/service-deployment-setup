@@ -278,7 +278,7 @@ export class FakeAuth0 {
     if (!url.pathname.startsWith('/api/v2/')) return json(404, {});
     if (!this.tokens.includes((headers.get('authorization') ?? '').slice(7))) return json(401, {});
     const [kind, id, more] = url.pathname.slice('/api/v2/'.length).split('/').map(decodeURIComponent) as [string, string?, string?];
-    if (this.faults.readFails !== '' && url.pathname.includes(this.faults.readFails) && method === 'GET') return json(403, { errorCode: 'insufficient_scope' });
+    if (this.faults.readFails !== '' && `${url.pathname}${decodeURIComponent(url.search)}`.includes(this.faults.readFails) && method === 'GET') return json(403, { errorCode: 'insufficient_scope' });
     if (kind === 'hooks' && this.faults.hooksNotAllowed) {
       return json(403, { statusCode: 403, error: 'Forbidden', message: 'Feature is deprecated to read-only.', errorCode: 'hooks_not_allowed' });
     }

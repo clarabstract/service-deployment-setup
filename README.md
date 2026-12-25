@@ -159,8 +159,9 @@ service-deployment-setup confirm-client my-service.yaml https://client.example.c
 - To end a client's access, take its name out of the config and run `apply`.
 - The first named client turns two settings on for the whole Auth0 tenant. They go
   off again once no service's client is left in the tenant. While a client is named
-  that doesn't have to be accepted first, `apply` refuses to run if the tenant has
-  an enabled Rule, since Auth0 then refuses these clients.
+  that doesn't have to be accepted first, `apply` refuses to run if a Rule in
+  `auth0.known-items` is enabled, since Auth0 then refuses these clients. An enabled
+  Rule that isn't listed there closes the service, with or without named clients.
 - For a client that returns to `localhost` or another loopback address, read the
   warning `apply` prints before you name it.
 
