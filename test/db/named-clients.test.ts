@@ -639,7 +639,7 @@ test('confirm-client asks for an apply first when something is off', async () =>
   fails(await w.confirmClient(CHAT), 2, /not its 401/);
   w.service()!.ingress = OPEN;
   w.configure({ clients: [CHAT, LOCAL] });
-  fails(await w.confirmClient(LOCAL), 2, /No apply has given/);
+  fails(await w.confirmClient(LOCAL), 2, /didn't name/);
   assert.equal(w.snapshot(), before);
   w.auth0.named(CHAT)!['callbacks'].push('https://evil.example/cb');
   fails(await w.confirmClient(CHAT), 2, /evil\.example/);
@@ -870,13 +870,103 @@ test('a look at a client’s access that fails in step 3 is left to step 4', asy
   assert.equal(grantsOf(w, CHAT).length, 1);
 });
 
-test('a loopback client without a record loses its access while the confirmation is off', async () => {
+test('a loopback client without a record is cut off while the confirmation is off, and must then be accepted', async () => {
   const w = await named(LOCAL);
+  for (const settingIsOff of [false, true]) {
+    rmSync(`${w.stateDir}/clients.json`);
+    w.auth0.settings[CONFIRM] = true;
+    w.auth0.agree(id(w, LOCAL), OWNER, w.audience());
+    if (settingIsOff) w.auth0.settings[SUPPORTED] = false;
+    const result = fails(await w.apply(), 5, /is set not to ask people to confirm/, /WARNING: there was no record of the client/);
+    assert.match(result.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*may have been lost, and its access was taken away while/);
+    assert.match(result.out, /WARNING: there was no record of the client/);
+    assert.deepEqual([grantsOf(w, LOCAL).length, w.auth0.agreements.length], [0, 0]);
+    assert.match(w.clientRecord(LOCAL).mustBeAccepted, /its access was taken away while Auth0/);
+    assert.equal(w.auth0.settings[SUPPORTED], !settingIsOff);
+    for (const confirmationIsOff of [true, false]) {
+      w.auth0.settings[CONFIRM] = confirmationIsOff;
+      assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED[^\n]*its access was taken away while/);
+      assert.equal(grantsOf(w, LOCAL).length, 0);
+    }
+    w.auth0.settings[CONFIRM] = true;
+    fails(await w.apply('--accept-client', LOCAL), 3);
+    w.auth0.settings[CONFIRM] = false;
+    w.answers = ['yes'];
+    ok(await w.apply('--accept-client', LOCAL));
+    assert.equal(grantsOf(w, LOCAL).length, 1);
+  }
+});
+
+test('a client without a record that isn’t as it has to be loses the grant it has', async () => {
+  const w = await named(CHAT);
   rmSync(`${w.stateDir}/clients.json`);
-  w.auth0.settings[CONFIRM] = true;
-  const result = fails(await w.apply(), 5, /is set not to ask people to confirm/);
-  assert.match(result.out, /WARNING: there was no record of the client \S+ in .* once it has access again/);
-  assert.equal(grantsOf(w, LOCAL).length, 0);
+  const client = w.auth0.named(CHAT)!;
+  client['callbacks'].push('https://elsewhere.example.org/cb');
+  fails(await w.apply(), 5, /return addresses in Auth0/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+  assert.match(w.clientRecord(CHAT).mustBeAccepted, /because it wasn't as it has to be/);
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', CHAT));
+
+  // A description that only can't be read cuts nobody off.
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.documents.delete(CHAT);
+  fails(await w.apply(), 2);
+  assert.equal(grantsOf(w, CHAT).length, 1);
+  w.auth0.publish(CHAT);
+
+  // One the last apply doesn't name isn't marked, and is refused from then on.
+  rmSync(`${w.stateDir}/last-apply.json`);
+  w.auth0.named(CHAT)!['callbacks'].push('https://elsewhere.example.org/cb');
+  fails(await w.apply(), 5, /return addresses in Auth0/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+  fails(await w.apply(), 3, /isn't as it has to be/);
+});
+
+test('confirm-client doesn’t check a client that the last passed apply doesn’t name', async () => {
+  const w = await named(LOCAL);
+  w.configure({ clients: [LOCAL, CHAT] });
+  // It gives the grant, and fails later on.
+  w.auth0.faults.readFails = '/hooks';
+  fails(await w.apply(), 5);
+  w.auth0.faults.readFails = '';
+  assert.equal(grantsOf(w, CHAT).length, 1);
+  w.auth0.agree(id(w, CHAT), OWNER, w.audience());
+  const before = JSON.stringify([w.record('clients.json'), w.auth0.grants, w.auth0.agreements]);
+  fails(await w.confirmClient(CHAT), 2, /didn't name/, /may have access here already/);
+  assert.equal(JSON.stringify([w.record('clients.json'), w.auth0.grants, w.auth0.agreements]), before);
+
+  ok(await w.apply());
+  agreeing(w, CHAT);
+  w.answers = ['other host', 'sure'];
+  fails(await w.confirmClient(CHAT), 5);
+  rmSync(`${w.stateDir}/clients.json`);
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+});
+
+test('a run that can’t delete the old grant of a client without a record claims nothing was accepted', async () => {
+  const w = await named(CHAT);
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.agree(id(w, CHAT), SECOND, w.audience());
+  w.auth0.faults.clientGrantsStay = true;
+  fails(await w.apply(), 5, /WARNING: there was no record of the client/, /couldn't be taken away/);
+  assert.deepEqual([w.clientRecord(CHAT).state, w.clientRecord(CHAT).description, w.clientRecord(CHAT).mustBeAccepted], ['started', null, null]);
+  w.auth0.faults.clientGrantsStay = false;
+  const [old] = grantsOf(w, CHAT);
+  ok(await w.apply());
+  assert.notEqual(grantsOf(w, CHAT)[0]!['id'], old!['id']);
+  assert.equal(w.auth0.agreements.length, 0);
+
+  // The description changes after such a stop: it isn't taken on under the old one.
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.faults.clientGrantsStay = true;
+  fails(await w.apply(), 5);
+  w.auth0.faults.clientGrantsStay = false;
+  w.auth0.publish(CHAT, { name: 'Another' });
+  fails(await w.apply(), 5, /its name in Auth0/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
 });
 
 test('a run that stops loses neither the warning of a lost record nor who took the grant', async () => {
@@ -915,4 +1005,16 @@ test('a refused change of grant types alone isn’t taken for a registered one',
   w.auth0.faults.registerFails = false;
   ok(await w.apply());
   assert.equal(grantsOf(w, CHAT).length, 1);
+});
+
+test('--adopt warns of a lost record before it writes one', async () => {
+  const w = await named(CHAT);
+  rmSync(w.stateDir, { recursive: true });
+  w.answers = ['yes'];
+  // The first thing step 4 does fails, after the yes.
+  w.auth0.faults.settingsFail = true;
+  w.auth0.settings[SUPPORTED] = false;
+  const result = await w.apply('--adopt');
+  assert.notEqual(result.code, 0);
+  assert.match(result.err, /WARNING: there was no record of the client/);
 });

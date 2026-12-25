@@ -43,10 +43,14 @@ async function check(config: Config, state: StateDir, client: string, world: Wor
   if (record !== undefined && record.mustBeAccepted !== null) {
     throw badInput(`${client} must be accepted: ${record.mustBeAccepted}. Run apply with --accept-client ${client} first. An apply without it takes away any access the client has left.`);
   }
-  if (last === undefined || dependsOn(last.config) !== dependsOn(config)) {
+  const isForThis = last !== undefined && dependsOn(last.config) === dependsOn(config);
+  // A failed check may only be of a client the last apply names: that is what shows it, if the client's record is lost.
+  if (!isForThis || !(last.config.service.namedClients ?? []).includes(client)) {
     const mayHaveAccess = record?.state === 'unproven' || record?.state === 'proven';
     throw badInput(
-      'No apply for this config, as it is now, has passed every check it can make without calling the service since one last found a way in for a stranger. Run apply first.' +
+      (isForThis
+        ? `The last apply that passed every check it can make without calling the service didn't name ${client}. Run apply first.`
+        : 'No apply for this config, as it is now, has passed every check it can make without calling the service since one last found a way in for a stranger. Run apply first.') +
         (mayHaveAccess ? ' The client may have access here already. To take it away, stop naming it in the config and run apply.' : ''),
     );
   }

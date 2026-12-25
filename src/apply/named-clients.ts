@@ -310,9 +310,9 @@ export class NamedClients {
     }
     if (loopback(client?.callbacks, description?.callbacks)) refusals.push(unconfirmedText);
     const namedAgain = record?.state === 'being removed' && client !== undefined && (its.length > 0 || (await this.#mayHaveAgreements(client.client_id)));
-    const hasLoopbackAccess = its.length > 0 && loopback(client?.callbacks);
     const rest = { ...base, ...(description === undefined ? {} : { description }), namedAgain };
-    if ((namedAgain || hasLoopbackAccess) && input.length + refusals.length > 0) return { ...rest, action: 'cut off', problems: [...input, ...refusals] };
+    // Not for a description alone that can't be read: that says nothing of the client.
+    if ((namedAgain && input.length > 0) || ((namedAgain || its.length > 0) && refusals.length > 0)) return { ...rest, action: 'cut off', problems: [...input, ...refusals] };
     this.#input.push(...input);
     this.#refusals.push(...refusals);
     return { ...rest, action: 'connect', clearFirst: its.length > 0 || namedAgain };
@@ -386,7 +386,7 @@ export class NamedClients {
     const { auth0, report, waiting, state } = this.#o;
     const setting: ClientSetting = 'client_id_metadata_document_supported';
     // The records written now are all that the next run sees, if this one is refused.
-    if (!this.#o.adopt) this.#warnOfLostRecords(this.#unread);
+    this.#warnOfLostRecords(this.#unread);
     for (const address of this.#unread) this.#note(address, [setting], state.client(address)?.state === 'being removed');
     // Before the call, which can fail after Auth0 has done it.
     this.#turnedOnForPreview = true;
@@ -457,6 +457,7 @@ export class NamedClients {
   /** Right after the owner's `yes`, so that a run that stops can't lose any of it. */
   recordAdoption(): void {
     const { state } = this.#o;
+    this.#warnOfLostRecords();
     for (const { address, client, adopted, held, description } of this.#plans) {
       const common = { address, date: this.#date(), clientId: client?.client_id ?? null, settings: [] };
       if (adopted === 'held') state.writeClient({ ...common, state: 'started', description: null, mustBeAccepted: held! });
@@ -497,7 +498,7 @@ export class NamedClients {
   /** What stdout has right after the stub's line. */
   get mustBeAccepted(): readonly string[] {
     return this.#plans.flatMap((plan) => {
-      if (plan.action !== 'hold' && (plan.action !== 'accept' || this.#news.has(plan.address))) return [];
+      if (plan.action !== 'hold' && !this.#isMarked(plan) && (plan.action !== 'accept' || this.#news.has(plan.address))) return [];
       const why = plan.held ?? this.#o.state.client(plan.address)?.mustBeAccepted;
       if (why == null) return [];
       return [`The client ${plan.address} MUST BE ACCEPTED, and gets no access until then: ${why}. To give it access, run apply with --accept-client ${plan.address}.`];
@@ -506,7 +507,14 @@ export class NamedClients {
 
   /** Whether this service has or is to have a client by address that people may sign in through. */
   get needsSettings(): boolean {
-    return this.#plans.some((plan) => plan.action === 'connect' || plan.action === 'accept' || plan.action === 'cut off');
+    return this.#live.length > 0;
+  }
+  get #live(): Plan[] {
+    return this.#plans.filter((plan) => plan.action === 'connect' || plan.action === 'accept' || (plan.action === 'cut off' && !this.#isMarked(plan)));
+  }
+  /** Whether this run cut it off and then recorded that it must be accepted. */
+  #isMarked({ action, address }: Plan): boolean {
+    return action === 'cut off' && this.#o.state.client(address)?.mustBeAccepted != null;
   }
 
   /** Gives undefined once it is gone, and otherwise why it may not be. */
@@ -525,6 +533,23 @@ export class NamedClients {
     return undefined;
   }
 
+  /**
+   * A client cut off that had no record when the run started, though the last
+   * `apply` named it. Only once its access is gone: marked sooner, the next
+   * run would hold it back and end well over access that is still there.
+   */
+  #mark({ address, client, problems = [] }: Plan): void {
+    const { state } = this.#o;
+    const record = state.client(address);
+    // A preview may have started one in this run.
+    if (record !== undefined && (record.state !== 'started' || record.mustBeAccepted !== null)) return;
+    const why = problems.some((problem) => problem.includes(CONFIRMATION_IS_OFF)) ? 'while Auth0 was set not to ask for the confirmation' : "because it wasn't as it has to be";
+    state.writeClient({
+      address, date: this.#date(), clientId: client!.client_id, state: 'started', description: null, settings: record?.settings ?? [],
+      mustBeAccepted: `there was no record of it, so a failed confirm-client may have been lost, and its access was taken away ${why}`,
+    });
+  }
+
   /** Ends the run over access that may be left. The service is closed if any of it was seen: a check that couldn't run closes nothing. */
   #endOver(left: readonly AccessLeft[]): void {
     if (left.length === 0) return;
@@ -538,7 +563,11 @@ export class NamedClients {
     return this.#seenAgreements.has(clientId) || this.#tenant.grants.some((grant) => grant.client_id === clientId);
   }
 
-  /** Says of clients the last `apply` named, or that --adopt takes on, that they had no record. Before anything is recorded of them. */
+  /**
+   * Says of clients the last `apply` named, or that --adopt takes on, that
+   * they had no record. Before anything is recorded of them, and on stderr
+   * at once too, since stdout waits for the stub's line.
+   */
   #warnOfLostRecords(only?: ReadonlySet<string>): void {
     const { state, report } = this.#o;
     for (const { address, action, adopted, held } of this.#plans) {
@@ -546,10 +575,9 @@ export class NamedClients {
       if (action === 'remove' || held !== undefined || !(isLost || (adopted !== undefined && action !== 'cut off'))) continue;
       if (this.#warnedOf.has(address) || only?.has(address) === false) continue;
       this.#warnedOf.add(address);
-      report.line(
-        `WARNING: there was no record of the client ${address} in ${state.folder}. If it had failed confirm-client, that was lost with the record. ` +
-          `Run confirm-client for it ${action === 'cut off' ? 'once it has access again' : 'now'}.`,
-      );
+      const text = `WARNING: there was no record of the client ${address} in ${state.folder}. If it had failed confirm-client, that was lost with the record.${action === 'cut off' ? '' : ' Run confirm-client for it now.'}`;
+      report.doing(text);
+      report.line(text);
     }
   }
 
@@ -558,14 +586,12 @@ export class NamedClients {
     const { auth0, state, report } = this.#o;
     this.#warnOfLostRecords();
     // Before all else, so that a run that stops can't lose that it must be accepted.
-    for (const { address, action, held, client, description } of this.#plans) {
+    for (const { address, action, held, client } of this.#plans) {
       if (state.client(address) !== undefined) continue;
-      const common = { address, date: this.#date(), clientId: client?.client_id ?? null, settings: [] };
-      if (held !== undefined) state.writeClient({ ...common, state: 'started', description: null, mustBeAccepted: held });
-      // Its old grant goes below. The next run mustn't take that for a sign of a failed check, if this one stops before the new grant.
-      else if (action === 'connect' && client !== undefined && description !== undefined && this.#lostRecord.has(address)) {
-        state.writeClient({ ...common, state: 'unproven', description, mustBeAccepted: null });
-      }
+      const common = { address, date: this.#date(), clientId: client?.client_id ?? null, state: 'started', description: null, settings: [] } as const;
+      if (held !== undefined) state.writeClient({ ...common, mustBeAccepted: held });
+      // Its old grant goes next. The next run mustn't take that for a sign of a failed check, if this one stops before the new grant.
+      else if ((action === 'connect' || action === 'accept') && client !== undefined && this.#hadAccessHere(client.client_id)) state.writeClient({ ...common, mustBeAccepted: null });
     }
     for (const { address, action } of this.#plans) {
       const record = state.client(address);
@@ -579,6 +605,7 @@ export class NamedClients {
       if (record?.state === 'proven' && plan.action !== 'hold') state.writeClient({ ...record, state: 'unproven' });
       const still = await this.#takeAway(plan);
       if (still !== undefined) left.push(still);
+      else if (plan.action === 'cut off' && this.#lostRecord.has(plan.address)) this.#mark(plan);
       else if (plan.oddGrant !== undefined) {
         report.line(`The client ${plan.address} ${plan.oddGrant}. Its grant is made afresh, so everyone has to agree to the client again, and confirm-client is needed again.`);
       }
@@ -636,7 +663,7 @@ export class NamedClients {
   /** The last part of step 4 that writes: registers, takes on and accepts, once the service's API is there. */
   async connect(): Promise<void> {
     const { auth0, state, report } = this.#o;
-    const live = this.#plans.filter((plan) => plan.action === 'connect' || plan.action === 'accept' || plan.action === 'cut off');
+    const live = this.#live;
     if (live.length === 0) return;
     const now = await this.#settingsNow();
     const off = (Object.keys(now) as ClientSetting[]).filter((setting) => !now[setting]);
@@ -723,7 +750,7 @@ export class NamedClients {
       await this.#give(address, client.client_id, description);
     }
     if (isNew) this.#news.set(address, 'registered');
-    else if (!isRecorded || adopted === 'taken on' || this.#lostRecord.has(address)) this.#news.set(address, 'taken on');
+    else if (!isRecorded || adopted === 'taken on') this.#news.set(address, 'taken on');
   }
 
   async #acceptOne(plan: Plan): Promise<void> {

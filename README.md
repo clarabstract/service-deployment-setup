@@ -144,7 +144,8 @@ service:
 ```
 
 `apply` shows what the description says and registers the client with Auth0. Then
-check it, once for each client. You need a browser and the client itself:
+once an `apply` that names it has passed, check it, once for each client. You need a
+browser and the client itself:
 
 ```
 service-deployment-setup confirm-client my-service.yaml https://client.example.com/oauth/client
