@@ -1085,3 +1085,27 @@ finding:connection-never-put-right:
     - spec/cli.md:708-712
   date: 2026-12-24
   of: 9LjxdK2KrdBv6UQg
+finding:failed-check-of-new-client-not-covered:
+  origin: specialist
+  specialist: security
+  decision: confirm-client ends with code 2 for a client that the config of the last passed apply does not name. The contract gets that reason in exit code 2.
+  why: Then a failed check exists only for clients the lost-record rule already covers, with no new state and no second write.
+  checked: cli.md client records and code 2, client-check.ts, state-dir.ts, apply.ts, by reading
+  date: 2026-12-24
+  of: -QvncYOx39_NS3Z3
+finding:lost-record-loopback-keeps-grant:
+  origin: specialist
+  specialist: security
+  decision: Its access is cut off with code 5. Once that reads back as gone it gets a started record that must be accepted, with the true reason, and no tenant setting is turned on for it. The contract gets a sentence for the record.
+  why: The setup took the grant itself, but a failed check may still have been lost, and with no record a tenant setting that is off would let the next run give access with no yes.
+  checked: "cli.md, #judgeNamed, clear, connect and #note in named-clients.ts, by reading"
+  date: 2026-12-24
+  of: kSILQid0kBvQWR23
+finding:lost-record-run-that-stops:
+  origin: specialist
+  specialist: security
+  decision: The warning comes first, on stderr at once too, and before recordAdoption writes. The record written before the old grant goes is started, never unproven. The contract gets that moment for a started record.
+  why: An unproven record beside the old grant would pass as accepted if the run stops, so old agreements would live on.
+  checked: cli.md client records, clear, connect, recordAdoption, report.ts and apply.ts, by reading
+  date: 2026-12-24
+  of: 9dtQWayIWBQkNfsp
