@@ -1109,3 +1109,27 @@ finding:lost-record-run-that-stops:
   checked: cli.md client records, clear, connect, recordAdoption, report.ts and apply.ts, by reading
   date: 2026-12-24
   of: 9dtQWayIWBQkNfsp
+finding:started-record-hides-lost-one:
+  origin: specialist
+  specialist: security
+  decision: A client cut off without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted. What a preview wrote no longer matters.
+  why: The setup writes an unproven record before it makes a grant, so a grant beside no record, or a started one, already shows that the earlier record was lost or that somebody else made it.
+  checked: cli.md on the client records and access taken away, and named-clients.ts, apply.ts and client-check.ts, by reading
+  date: 2026-12-24
+  of: IsFiy75xqvXQPzfB
+finding:adopt-cut-off-leaves-no-record:
+  origin: specialist
+  specialist: security
+  decision: A client cut off without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted. With --adopt it is written right after the yes.
+  why: With a record, a client whose name is taken out is removed like any other. The yes was to its losing its access.
+  checked: cli.md on the client records and access taken away, and named-clients.ts, apply.ts and client-check.ts, by reading
+  date: 2026-12-24
+  of: 8X1NbUla24yj0Qdh
+finding:failed-cut-off-leaves-no-record:
+  origin: specialist
+  specialist: security
+  decision: A client cut off without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted. It is there before the grant is touched.
+  why: Taking the name out then removes the client, and its grant isn't an unknown one.
+  checked: cli.md on the client records and access taken away, and named-clients.ts, apply.ts and client-check.ts, by reading
+  date: 2026-12-24
+  of: 5cbxPNv3Q_--JAmh
