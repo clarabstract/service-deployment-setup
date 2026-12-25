@@ -375,7 +375,7 @@ writes.the failed sign-in record:
 writes.the client records:
   origin: specialist
   specialist: security
-  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted; also held back when its record alone is lost and the last apply named it; a started record comes before an old grant goes"
+  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted; also held back when its record alone is lost and the last apply named it; a started record comes before an old grant goes; also held back when its access is taken away without an accepted description"
   why: "a stopped run must lose neither what the owner accepted nor that a client failed"
   checked:
     - spec/cli.md
@@ -384,7 +384,7 @@ writes.the client records:
 "writes.clients registered by address, with --adopt":
   origin: specialist
   specialist: security
-  decision: "S3 (b), S9, T8 and the last answer: a named client without its grant, or seen to be wrong, must be accepted; an unnamed one with a grant loses it"
+  decision: "S3 (b), S9, T8 and the last answer: a named client without its grant, or seen to be wrong, must be accepted; an unnamed one with a grant loses it; one cut off gets its record before its access goes too"
   why: "a failed check takes the grant away, so a missing grant is the only trace left of one when the records are lost"
   checked:
     - spec/cli.md
@@ -433,7 +433,7 @@ writes.the client records:
 "writes.a named client's access taken away":
   origin: specialist
   specialist: security
-  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last; the service closes only over access the run has seen; a grant changed by hand or gone is made afresh, with the client unproven, and doesn't fail the run; one cut off without a record must be accepted if the last apply named it"
+  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last; the service closes only over access the run has seen; a grant changed by hand or gone is made afresh, with the client unproven, and doesn't fail the run; one cut off without an accepted description must be accepted, by a record written before its access goes, unless it was named again during its removal"
   why: "a run that stops in between must not lose what the client had or give it back"
   checked:
     - spec/cli.md

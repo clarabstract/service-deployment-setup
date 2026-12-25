@@ -541,38 +541,39 @@ run, as code `3` says.
   record goes last, once the removal has finished. A client with the
   recorded address but another ID in Auth0 counts as one that is gone
   from Auth0 and was registered again. A client must be accepted once
-  it has failed `confirm-client`, when `--adopt` holds it back, or
-  when an `apply` without `--adopt` finds it in the tenant with no
-  record and no grant on this service's API while the config of the
-  last `apply` in `state-dir`, or the addresses kept from it, names
-  it, since a failed check may have been lost with its record. A name
-  taken out and put back before an `apply` has passed without it
-  counts so too. Such a client counts as one that must be accepted
-  from the moment step 3 finds it. Its record, like the one `--adopt`
-  writes for a client held back, is written first in step 4. If the
-  last `apply` names a client without a record that has its grant, or
-  that isn't in the tenant, stdout warns as with `--adopt` that an
-  earlier failed check may have been lost. The need to be accepted
-  stands whether the client is still in Auth0, gone from it or
-  registered again by another service, and while it stands no `apply`
-  registers the client or makes it a grant. While a client that must
-  be accepted is still named, nothing about its own description,
-  settings or record, or its being gone from Auth0, ends an `apply`
-  with code `2`, `3` or `5`, since it gets no access. What access it
-  still has here is taken away in step 4, and the run fails only if
-  that can't be done or can't be read back. Its record keeps its
-  state. This changes nothing about what is refused in the config,
-  such as a client named for the membership service, about what holds
-  for every app in the tenant, such as one that registered itself, or
-  about a run given `--accept-client` for the client. Only
-  `--accept-client` ends the need to be accepted, once the client has
-  been read back as the owner accepted it and before its grant is
-  made, so that a run that fails sooner leaves it standing, or a
-  removal that has finished: when the record of a client that failed
-  goes, stdout says that the failure is forgotten with it. With
-  `--accept-client`, one write ends the need and makes the record
-  unproven, with the accepted description and the client's ID. Naming
-  the client again before then ends nothing.
+  it has failed `confirm-client`, when `--adopt` holds it back, when
+  its access is taken away without an accepted description, as a named
+  client's access taken away says, or when an `apply` without
+  `--adopt` finds it in the tenant with no record and no grant on this
+  service's API while the config of the last `apply` in `state-dir`,
+  or the addresses kept from it, names it, since a failed check may
+  have been lost with its record. A name taken out and put back before
+  an `apply` has passed without it counts so too. Such a client counts
+  as one that must be accepted from the moment step 3 finds it. Its
+  record, like the one `--adopt` writes for a client held back, is
+  written first in step 4. If the last `apply` names a client without
+  a record that has its grant, or that isn't in the tenant, stdout
+  warns as with `--adopt` that an earlier failed check may have been
+  lost. The need to be accepted stands whether the client is still in
+  Auth0, gone from it or registered again by another service, and
+  while it stands no `apply` registers the client or makes it a grant.
+  While a client that must be accepted is still named, nothing about
+  its own description, settings or record, or its being gone from
+  Auth0, ends an `apply` with code `2`, `3` or `5`, since it gets no
+  access. What access it still has here is taken away in step 4, and
+  the run fails only if that can't be done or can't be read back. Its
+  record keeps its state. This changes nothing about what is refused
+  in the config, such as a client named for the membership service,
+  about what holds for every app in the tenant, such as one that
+  registered itself, or about a run given `--accept-client` for the
+  client. Only `--accept-client` ends the need to be accepted, once
+  the client has been read back as the owner accepted it and before
+  its grant is made, so that a run that fails sooner leaves it
+  standing, or a removal that has finished: when the record of a
+  client that failed goes, stdout says that the failure is forgotten
+  with it. With `--accept-client`, one write ends the need and makes
+  the record unproven, with the accepted description and the client's
+  ID. Naming the client again before then ends nothing.
   @spec(framework-runtime:requirements.deploy.connects-by-address)
 - `clients registered by address, with --adopt`: what `--adopt` makes
   of them when this service has no record of them. A named client that
@@ -598,8 +599,8 @@ run, as code `3` says.
   registered it by address. The list shown before the `yes` says of
   each such client that it has access now, that the config doesn't
   name it, that its access will be taken away, and whether the client
-  itself will be deleted. The records of a client held back or no
-  longer named, one started that must be accepted and one being
+  itself will be deleted. The records of a client held back, cut off
+  or no longer named, one started that must be accepted and one being
   removed, hold the client's address, its ID in Auth0, the date and
   the reason, and no description. A client held back counts as one
   that must be accepted from the moment step 3 finds it. The records
@@ -782,9 +783,9 @@ run, as code `3` says.
   `5`, unless the client must be accepted, until the client is put
   right, as `--accept-client` does, or is no longer named. For a
   client without an accepted description only the run that takes its
-  access away ends so, and later ones as Exit code `3` says. And it
-  does it when a client that may return to a loopback address has a
-  grant, on the old API too while a run with `--new-api` hasn't
+  access away ends so, and later ones go as the client records say.
+  And it does it when a client that may return to a loopback address
+  has a grant, on the old API too while a run with `--new-api` hasn't
   deleted it, and Auth0 is set not to ask for the confirmation, as
   Auth0: tenant settings says. A run with `--new-api` then makes it no
   grant on the new API either. That run ends with code `5`, and later
@@ -792,23 +793,23 @@ run, as code `3` says.
   confirmation on again or stops naming the client, and stderr gives
   both ways. In these two cases a proven record is set to unproven
   before the grant is deleted, and any other keeps its state. A client
-  without a record that the last `apply` names gets one once its
-  access is read back as gone: it must then be accepted, since a
-  failed check may have been lost, and this run still ends with code
-  `5`. Neither case is for a client that must be accepted, which the
-  end of this item covers. Once such a client reads back as it should,
-  the next `apply` makes its grant again, unless it must be accepted.
-  If the client is as it should be and only its grant here is missing
-  or isn't as Auth0: the grants has it, as after an edit in Auth0's
-  dashboard, `apply` takes the access away in the same way, a proven
-  record set to unproven first, and makes the grant afresh in the same
-  run, with `--new-api` on the new API only. That doesn't fail the
-  run. It isn't done for a client that must be accepted, nor for one
-  that may return to a loopback address while Auth0 is set not to ask
-  for the confirmation: those get no grant, and what this item says of
-  them holds. stdout says how the grant differed, that everyone has to
-  agree again, and that `confirm-client` is needed again.
-  `confirm-client` takes the access of a client that fails, and
+  without an accepted description, unless it was named again during
+  its removal, first gets a started record that it must be accepted,
+  since a failed check may have been lost. This run still ends with
+  code `5`. Neither case is for a client that must be accepted, which
+  the end of this item covers. Once such a client reads back as it
+  should, the next `apply` makes its grant again, unless it must be
+  accepted. If the client is as it should be and only its grant here
+  is missing or isn't as Auth0: the grants has it, as after an edit in
+  Auth0's dashboard, `apply` takes the access away in the same way, a
+  proven record set to unproven first, and makes the grant afresh in
+  the same run, with `--new-api` on the new API only. That doesn't
+  fail the run. It isn't done for a client that must be accepted, nor
+  for one that may return to a loopback address while Auth0 is set not
+  to ask for the confirmation: those get no grant, and what this item
+  says of them holds. stdout says how the grant differed, that
+  everyone has to agree again, and that `confirm-client` is needed
+  again. `confirm-client` takes the access of a client that fails, and
   `apply` takes what is left of the access of any client that must be
   accepted. Once that is read back as gone, it doesn't fail the run.
   If a run has seen a grant or an agreement of a client whose access

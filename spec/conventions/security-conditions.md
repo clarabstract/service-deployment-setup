@@ -1410,6 +1410,12 @@ Must not: "Leave an `unproven` record beside a grant that this plain `apply` was
 
 **Accepted limit.** "If `--adopt` holds a client, that run fails before it passes, and clients.json is then lost again, a later `apply` can miss the hold. That takes two separate losses, so I add no rule for it."
 
+**Withdrawn on 2026-12-24: when a client that is cut off is marked.** Under "A client without a record whose access is taken away" above, the quoted text no longer holds, nor do two of its must-nots: "Mark the client before its access is gone, since that would turn the `5` into a `0`" and "Mark a client that has a record, or one the last `apply` doesn't name". "Give the grant back without `--accept-client`" still holds. In their place:
+
+> A client without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted, since a failed check may have been lost. This run still ends with code `5`.
+
+The setup always writes an unproven record before it makes a grant. So a grant beside no record, or beside only a started one, already shows that the earlier record was lost or that somebody else made the grant, whether or not the last `apply` names the client. Must not: "Mark a client that has an accepted description, or one being removed. Mark a client that is to be connected or accepted because the setup took its old grant. End the run that cuts a client off with anything but `5`. Take access away before the marked record is written, or write that record before the warning is out. Treat the `yes` to `--adopt` as accepting a client that is cut off."
+
 ## The membership Action (for the pass that adds it)
 
 13. The setup turns off Auth0's verification-link email on signup, or the Action ignores its result. The setup owns the password rules, brute-force protection and each connection's scopes.
