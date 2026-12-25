@@ -143,8 +143,8 @@ service:
   is-membership-service: false
 ```
 
-`apply` shows what the description says and registers the client with Auth0. Then
-once an `apply` that names it has passed, check it, once for each client. You need a
+`apply` shows what the description says and registers the client with Auth0.
+Once an `apply` that names it has passed, check it, once for each client. You need a
 browser and the client itself:
 
 ```
