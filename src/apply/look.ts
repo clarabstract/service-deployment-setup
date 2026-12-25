@@ -1,9 +1,11 @@
 import type { Address } from '../address.ts';
-import { GOOGLE_SIGN_IN, appsOnGoogle, googleOptionProblems, isGoogleSignIn, openToThirdParties, readConnections } from '../auth0/connections.ts';
+import { GOOGLE_SIGN_IN, appsOnGoogle, googleOptionProblems, isGoogleSignIn, readConnections } from '../auth0/connections.ts';
+import { registeredItself } from '../auth0/named-clients.ts';
 import { REGIONS, type Config, type Region } from '../config.ts';
 import type { ImportTarget, RootName } from '../infrastructure/infrastructure.ts';
 import { readSavedState, type SavedState } from '../infrastructure/saved-state.ts';
 import type { Names } from '../names.ts';
+import type { Report } from '../report.ts';
 import { badInput, refused } from '../setup-error.ts';
 import type { Secrets } from '../secrets.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
@@ -12,8 +14,10 @@ import type { Auth0Api, Auth0Client, Auth0Management } from '../vendors/auth0.ts
 import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
 import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
+import { NamedClients, isByAddress, type Tenant } from './named-clients.ts';
 import type { ServiceImages } from './service-images.ts';
 import { withCredential } from './vendors.ts';
+import { WayIn } from './way-in.ts';
 
 const FREE = { actions: 5, apps: 10, apis: 10, secretVersions: 6, imageBytes: 500_000_000 } as const;
 
@@ -54,6 +58,7 @@ export interface Look {
   readonly oldImageRegions: readonly Region[];
   readonly caps: readonly SpendCap[] | 'unknown';
   readonly neonProjectId: string | undefined;
+  readonly clients: NamedClients;
 }
 
 export interface LookOptions {
@@ -73,6 +78,10 @@ export interface LookOptions {
   readonly neon: Neon;
   readonly newApi: boolean;
   readonly adopt: boolean;
+  readonly acceptClients: ReadonlySet<string>;
+  readonly report: Report;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly now: () => number;
 }
 
 export const identityOf = (config: Config, names: Names): Record<string, string> => ({
@@ -98,7 +107,8 @@ export const IMAGES = 'google_artifact_registry_repository.images';
 
 /**
  * Reads the vendors and the saved state, and throws code 3 with every
- * reason at once when the run can't go on. Changes nothing.
+ * reason at once when the run can't go on. Changes nothing. Throws a WayIn
+ * when an app nobody vouched for can get a token for the service.
  */
 export async function look(options: LookOptions): Promise<Look> {
   const { config, address, names, packed, images, state, auth0, google, neon } = options;
@@ -129,8 +139,24 @@ export async function look(options: LookOptions): Promise<Look> {
     (region) => region !== config.google.region && readSavedState(state.stateFile(cloudRunState(region))).has(SERVICE),
   );
 
+  const [settings, all, apis] = await Promise.all([auth0.settings(), auth0.allClients(), auth0.apis()]);
+  const audiences = [address.audience, ...oldAudiences].filter((audience) => apis.some((api) => api.identifier === audience));
+  const grants = (await Promise.all(audiences.map((audience) => auth0.grants(audience)))).flat();
+  const tenant: Tenant = { settings, clients: all.filter((client) => client.global !== true), apis, audiences, grants };
+  // Before anything that could refuse the run, since a refusal leaves the service open.
+  const waysIn = grants.flatMap((grant) => {
+    if (grant.default_for) return [`${grant.audience} has a default permission for ${grant.default_for}, so any such app gets in. Delete the grant ${grant.id} in Auth0.`];
+    const client = tenant.clients.find((c) => c.client_id === grant.client_id);
+    return client !== undefined && registeredItself(client) ? [`the app ${client.name}, ${client.client_id}, registered itself and has a grant on ${grant.audience}. Delete the app in Auth0.`] : [];
+  });
+  if (waysIn.length > 0) throw new WayIn(`Apps that nobody vouched for can get a token for the service:\n${waysIn.map((w) => `- ${w}`).join('\n')}`);
+
+  const clients = await NamedClients.look({
+    config, address, scopes: options.description.scopes, state, auth0, report: options.report, adopt: options.adopt, accept: options.acceptClients,
+    waiting: { sleep: options.sleep, now: options.now },
+  }, tenant);
   const [inAuth0, inGoogle, inNeon] = await Promise.all([
-    lookAtAuth0(options, saved.auth0, reasons),
+    lookAtAuth0(options, saved.auth0, reasons, tenant, all.length - tenant.clients.length + clients.moreApps),
     withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => lookAtGoogle(options, saved, oldRegions, reasons)),
     withCredential('NEON_API_KEY', () => lookAtNeon(options, saved.neon, reasons)),
   ]);
@@ -141,6 +167,7 @@ export async function look(options: LookOptions): Promise<Look> {
   const tooMuch = images.allowanceProblem(stored, runningImage, packed, storedBytes, FREE.imageBytes);
   if (tooMuch !== undefined) reasons.push(tooMuch);
 
+  reasons.push(...clients.refusals);
   const found = [...inAuth0.found, ...inNeon.found, ...inGoogle.found];
   if (found.length > 0 && !options.adopt) {
     reasons.push(
@@ -148,28 +175,59 @@ export async function look(options: LookOptions): Promise<Look> {
         `${found.map((f) => `${f.kind} ${f.name} (${f.id})`).join('; ')}. If an earlier run made them, --adopt takes them back.`,
     );
   }
+  if (clients.badInput.length > 0) {
+    throw badInput(`The named clients can't be used, and nothing was changed:\n${[...clients.badInput, ...reasons].map((r) => `- ${r}`).join('\n')}`);
+  }
   if (reasons.length > 0) throw refusal(reasons);
   return {
     saved, oldAudiences, oldRegions, found,
     googleSignIn: inAuth0.googleSignIn, profileIsOn: inAuth0.profileIsOn,
     notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
     oldImageRegions: saved.google.keys(IMAGES).filter((region) => region !== config.google.region) as Region[],
-    service: inGoogle.service, runningImage, caps: inGoogle.caps, neonProjectId: inNeon.projectId,
+    service: inGoogle.service, runningImage, caps: inGoogle.caps, neonProjectId: inNeon.projectId, clients,
   };
 }
 
 const refusal = (reasons: readonly string[]) => refused(`Refused, and nothing was changed:\n${reasons.map((r) => `- ${r}`).join('\n')}`);
 
-async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: string[]) {
-  const { config, address, names, auth0, description } = options;
-  const [settings, clients, apis, actions] = await Promise.all([
-    auth0.settings(), auth0.clients(), auth0.apis(), auth0.actions(),
-  ]);
+/** `otherApps` is how many apps count towards the free plan's besides the ones in `tenant` and the setup's own. */
+async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: string[], tenant: Tenant, otherApps: number) {
+  const { config, address, names, auth0, description, state } = options;
+  const { settings, clients, apis } = tenant;
+  const actions = await auth0.actions();
   const googleSignIn = await lookAtGoogleSignIn(options, clients, reasons);
   if (settings.flags?.enable_dynamic_client_registration === true) {
     reasons.push('Dynamic client registration is on in the Auth0 tenant, so anyone could register an app. Turn it off.');
   }
+  if (settings.client_id_metadata_document_dynamic_registration_supported === true) {
+    reasons.push(
+      'Auth0 takes unknown clients by their descriptions (client_id_metadata_document_dynamic_registration_supported), so anyone could register an app. Turn it off.',
+    );
+  }
+  for (const client of clients.filter(registeredItself)) {
+    reasons.push(`The app ${client.name}, ${client.client_id}, registered itself in the Auth0 tenant, and keeps working after registering is turned off. Delete it.`);
+  }
   if (settings.default_audience) reasons.push('The Auth0 tenant has a default audience. Clear it.');
+  const openToAll = await auth0.domainConnections();
+  for (const connection of openToAll) {
+    if (isGoogleSignIn(connection) || config.auth0.knownItems.includes(connection.id)) continue;
+    reasons.push(
+      `The Auth0 connection ${connection.name}, ${connection.id}, is open to every third-party app in the tenant (is_domain_connection). ` +
+        'Turn that off in Auth0, or list its ID in auth0.known-items if you mean it.',
+    );
+  }
+  const left = [
+    ...(settings.client_id_metadata_document_supported === true ? ['client_id_metadata_document_supported'] : []),
+    ...(openToAll.some(isGoogleSignIn) ? ['is_domain_connection of Google sign-in'] : []),
+  ];
+  if (left.length > 0 && config.service.namedClients.length === 0 && state.clients().length === 0 && !clients.some(isByAddress)) {
+    reasons.push(
+      'Auth0 is set to know clients by the addresses of their descriptions (client_id_metadata_document_supported), or its Google sign-in is open to third-party apps ' +
+        `(is_domain_connection), and the tenant has no client registered by address. On now: ${left.join(' and ')}. ` +
+        "If another service's config names a client, run that service's apply. If none does, turn both off in Auth0: the first under " +
+        'Settings, Advanced, and the second under Authentication, Social, Google, where it says that the connection is promoted to the domain level.',
+    );
+  }
 
   const account = `Auth0 ${config.auth0.domain}`;
   const found: Found[] = [];
@@ -259,7 +317,7 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
   // What an earlier check left behind is deleted before this one makes its own.
   // The check from outside makes one app for a moment. An admin page's app that is to go is gone by then.
   const adminGoes = !description.adminUi && adminIsThere;
-  const appCount = clients.filter((client) => !isOurCheck(client)).length + missing.apps + (adminGoes ? 0 : 1);
+  const appCount = clients.filter((client) => !isOurCheck(client)).length + missing.apps + otherApps + (adminGoes ? 0 : 1);
   const apiCount = apis.filter((a) => !a.identifier.startsWith(names.check.apiPrefix)).length + missing.apis + 1;
   if (appCount > FREE.apps) reasons.push(`The Auth0 tenant would have ${appCount} apps, with the one the check makes and deletes, and its free plan has ${FREE.apps}.`);
   if (apiCount > FREE.apis) reasons.push(`The Auth0 tenant would have ${apiCount} APIs, with the one the check makes and deletes, and its free plan has ${FREE.apis}.`);
@@ -281,8 +339,7 @@ async function lookAtGoogleSignIn(options: LookOptions, clients: readonly Auth0C
     if (given === undefined) throw lacks('It is needed because the Auth0 tenant has no Google sign-in yet.');
     return { id: undefined, write: { clientSecret: given, newKeys: true } };
   }
-  const { is_domain_connection: openToAll, options: found } = await auth0.connection(connection.id);
-  if (openToAll === true) reasons.push(openToThirdParties);
+  const { options: found } = await auth0.connection(connection.id);
   for (const { problem } of appsOnGoogle(connection, clients, config, names.service)) if (problem !== undefined) reasons.push(problem);
 
   const kept = typeof found?.['client_secret'] === 'string' && found['client_secret'] !== '' ? secrets.add(found['client_secret']) : undefined;

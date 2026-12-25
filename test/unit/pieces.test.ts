@@ -23,11 +23,15 @@ after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
 test('arguments', () => {
   const command = parseCommand(['apply', 'c.yaml', '--image', 'x', '--remake', 'database', '--remake', 'script', '--adopt']);
-  assert.deepEqual(command, { name: 'apply', config: 'c.yaml', image: 'x', newApi: false, adopt: true, remake: new Set(['database', 'script']) });
-  assert.deepEqual(parseCommand(['apply', 'c']), { name: 'apply', config: 'c', image: undefined, newApi: false, adopt: false, remake: new Set() });
+  assert.deepEqual(command, { name: 'apply', config: 'c.yaml', image: 'x', newApi: false, adopt: true, remake: new Set(['database', 'script']), acceptClients: new Set() });
+  assert.deepEqual(parseCommand(['apply', 'c']), { name: 'apply', config: 'c', image: undefined, newApi: false, adopt: false, remake: new Set(), acceptClients: new Set() });
+  const accepting = parseCommand(['apply', 'c', '--adopt', '--accept-client', 'https://a.example/c', '--accept-client', 'https://b.example/c']);
+  assert.deepEqual(accepting.name === 'apply' && [...accepting.acceptClients], ['https://a.example/c', 'https://b.example/c']);
+  assert.deepEqual(parseCommand(['confirm-client', 'c', 'https://a.example/c']), { name: 'confirm-client', config: 'c', address: 'https://a.example/c' });
   for (const args of [
     [], ['deploy', 'c'], ['apply'], ['apply', '--image', 'x'], ['apply', 'c', 'd', '--image', 'x'], ['init', 'c', '--adopt'], ['apply', 'c', '--image', 'x', '--image', 'y'],
     ['apply', 'c', '--image', 'x', '--remake', 'neon'], ['apply', 'c', '--image', 'x', '--remake', 'script', '--remake', 'script'], ['apply', 'c', '--image', 'x', '--force'],
+    ['apply', 'c', '--accept-client', 'a', '--accept-client', 'a'], ['confirm-client', 'c'], ['confirm-client', 'c', 'a', 'b'], ['confirm-client', 'c', 'a', '--adopt'], ['confirm-sign-in', 'c', 'a'],
   ]) {
     assert.throws(() => parseCommand(args), { code: 2 }, args.join(' '));
   }

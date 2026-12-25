@@ -1,11 +1,14 @@
 import type { Address } from '../address.ts';
+import { isByAddress, type ExpectedClients } from '../apply/named-clients.ts';
 import { scriptScopes } from '../apply/wanted.ts';
 import type { Config } from '../config.ts';
 import type { Names } from '../names.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
-import type { Auth0Action, Auth0Client, Auth0Management, Trigger } from '../vendors/auth0.ts';
+import { shownReason, type Auth0Action, type Auth0Client, type Auth0Management, type TenantSettings, type Trigger } from '../vendors/auth0.ts';
 import { appProblems, type WantedApp } from './apps.ts';
-import { appsOnGoogle, googleOptionProblems, isGoogleSignIn, openToThirdParties, readConnections } from './connections.ts';
+import { hasAgreements } from './client-access.ts';
+import { appsOnGoogle, googleOptionProblems, isGoogleSignIn, readConnections } from './connections.ts';
+import { CONFIRMATION_IS_OFF, clientProblems, registeredItself, returnsToLoopback, skipsConfirmation } from './named-clients.ts';
 import { STUB_ACTIONS, STUB_ADMIN_SECRETS, STUB_RUNTIME, type Stub } from './stub.ts';
 
 export interface Installed {
@@ -23,6 +26,7 @@ export interface Installed {
     readonly admin: WantedApp | undefined;
   };
   readonly actionIds: Readonly<Record<Trigger, string>>;
+  readonly clients: ExpectedClients;
 }
 
 export interface ReadBack {
@@ -35,6 +39,12 @@ export interface ReadBack {
   /** What couldn't be read. */
   readonly unread: readonly string[];
   readonly firstPartyApps: readonly string[];
+  /** The ones the config doesn't name. */
+  readonly thirdPartyApps: readonly string[];
+  /** Every app Auth0 counts, or undefined when they couldn't be read. */
+  readonly appCount: number | undefined;
+  /** The connections every third-party app may use. */
+  readonly openToThirdParties: readonly string[];
   readonly appsOnGoogle: readonly string[];
   /** Connections to Google besides the one the setup writes. */
   readonly otherGoogleConnections: readonly string[];
@@ -48,12 +58,15 @@ const same = (a: readonly string[] | undefined, b: readonly string[]): boolean =
 
 /** Reads everything the contract's `Auth0 settings` names, and compares it with what the setup installs. */
 export async function readAuth0Back(auth0: Auth0Management, installed: Installed): Promise<ReadBack> {
-  const { config, address, names, scopes, stub, apps, actionIds } = installed;
-  const differences: string[] = [];
+  const { config, address, names, scopes, stub, apps, actionIds, clients: named } = installed;
+  const differences: string[] = [...named.problems];
   const strangers: string[] = [];
   const waysIn: string[] = [];
   const unread: string[] = [];
   const firstPartyApps: string[] = [];
+  const thirdPartyApps: string[] = [];
+  let appCount: number | undefined;
+  const openToThirdParties: string[] = [];
   const openTo: string[] = [];
   const otherGoogleConnections: string[] = [];
   const known = new Map(config.auth0.knownItems.map((id) => [id, `${id} (not found among what runs now)`]));
@@ -77,8 +90,10 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     else strangers.push(shown);
   };
 
+  let settings: TenantSettings | undefined;
   await part('the tenant settings', async () => {
-    const settings = await auth0.settings();
+    settings = await auth0.settings();
+    if (settings.client_id_metadata_document_dynamic_registration_supported === true) differences.push('Auth0 takes unknown clients by their descriptions');
     if (settings.flags?.enable_dynamic_client_registration === true) differences.push('dynamic client registration is on');
     if (settings.default_audience) differences.push('the tenant has a default audience');
     expect("the tenant's resource parameter profile", settings.resource_parameter_profile, 'compatibility');
@@ -103,6 +118,11 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
         { ...apps.owner, subject: 'user', scopes: [scopes.read, scopes.write] },
         ...(apps.admin === undefined ? [] : [{ ...apps.admin, subject: 'user', scopes: [scopes.read, scopes.write] }]),
         { ...apps.script, subject: 'client', scopes: scriptScopes(config, scopes) },
+        ...named.connected.map(({ address: at, clientId }) => ({
+          who: `the client ${at}`, clientId, subject: 'user', scopes: [scopes.read, scopes.write],
+          // Until the old API goes, a client may still have its grant there, and a new one never gets one.
+          isOptional: audience !== address.audience,
+        })),
       ];
       const grants = await auth0.grants(audience);
       for (const grant of grants) {
@@ -114,6 +134,9 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
         if (grant.allow_all_scopes === true || !same(grant.scope, ours.scopes)) differences.push(`${ours.who} has other scopes than it is given`);
       }
       for (const w of wanted) {
+        const matching = grants.filter((g) => g.client_id === w.clientId);
+        if ('isOptional' in w && matching.length > 1) differences.push(`${w.who} has ${matching.length} grants on ${audience}`);
+        if ('isOptional' in w && w.isOptional) continue;
         if (!grants.some((g) => g.client_id === w.clientId && (g.subject_type ?? 'client') === w.subject)) differences.push(`${w.who} has no grant on ${audience}`);
       }
     }
@@ -121,15 +144,61 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
 
   let clients: Auth0Client[] | undefined;
   await part('the apps', async () => {
-    clients = await auth0.clients();
-    for (const client of clients) if (client.is_first_party !== false) firstPartyApps.push(`${client.name}, ${client.client_id}`);
+    const all = await auth0.allClients();
+    appCount = all.length;
+    clients = all.filter((client) => client.global !== true);
+    for (const client of clients) {
+      const shown = `${shownReason(client.name)}, ${client.client_id}`;
+      if (client.is_first_party !== false) firstPartyApps.push(shown);
+      else if (client.external_client_id === undefined || !config.service.namedClients.includes(client.external_client_id)) {
+        thirdPartyApps.push(client.external_client_id === undefined ? shown : `${shown}, ${shownReason(client.external_client_id)}`);
+      }
+      if (registeredItself(client)) differences.push(`the app ${shown}, registered itself. Delete it in Auth0`);
+    }
     if (apps.admin === undefined && clients.some((client) => client.name === names.adminApp)) {
       differences.push(`the admin UI is off, and its app ${names.adminApp} is still there`);
     }
   });
 
+  await part('the named clients', async () => {
+    if (clients === undefined) return;
+    for (const { address: at, clientId, description } of named.connected) {
+      const client = await auth0.client(clientId);
+      if (client === undefined) {
+        differences.push(`the client ${at} isn't there`);
+        continue;
+      }
+      differences.push(...clientProblems(client, at, description).map((problem) => `the client ${at}: ${problem}`));
+      if (settings !== undefined && skipsConfirmation(settings) && returnsToLoopback(client.callbacks)) differences.push(`the client ${at} may return to a loopback address, and ${CONFIRMATION_IS_OFF}`);
+    }
+    for (const { address: at, clientId } of named.without) {
+      if (await hasAgreements(auth0, clientId, installed.audiences)) waysIn.push(`the client ${at} has lost its access, and people's agreements to it for this service are still there`);
+    }
+  });
+
   await part('the connections', async () => {
     const connections = await readConnections(auth0);
+    for (const { address: at, clientId } of named.connected) {
+      for (const connection of connections.filter((c) => c.clients.includes(clientId))) differences.push(`the client ${at} is enabled by name on the connection ${connection.name}`);
+    }
+    let googleIsOpen = false;
+    for (const connection of await auth0.domainConnections()) {
+      const shown = `the connection ${connection.name}, ${connection.id}`;
+      if (isGoogleSignIn(connection)) googleIsOpen = true;
+      else if (known.has(connection.id)) known.set(connection.id, shown);
+      else differences.push(`${shown}, is open to every third-party app and isn't in auth0.known-items`);
+      openToThirdParties.push(shown);
+    }
+    if (clients !== undefined && settings !== undefined) {
+      const byAddress = settings.client_id_metadata_document_supported === true;
+      const wanted = named.needsSettings || clients.some(isByAddress);
+      // While another service's client is in the tenant, that service's run turns them on.
+      if (named.needsSettings || !wanted) {
+        const state = (on: boolean): string => (on ? 'on' : 'off');
+        if (byAddress !== wanted) differences.push(`the tenant's setting client_id_metadata_document_supported is ${state(byAddress)}`);
+        if (googleIsOpen !== wanted) differences.push(`Google sign-in's domain level (is_domain_connection) is ${state(googleIsOpen)}`);
+      }
+    }
     // Without the apps nothing here can be told, and that they couldn't be read already fails the run.
     if (clients === undefined) return;
     for (const app of [apps.owner, apps.script, apps.admin]) {
@@ -145,8 +214,7 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
       openTo.push(shown);
       if (problem !== undefined) differences.push(problem);
     }
-    const { is_domain_connection: openToAll, options } = await auth0.connection(google.id);
-    if (openToAll === true) differences.push(openToThirdParties);
+    const { options } = await auth0.connection(google.id);
     differences.push(...googleOptionProblems(options, config.auth0.googleClientId));
   });
 
@@ -176,7 +244,7 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     hooksAllowed = hooks !== undefined;
     for (const hook of hooks ?? []) running('the Hook', hook.id, hook.name);
   });
-  return { differences, strangers, waysIn, unread, firstPartyApps, appsOnGoogle: openTo, otherGoogleConnections, hooksAllowed, knownItems: [...known.values()] };
+  return { differences, strangers, waysIn, unread, firstPartyApps, thirdPartyApps, appCount, openToThirdParties, appsOnGoogle: openTo, otherGoogleConnections, hooksAllowed, knownItems: [...known.values()] };
 }
 
 function stubProblems(action: Auth0Action, trigger: Trigger, stub: Stub, toldTheAdminApp: boolean): string[] {

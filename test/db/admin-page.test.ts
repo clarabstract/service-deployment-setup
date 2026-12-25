@@ -71,7 +71,7 @@ test('turning the admin UI off takes the app from the stub first, and then delet
 
 test('the admin page’s app that is about to be deleted doesn’t count towards the ten', async () => {
   const w = await online();
-  while (w.auth0.clients.filter((c) => c['global'] !== true).length < 10) w.auth0.clients.push({ client_id: `x${w.auth0.clients.length}`, name: 'x', is_first_party: true });
+  while (w.auth0.clients.length < 10) w.auth0.clients.push({ client_id: `x${w.auth0.clients.length}`, name: 'x', is_first_party: true });
   assert.equal((await w.apply()).code, 3);
   w.describe();
   const result = await w.apply();

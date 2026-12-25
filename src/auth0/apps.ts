@@ -44,6 +44,18 @@ export interface AppProblems {
   readonly waysIn: string[];
 }
 
+export function refreshTokenProblems(who: string, app: Auth0Client, wanted: WantedApp['refreshToken']): string[] {
+  const problems: string[] = [];
+  const refresh = app.refresh_token ?? {};
+  for (const [name, right] of Object.entries(wanted)) {
+    const found = refresh[name] ?? (typeof right === 'boolean' ? false : undefined);
+    if (found !== right) problems.push(`${who}'s refresh token setting ${name} is ${JSON.stringify(found) ?? 'not set'} and not ${JSON.stringify(right)}`);
+  }
+  const policies = refresh['policies'];
+  if (Array.isArray(policies) && policies.length > 0) problems.push(`${who} has a multi-resource refresh token policy`);
+  return problems;
+}
+
 export function appProblems(wanted: WantedApp, clients: readonly Auth0Client[], connections: readonly OpenConnection[]): AppProblems {
   const { who, clientId } = wanted;
   const differences: string[] = [];
@@ -64,13 +76,7 @@ export function appProblems(wanted: WantedApp, clients: readonly Auth0Client[], 
   compare('logout address', app.allowed_logout_urls, wanted.logoutUrls, true);
   compare('web origin', app.web_origins, [], true);
   compare('origin for CORS', app.allowed_origins, [], false);
-  const refresh = app.refresh_token ?? {};
-  for (const [name, right] of Object.entries(wanted.refreshToken)) {
-    const found = refresh[name] ?? (typeof right === 'boolean' ? false : undefined);
-    if (found !== right) differences.push(`${who}'s refresh token setting ${name} is ${JSON.stringify(found) ?? 'not set'} and not ${JSON.stringify(right)}`);
-  }
-  const policies = refresh['policies'];
-  if (Array.isArray(policies) && policies.length > 0) differences.push(`${who} has a multi-resource refresh token policy`);
+  differences.push(...refreshTokenProblems(who, app, wanted.refreshToken));
   for (const connection of connections) {
     const right = wanted.onGoogle && isGoogleSignIn(connection);
     if (connection.clients.includes(clientId) !== right) differences.push(`${who} ${right ? "isn't" : 'is'} enabled on the connection ${connection.name}`);

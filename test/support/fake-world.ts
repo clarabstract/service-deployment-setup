@@ -90,7 +90,7 @@ export class FakeWorld {
   readonly calls: string[] = [];
   /** Sees each address the owner is told to open. */
   onOutput: (text: string) => void = () => {};
-  onQuestion: (() => void) | undefined;
+  onQuestion: ((question: string) => void) | undefined;
   #clock = 0;
   stop = new AbortController();
   /** Runs as the database's endpoint restarts. */
@@ -140,9 +140,12 @@ export class FakeWorld {
     return path.join(this.folder, 'state');
   }
 
-  configure(change: { region?: string; domain?: string; cap?: number; access?: string; known?: string[]; redirects?: string[]; org?: string; household?: string; googleClient?: string; otherApps?: string[] } = {}): void {
+  configure(change: { region?: string; domain?: string; cap?: number; access?: string; known?: string[]; redirects?: string[]; org?: string; household?: string; googleClient?: string; otherApps?: string[]; clients?: string[]; isMembershipService?: boolean } = {}): void {
     writeFileSync(path.join(this.folder, 'config.yaml'), JSON.stringify({
-      service: { folder: './service', ...(change.domain === undefined ? {} : { 'custom-domain': change.domain }) },
+      service: {
+        folder: './service', ...(change.domain === undefined ? {} : { 'custom-domain': change.domain }),
+        ...(change.clients === undefined ? {} : { 'named-clients': change.clients, 'is-membership-service': change.isMembershipService ?? false }),
+      },
       'state-dir': this.stateDir,
       google: { project: this.google.project, region: change.region ?? 'us-west1', 'spend-cap': change.cap ?? 1 },
       neon: { organization: change.org ?? 'org-1' },
@@ -217,10 +220,10 @@ export class FakeWorld {
       sleep: async (ms) => void (this.#clock += ms), now: () => Date.now() + this.#clock,
       stdout: (text) => { out += text; this.onOutput(text); },
       stderr: (text) => void (err += text),
-      ask: async (question) => { this.questions.push(question); this.onQuestion?.(); return this.answers.shift() ?? ''; },
+      ask: async (question) => { this.questions.push(question); this.onQuestion?.(question); return this.answers.shift() ?? ''; },
       choose: async (question, choices) => {
         this.questions.push(question);
-        this.onQuestion?.();
+        this.onQuestion?.(question);
         const answer = this.answers.shift();
         const picked = choices.find((c) => c.value === answer);
         assert.ok(answer === undefined || picked !== undefined, `${answer} is no choice of: ${question}`);
@@ -248,6 +251,13 @@ export class FakeWorld {
     return this.run('confirm-sign-in', path.join(this.folder, 'config.yaml'));
   }
 
+  confirmClient(address: string): Promise<Result> {
+    return this.run('confirm-client', path.join(this.folder, 'config.yaml'), address);
+  }
+  clientRecord(address: string): any {
+    return this.record('clients.json')?.find((r: any) => r.address === address);
+  }
+
   readonly #everySecret = new Set<string>([NEON_KEY, OWNER_PASSWORD, GOOGLE_CLIENT.secret]);
   #searchForSecrets(out: string, err: string): void {
     for (const value of [this.auth0.setup.secret, this.google.token, ...this.auth0.tokens]) this.#everySecret.add(value);
@@ -265,9 +275,9 @@ export class FakeWorld {
 
   /** Everything at the vendors, to compare two moments. */
   snapshot(): string {
-    const { clients, apis, grants, actions, bindings, settings, connections } = this.auth0;
+    const { clients, apis, grants, actions, bindings, settings, connections, agreements } = this.auth0;
     const { services, secrets, accounts, exclusions, budgets, mappings, enabled } = this.google;
-    return JSON.stringify([clients, apis, grants, actions, bindings, settings, connections, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
+    return JSON.stringify([clients, apis, grants, actions, bindings, settings, connections, agreements, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
       [...this.google.registry.repositories].map(([key, images]) => [key, [...images].map(([name, { tags }]) => [name, [...tags]])])]);
   }
 }

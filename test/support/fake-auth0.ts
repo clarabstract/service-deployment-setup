@@ -27,7 +27,8 @@ const connectionFields = { fields: (value: string): boolean => value.split(',').
  */
 const QUERIES: readonly (readonly [RegExp, Readonly<Record<string, (value: string) => boolean>>])[] = [
   [/^(clients|resource-servers|rules|hooks)$/, pages],
-  [/^client-grants$/, { ...pages, audience: anyText, subject_type: oneOf('client', 'user', 'anonymous_user'), default_for: oneOf('third_party_clients') }],
+  [/^grants$/, { ...pages, audience: anyText, client_id: anyText, user_id: anyText }],
+  [/^client-grants$/, { ...pages, audience: anyText, client_id: anyText, subject_type: oneOf('client', 'user', 'anonymous_user'), default_for: oneOf('third_party_clients') }],
   [/^actions\/(actions|triggers\/[^/]+\/bindings)$/, actionPages],
   [/^connections$/, { ...pages, ...connectionFields }],
   [/^connections\/[^/]+$/, connectionFields],
@@ -43,11 +44,24 @@ function queryProblem(path: string, query: URLSearchParams): string | undefined 
   return undefined;
 }
 
+const assertNoOptionsShown = (left: string[]): void => {
+  if (!left.includes('options')) throw new Error("the setup asked for other connections' options");
+};
+
 export class FakeAuth0 {
   readonly domain = 'tenant.example.auth0.com';
   readonly setup = { id: 'setup-client', secret: 'setup-secret-0123456789' };
   scopes: string[] = [...MANAGEMENT_SCOPES];
-  settings: Row = { resource_parameter_profile: 'audience', flags: { enable_dynamic_client_registration: false } };
+  settings: Row = {
+    resource_parameter_profile: 'audience', flags: { enable_dynamic_client_registration: false }, client_id_metadata_document_supported: false,
+    client_id_metadata_document_dynamic_registration_supported: false, skip_non_verifiable_callback_uri_confirmation_prompt: null,
+  };
+  /** What clients publish at their addresses, as Auth0 maps it, or what is wrong with it. */
+  readonly documents = new Map<string, Row>();
+  /** People's agreements to an app, which Auth0 calls grants too. */
+  agreements: Row[] = [];
+  /** Each write to the Management API, in order, for the tests that are about the order. */
+  readonly writes: string[] = [];
   clients: Row[] = [
     { client_id: 'global', name: 'All Applications', global: true },
     { client_id: 'setup-client', name: 'the setup', is_first_party: true, app_type: 'non_interactive', client_secret: 'setup-secret-0123456789' },
@@ -72,7 +86,11 @@ export class FakeAuth0 {
     /** Auth0 leaves the options of a connection out of its answer, or only the secret in them. */
     hidesOptions: false, hidesSecret: false,
     /** What a new app comes with beyond what was asked for. */
-    newApp: {} as Row };
+    newApp: {} as Row,
+    /** While its setting is off, Auth0 reads no description, and says so. */
+    previewNeedsSetting: false,
+    /** Auth0 refuses to register a client, or says yes to a deletion and does nothing. */
+    registerFails: false, agreementsStay: false, clientGrantsStay: false, settingsFail: false };
   readonly #refresh = new Map<string, { sub: string; client: string; audience: string; scope: string }>();
   readonly #codes = new Map<string, { sub: string; client: string; audience: string; scope: string; challenge: string; redirect: string }>();
   readonly #key: KeyObject;
@@ -89,6 +107,35 @@ export class FakeAuth0 {
   }
   get google(): Row | undefined {
     return this.connections.find((c) => c.name === 'google-oauth2');
+  }
+  named(address: string): Row | undefined {
+    return this.clients.find((c) => c.external_client_id === address);
+  }
+  /** Puts a description at an address, a good one unless `change` says otherwise. */
+  publish(address: string, change: Row = {}): void {
+    this.documents.set(address, {
+      name: 'Chat Client', app_type: 'regular_web', callbacks: ['https://client.example.com/oauth/callback'], grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'none', ...change,
+    });
+  }
+  /** A person agrees to a client, as on Auth0's page. */
+  agree(clientId: string, user: string, audience: string): string {
+    const id = newId('agr');
+    this.agreements.push({ id, clientID: clientId, user_id: user, audience, scope: [] });
+    return id;
+  }
+  /** Registers the client as an administrator, with Auth0's defaults and not the setup's settings. */
+  register(address: string, more: Row = {}): Row {
+    const { callbacks, name, app_type, grant_types, token_endpoint_auth_method } = this.documents.get(address)!;
+    const known = this.named(address);
+    const client = known ?? { client_id: newId('cimd') };
+    Object.assign(client, {
+      external_client_id: address, external_metadata_type: 'cimd', external_metadata_created_by: 'admin', third_party_security_mode: 'strict', is_first_party: false,
+      callbacks: [...callbacks], name, app_type, grant_types: [...grant_types], token_endpoint_auth_method, redirection_policy: 'open_redirect_protection',
+      oidc_support: { is_allowed: true }, refresh_token: { rotation_type: 'non-rotating', expiration_type: 'non-expiring' }, ...more,
+    });
+    if (known === undefined) this.clients.push(client);
+    return client;
   }
   client(name: string): Row | undefined {
     return this.clients.find((c) => c.name === name);
@@ -233,6 +280,7 @@ export class FakeAuth0 {
     if (kind === 'hooks' && this.faults.hooksNotAllowed) {
       return json(403, { statusCode: 403, error: 'Forbidden', message: 'Feature is deprecated to read-only.', errorCode: 'hooks_not_allowed' });
     }
+    if (method !== 'GET' && !url.pathname.endsWith('/preview')) this.writes.push(`${method} ${url.pathname.slice('/api/v2/'.length)}`);
     const refused = queryProblem(url.pathname.slice('/api/v2/'.length), url.searchParams);
     if (refused !== undefined) {
       return json(400, { statusCode: 400, error: 'Bad Request', message: `Query validation error: ${refused}`, errorCode: 'invalid_query_string' });
@@ -249,6 +297,32 @@ export class FakeAuth0 {
       rules: ['rules', () => this.rules, () => {}, 'id', 'rul'],
       hooks: ['hooks', () => this.hooks, () => {}, 'id', 'hok'],
     };
+    if (kind === 'clients' && id === 'cimd') {
+      const address = body['external_client_id'] as string;
+      const document = this.documents.get(address);
+      if (more === 'preview') {
+        if (this.faults.previewNeedsSetting && this.settings['client_id_metadata_document_supported'] !== true) {
+          return json(200, { errors: ['Client ID Metadata Document is not enabled for this tenant'] });
+        }
+        if (document === undefined) return json(200, { errors: ['Failed to fetch the metadata document'] });
+        const { errors, validation = { valid: true, violations: [], warnings: [] }, ...fields } = document;
+        if (errors !== undefined) return json(200, { errors });
+        return json(200, { client_id: this.named(address)?.client_id, validation, mapped_fields: { external_client_id: address, ...fields } });
+      }
+      if (this.settings['client_id_metadata_document_supported'] !== true) return json(400, { message: 'client_id_metadata_document_supported is off' });
+      if (this.faults.registerFails || document === undefined) return json(400, { message: 'the document changed' });
+      const isNew = this.named(address) === undefined;
+      return json(isNew ? 201 : 200, { client_id: this.register(address, this.faults.newApp).client_id });
+    }
+    if (kind === 'grants') {
+      if (method === 'DELETE') {
+        if (!this.faults.agreementsStay) this.agreements = this.agreements.filter((a) => a.id !== id);
+        return new Response(null, { status: 204 });
+      }
+      const by = { audience: 'audience', client_id: 'clientID', user_id: 'user_id' };
+      return list('grants', this.agreements.filter((a) => Object.entries(by).every(([query, field]) => !url.searchParams.has(query) || a[field] === url.searchParams.get(query))));
+    }
+    if (kind === 'tenants' && method === 'PATCH' && this.faults.settingsFail) return json(400, { message: 'no' });
     if (kind === 'tenants') {
       if (method === 'PATCH') Object.assign(this.settings, body);
       return json(200, this.settings);
@@ -274,6 +348,10 @@ export class FakeAuth0 {
       if (id === undefined) {
         // Only the fields asked for, so that no other sign-in's secret is ever read.
         const fields = url.searchParams.get('fields')!.split(',');
+        if (url.searchParams.get('include_fields') === 'false') {
+          assertNoOptionsShown(fields);
+          return list('connections', this.connections.map(({ clients: _, options: __, ...shown }) => shown));
+        }
         return list('connections', this.connections.map((c) => Object.fromEntries(fields.filter((f) => f in c).map((f) => [f, c[f]]))));
       }
       const connection = this.connections.find((c) => c.id === id);
@@ -295,7 +373,15 @@ export class FakeAuth0 {
       set([...rows(), made]);
       return json(201, made);
     }
+    if (method === 'PATCH' && kind === 'clients') {
+      const row = rows().find((r) => r[idKey] === id);
+      if (row === undefined) return one(undefined);
+      Object.assign(row, body);
+      return json(200, strip(row));
+    }
+    if (method === 'DELETE' && kind === 'client-grants' && this.faults.clientGrantsStay) return new Response(null, { status: 204 });
     if (method === 'DELETE') {
+      if (kind === 'clients') this.agreements = this.agreements.filter((a) => a.clientID !== id);
       set(rows().filter((row) => row[idKey] !== id));
       if (kind === 'clients') for (const connection of this.connections) connection.clients = connection.clients.filter((c: string) => c !== id);
       const gone = kind === 'clients' ? (g: Row) => g.client_id === id : (g: Row) => !this.apis.some((a) => a.identifier === g.audience);
@@ -303,7 +389,7 @@ export class FakeAuth0 {
       return new Response(null, { status: 204 });
     }
     if (id !== undefined) return one(rows().map(strip).find((row) => row[idKey] === id));
-    const wanted = ['audience', 'subject_type', 'default_for'].filter((name) => url.searchParams.has(name));
+    const wanted = ['audience', 'client_id', 'subject_type', 'default_for'].filter((name) => url.searchParams.has(name));
     // Like the strictest reading of Auth0's docs: an unfiltered list has only the apps' own machine grants.
     const plain = kind === 'client-grants' && !wanted.includes('subject_type') && !wanted.includes('default_for');
     return list(key, rows().map(strip).filter((row) =>

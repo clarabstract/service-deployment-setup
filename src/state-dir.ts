@@ -30,11 +30,40 @@ export interface FailedSignInRecord {
   readonly serviceWasOpen: boolean;
 }
 
+/** What counts of the description a client publishes at its address. */
+export interface ClientDescription {
+  readonly name: string;
+  readonly callbacks: readonly string[];
+  readonly appType: string;
+  readonly grantTypes: readonly string[];
+  readonly authMethod: string;
+}
+
+export type ClientSetting = 'client_id_metadata_document_supported' | 'is_domain_connection';
+
+/** What the setup knows of one MCP client that this service names, or is still removing. */
+export interface ClientRecord {
+  readonly address: string;
+  readonly date: string;
+  /** Auth0's ID for it, once there is one. */
+  readonly clientId: string | null;
+  /** Only an unproven or a proven one holds a description, and that is the one the owner accepted. */
+  readonly state: 'started' | 'unproven' | 'proven' | 'being removed';
+  readonly description: ClientDescription | null;
+  /** Why only --accept-client gives it access again. Null when it needn't be accepted. No change of state clears it. */
+  readonly mustBeAccepted: string | null;
+  /** Why it is being removed, when that isn't only that the config stopped naming it. */
+  readonly reason?: string;
+  /** The tenant's settings the setup was about to turn on for it. */
+  readonly settings: readonly ClientSetting[];
+}
+
 const RECORDS = {
   lastApply: 'last-apply.json',
   signIn: 'sign-in.json',
   failedSignIn: 'failed-sign-in.json',
   openedForChecks: 'opened-for-checks.json',
+  clients: 'clients.json',
 } as const;
 const LOCK = 'lock';
 
@@ -173,6 +202,23 @@ export class StateDir {
   /** After an `apply` found a way in, so that `confirm-sign-in` can't open the service over it. */
   removeLastApply(): void {
     rmSync(path.join(this.folder, RECORDS.lastApply), { force: true });
+  }
+
+  /** The client records, one for each client's address. */
+  clients(): ClientRecord[] {
+    return this.#read<ClientRecord[]>('clients') ?? [];
+  }
+  client(address: string): ClientRecord | undefined {
+    return this.clients().find((record) => record.address === address);
+  }
+  /** Replaces the client's record in one write. */
+  writeClient(record: ClientRecord): void {
+    this.#write('clients', [...this.clients().filter(({ address }) => address !== record.address), record]);
+  }
+  removeClient(address: string): void {
+    const left = this.clients().filter((record) => record.address !== address);
+    if (left.length > 0) this.#write('clients', left);
+    else rmSync(path.join(this.folder, RECORDS.clients), { force: true });
   }
 
   signIn(): SignInRecord | undefined {

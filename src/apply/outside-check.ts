@@ -9,6 +9,7 @@ import type { Report } from '../report.ts';
 import type { Secrets } from '../secrets.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
 import type { ServiceTokenCheck } from '../service-code/token-check.ts';
+import type { StateDir } from '../state-dir.ts';
 import type { Auth0Management, Auth0SignIn, TokenAnswer } from '../vendors/auth0.ts';
 import { scriptScopes } from './wanted.ts';
 
@@ -36,6 +37,14 @@ export interface OutsideCheckOptions {
 /** How a check ended. `let in` means a stranger could get in the same way, which closes the service. */
 type Outcome = 'passed' | 'failed' | "couldn't run" | 'let in';
 
+/** The checks that the list of callers speaks of. */
+const CHECK = {
+  scriptToken: "the script's credential gets a token the service's own check accepts",
+  otherApp: 'an app with no grant gets no token',
+  otherApi: 'a token for another API is refused',
+  registering: 'nobody can register an app',
+  scriptCall: "a call with the script's token is let in",
+} as const;
 const MARK = 'service-deployment-setup-check';
 const LARGEST_REFUSAL = 1024;
 const ANSWER_WITHIN_MS = 120_000;
@@ -55,6 +64,8 @@ export class OutsideCheck {
   #letIn = false;
   #scriptToken: string | undefined;
   #otherToken: string | undefined;
+  /** How each check ended last, by its name. */
+  readonly #ended = new Map<string, string>();
   readonly #clients: string[] = [];
   readonly #apis: string[] = [];
 
@@ -74,6 +85,7 @@ export class OutsideCheck {
   #end(name: string, outcome: Outcome, detail = ''): void {
     const text = `${name}: ${outcome === 'let in' ? 'FAILED, a stranger gets in' : outcome}${detail === '' ? '' : ` (${detail})`}`;
     this.#o.report.line(`Check: ${text}`);
+    this.#ended.set(name, text.slice(name.length + 2));
     if (outcome === 'passed') return;
     this.#failed.push(text);
     if (outcome === 'let in') this.#letIn = true;
@@ -88,7 +100,7 @@ export class OutsideCheck {
   }
 
   async #checkScriptToken(): Promise<void> {
-    const name = "the script's credential gets a token the service's own check accepts";
+    const name = CHECK.scriptToken;
     const { config, address, script, signIn, tokenCheck, sleep, scopes } = this.#o;
     let answer: TokenAnswer;
     for (let attempt = 1; ; attempt++) {
@@ -134,8 +146,8 @@ export class OutsideCheck {
 
   /** An app with no grant on the service's API, which also gets a token for another API. */
   async #checkStrangers(): Promise<void> {
-    const name = 'an app with no grant gets no token';
-    const other = 'a token for another API is refused';
+    const name = CHECK.otherApp;
+    const other = CHECK.otherApi;
     const { address, names, auth0, signIn, secrets, sleep } = this.#o;
     let client: { id: string; secret: string };
     let api: string;
@@ -181,7 +193,7 @@ export class OutsideCheck {
   }
 
   async #checkRegistration(): Promise<void> {
-    const name = 'nobody can register an app';
+    const name = CHECK.registering;
     const answer = await this.#o.signIn.register(this.#o.names.check.name);
     if (answer.clientId !== undefined) this.#clients.push(answer.clientId);
     if (answer.clientId !== undefined || (answer.status >= 200 && answer.status < 300)) return this.#end(name, 'let in');
@@ -235,11 +247,11 @@ export class OutsideCheck {
     if (bareRefused && first.bytes > LARGEST_REFUSAL) this.#end(bare, 'failed', `its body has ${first.bytes} bytes, over ${LARGEST_REFUSAL}`);
     else if (bareRefused) this.#end(bare, 'passed');
 
-    const other = 'a token for another API is refused';
+    const other = CHECK.otherApi;
     // Without the token, that check has already ended as one that couldn't run.
     if (this.#otherToken !== undefined && refusal(other, await call(this.#otherToken))) this.#end(other, 'passed');
 
-    const script = "a call with the script's token is let in";
+    const script = CHECK.scriptCall;
     if (this.#scriptToken === undefined) return this.#end(script, "couldn't run", 'there is no token');
     let answer = await call(this.#scriptToken);
     // The service may have to fetch the tenant's keys first.
@@ -250,6 +262,45 @@ export class OutsideCheck {
     if (answer.status !== 404 || answer.bytes !== 0) return this.#end(script, answer.status === 0 ? "couldn't run" : 'failed', shown(answer));
     if (!bareRefused) return this.#end(script, 'failed', "it proves nothing while the call with no token isn't refused");
     this.#end(script, 'passed');
+  }
+
+  /**
+   * The end of the check: what each caller got who might try to get in, and
+   * how that is known. `isProven` is whether confirm-sign-in has passed for
+   * the settings of this run.
+   */
+  tellCallers(state: StateDir, isProven: boolean): void {
+    const { report } = this.#o;
+    const ended = (name: string): string => this.#ended.get(name) ?? 'not reached';
+    const passed = (name: string): boolean => this.#ended.get(name) === 'passed';
+    const tried = (names: readonly string[], good: string): string =>
+      names.every(passed) ? `${good} Tried in this run.` : `NOT SHOWN. Tried in this run: ${names.map((name) => `${name}: ${ended(name)}`).join('; ')}.`;
+    const failure = state.standingFailure();
+    const record = state.signIn();
+    const signedIn = (good: string): string => {
+      if (failure !== undefined) return `NOT SHOWN. confirm-sign-in has to pass again, because of ${failure.date}: ${failure.found}.`;
+      if (record === undefined) return 'not tried yet. confirm-sign-in tries it.';
+      return isProven ? `${good} As confirm-sign-in last found, on ${record.date}.` : `${good} As confirm-sign-in last found, on ${record.date}, for other settings than now. Run it again.`;
+    };
+    const follows = (text: string): string => `${text} Not tried: it follows from the settings read back from Auth0.`;
+    const byNumber = "The membership stub knows the owner by the number of their Google account alone, so the token holds no membership and the service refuses it.";
+    const callers: [string, string][] = [
+      ['the owner', signedIn('let in, with the role CHAT alone.')],
+      ['the script', tried([CHECK.scriptToken, CHECK.scriptCall], 'let in, with the role SCRIPT alone.')],
+      ['a stranger who signs up', follows(`refused. ${byNumber}`)],
+      ['one who uses a social account', follows(`refused. The service's apps offer no social sign-in but Google. ${byNumber}`)],
+      ["one whose account gives the owner's email address", follows(`refused. No email address counts. ${byNumber}`)],
+      ['one who registers a client', tried([CHECK.registering], 'refused. Auth0 registers nothing for them.')],
+      [
+        "one whose client shows a description the owner didn't name",
+        'refused. Auth0 knows only the clients an administrator registered. Not tried, on purpose: Auth0 also refuses an address it can\'t read, so a refusal would prove nothing. ' +
+          'It follows from the settings read back from Auth0.',
+      ],
+      ['another app in the Auth0 tenant', tried([CHECK.otherApp, CHECK.otherApi], 'refused. Without a grant it gets no token for the service, and one for another API is refused.')],
+      ['another Google account', signedIn('refused. Its token holds no membership.')],
+      ["a password account made with the owner's email address", follows(`refused. The service's apps offer no sign-in with a password. ${byNumber}`)],
+    ];
+    report.line(`Who can call the service:${callers.map(([who, what]) => `\n- ${who}: ${what}`).join('')}`);
   }
 
   async #deleteLeftovers(): Promise<void> {

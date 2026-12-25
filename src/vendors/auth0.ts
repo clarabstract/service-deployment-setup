@@ -5,6 +5,7 @@ export const MANAGEMENT_SCOPES = [
   'read:resource_servers', 'create:resource_servers', 'update:resource_servers', 'delete:resource_servers',
   'read:clients', 'create:clients', 'update:clients', 'delete:clients', 'update:client_keys',
   'read:client_grants', 'create:client_grants', 'update:client_grants', 'delete:client_grants',
+  'read:grants', 'delete:grants',
   'read:actions', 'create:actions', 'update:actions', 'delete:actions',
   'read:connections', 'create:connections', 'update:connections', 'read:connections_options', 'update:connections_options',
   'read:tenant_settings', 'update:tenant_settings',
@@ -25,6 +26,38 @@ export interface Auth0Client {
   readonly token_endpoint_auth_method?: string;
   readonly refresh_token?: Readonly<Record<string, unknown>>;
   readonly client_metadata?: Readonly<Record<string, string>>;
+  /** The address of the description it was registered by. */
+  readonly external_client_id?: string;
+  readonly external_metadata_type?: string;
+  /** `client` when it registered itself. */
+  readonly external_metadata_created_by?: string;
+  readonly third_party_security_mode?: string;
+  readonly redirection_policy?: string;
+  readonly oidc_support?: { readonly is_allowed?: boolean };
+  readonly skip_non_verifiable_callback_uri_confirmation_prompt?: boolean | null;
+}
+
+/** What Auth0 makes of a client's description, without registering it. */
+export interface Auth0Preview {
+  /** Set when the description couldn't be fetched. */
+  readonly errors?: readonly string[];
+  readonly validation?: { readonly valid?: boolean; readonly violations?: readonly string[] };
+  readonly mapped_fields?: {
+    readonly external_client_id?: string;
+    readonly name?: string;
+    readonly app_type?: string;
+    readonly callbacks?: readonly string[];
+    readonly grant_types?: readonly string[];
+    readonly token_endpoint_auth_method?: string;
+  };
+}
+
+/** One person's consent to an app for one API, which Auth0 also calls a grant. */
+export interface Auth0Agreement {
+  readonly id: string;
+  readonly clientID: string;
+  readonly user_id: string;
+  readonly audience: string;
 }
 
 export interface Auth0Api {
@@ -95,6 +128,11 @@ export interface TenantSettings {
   readonly default_audience?: string | null;
   readonly resource_parameter_profile?: string;
   readonly flags?: { readonly enable_dynamic_client_registration?: boolean };
+  /** Whether Auth0 knows a client by the address of its description. */
+  readonly client_id_metadata_document_supported?: boolean;
+  /** Whether it takes one nobody registered, too. */
+  readonly client_id_metadata_document_dynamic_registration_supported?: boolean;
+  readonly skip_non_verifiable_callback_uri_confirmation_prompt?: boolean | null;
 }
 
 export type Trigger = 'post-login' | 'credentials-exchange';
@@ -128,16 +166,34 @@ export class Auth0Management {
   async turnOnResourceParameter(): Promise<void> {
     await this.#api.request('PATCH', '/tenants/settings', { resource_parameter_profile: 'compatibility' });
   }
+  async setClientsByAddress(on: boolean): Promise<void> {
+    await this.#api.request('PATCH', '/tenants/settings', { client_id_metadata_document_supported: on });
+  }
 
+  /** Every app Auth0 reports, the tenant's own hidden one included. */
+  allClients(): Promise<Auth0Client[]> {
+    return this.#all<Auth0Client>('/clients', 'clients');
+  }
   /** Every app but the tenant's own global one. */
   async clients(): Promise<Auth0Client[]> {
-    return (await this.#all<Auth0Client>('/clients', 'clients')).filter((client) => client.global !== true);
+    return (await this.allClients()).filter((client) => client.global !== true);
   }
   client(clientId: string): Promise<Auth0Client | undefined> {
     return this.#api.find<Auth0Client>(`/clients/${id(clientId)}`);
   }
   createClient(body: unknown): Promise<Auth0Client & { readonly client_secret?: string }> {
     return this.#api.request('POST', '/clients', body);
+  }
+  /** Has Auth0 read a client's description from its address, and registers nothing. */
+  previewClient(address: string): Promise<Auth0Preview> {
+    return this.#api.request('POST', '/clients/cimd/preview', { external_client_id: address });
+  }
+  /** Registers a client from its description, or updates the one that is there. */
+  registerClient(address: string): Promise<{ readonly client_id: string }> {
+    return this.#api.request('POST', '/clients/cimd/register', { external_client_id: address });
+  }
+  async changeClient(clientId: string, body: unknown): Promise<void> {
+    await this.#api.request('PATCH', `/clients/${id(clientId)}`, body);
   }
   async deleteClient(clientId: string): Promise<void> {
     await this.#delete(`/clients/${id(clientId)}`);
@@ -158,15 +214,39 @@ export class Auth0Management {
    * Every grant on one API. Auth0 doesn't say whether an unfiltered list
    * leaves kinds out, so each kind is asked for too.
    */
-  async grants(audience: string): Promise<Auth0Grant[]> {
+  grants(audience: string): Promise<Auth0Grant[]> {
+    return this.#grants(`audience=${id(audience)}`, ['', '&subject_type=client', '&subject_type=user', '&subject_type=anonymous_user', '&default_for=third_party_clients']);
+  }
+  /** Every grant of one app, on any API. */
+  grantsOf(clientId: string): Promise<Auth0Grant[]> {
+    return this.#grants(`client_id=${id(clientId)}`, ['', '&subject_type=client', '&subject_type=user', '&subject_type=anonymous_user']);
+  }
+  async #grants(query: string, kinds: readonly string[]): Promise<Auth0Grant[]> {
     const found = new Map<string, Auth0Grant>();
-    for (const kind of ['', '&subject_type=client', '&subject_type=user', '&subject_type=anonymous_user', '&default_for=third_party_clients']) {
-      for (const grant of await this.#all<Auth0Grant>(`/client-grants?audience=${id(audience)}${kind}`, 'client_grants')) found.set(grant.id, grant);
+    for (const kind of kinds) {
+      for (const grant of await this.#all<Auth0Grant>(`/client-grants?${query}${kind}`, 'client_grants')) found.set(grant.id, grant);
     }
     return [...found.values()];
   }
   createGrant(body: unknown): Promise<Auth0Grant> {
     return this.#api.request('POST', '/client-grants', body);
+  }
+  async deleteGrant(grantId: string): Promise<void> {
+    await this.#delete(`/client-grants/${id(grantId)}`);
+  }
+
+  /** People's agreements to one app: everyone's or one person's, for one API or for all. */
+  async agreements(clientId: string, only: { readonly audience?: string; readonly userId?: string } = {}): Promise<Auth0Agreement[]> {
+    const { audience, userId } = only;
+    const query = `client_id=${id(clientId)}${audience === undefined ? '' : `&audience=${id(audience)}`}${userId === undefined ? '' : `&user_id=${id(userId)}`}`;
+    // What is found here gets deleted, so Auth0's own filter isn't trusted alone.
+    return (await this.#all<Auth0Agreement>(`/grants?${query}`, 'grants')).filter(
+      (a) => a.clientID === clientId && (audience === undefined || a.audience === audience) && (userId === undefined || a.user_id === userId),
+    );
+  }
+  /** By its own ID. Auth0's other call takes a user, and would end all of theirs. */
+  async deleteAgreement(agreementId: string): Promise<void> {
+    await this.#delete(`/grants/${id(agreementId)}`);
   }
 
   actions(): Promise<Auth0Action[]> {
@@ -198,6 +278,14 @@ export class Auth0Management {
    */
   connections(): Promise<Auth0Connection[]> {
     return this.#all<Auth0Connection>('/connections?fields=id,name,strategy&include_fields=true', 'connections');
+  }
+  /** Every connection that is open to all third-party apps. Asked for without the options and not by field, which Auth0 refuses for this one. */
+  async domainConnections(): Promise<Auth0Connection[]> {
+    const all = await this.#all<Auth0Connection & Auth0ConnectionDetails>('/connections?fields=options&include_fields=false', 'connections');
+    return all.filter((connection) => connection.is_domain_connection === true).map(({ id, name, strategy }) => ({ id, name, strategy }));
+  }
+  async setDomainLevel(connectionId: string, on: boolean): Promise<void> {
+    await this.#api.request('PATCH', `/connections/${id(connectionId)}`, { is_domain_connection: on });
   }
   /** One connection, with its options. */
   connection(connectionId: string): Promise<Auth0ConnectionDetails> {

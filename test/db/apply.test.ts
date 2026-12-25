@@ -82,7 +82,8 @@ test('what already exists refuses the run, and nothing is changed', async () => 
   w.auth0.settings['flags'].enable_dynamic_client_registration = true;
   await check(/Dynamic client registration/);
   w.auth0.settings['flags'].enable_dynamic_client_registration = false;
-  const extra = Array.from({ length: 7 }, (_, i) => ({ client_id: `x${i}`, name: `app ${i}` }));
+  // Auth0's own hidden app counts too.
+  const extra = Array.from({ length: 6 }, (_, i) => ({ client_id: `x${i}`, name: `app ${i}` }));
   w.auth0.clients.push(...extra);
   await check(/would have 11 apps/);
   w.auth0.clients = w.auth0.clients.filter((c) => !String(c['client_id']).startsWith('x'));

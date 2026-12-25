@@ -36,6 +36,18 @@ service:
   # A domain of your own, in lower case, verified for your Google account.
   # Cloud Run's domain mapping is a preview. Left out: the run.app address.
   # custom-domain: service.example.com
+  # MCP clients that may connect given only the service's MCP address, each
+  # by the full https address where it publishes its own description. Naming
+  # one is your statement that you trust whoever controls that address with
+  # what every person let into the service may do there through chat, and
+  # with giving a sign-in only to the person who started it. After apply, run
+  # confirm-client for each. A client that can't be named still connects
+  # through the owner's app, given its client ID.
+  named-clients: []
+  # true for the service that decides who gets into your other services, and
+  # false for any other. Needed once a client is named above, and no client
+  # can be named for that service.
+  # is-membership-service: false
 
 # A folder for the setup's saved state, for this service alone and outside
 # any git working tree. Relative to this file. Keep it.
@@ -66,6 +78,9 @@ auth0:
   # running. Naming one is your statement that it writes no claim in the
   # service's namespace, adds no scope, links no accounts and doesn't change
   # a login's primary user. Another service's membership stub counts too.
+  # Also IDs of connections, other than Google sign-in, that are open to every
+  # third-party app in the tenant. Naming one is your statement that it is
+  # meant to be.
   known-items: []
   # The client ID of a Google OAuth client of your own: a web application
   # whose only redirect address is https://<tenant>.auth0.com/login/callback.

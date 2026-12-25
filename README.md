@@ -7,8 +7,8 @@
 > it put a throwaway service online on real Auth0, Neon and Google Cloud
 > accounts, and every check passed after two fixes and a re-run. Making the
 > service's image came after that run, and only the upload has been tried for
-> real, not a whole `apply` with it. The admin page's app and Google sign-in have
-> only run against fakes. Its tests use fakes of the three. A mistake
+> real, not a whole `apply` with it. The admin page's app, Google sign-in and
+> clients named by address have only run against fakes. Its tests use fakes of the three. A mistake
 > here can put a service online that lets a stranger in. Details in
 > [AI-DECLARATION.md](AI-DECLARATION.md).
 
@@ -48,7 +48,8 @@ in your default browser on Windows, if that is Chrome, Edge, Brave, Vivaldi or F
 and has you pick what happened from a list. After it passes,
 one more `apply` takes its callback address off the owner's app.
 
-Options of `apply`: `--remake database` or `--remake script` makes a credential
+Options of `apply`: `--accept-client <address>` takes a named client's changed
+description, `--remake database` or `--remake script` makes a credential
 again, `--new-api` lets the audience change, and `--adopt` takes back what an
 earlier run made after `state-dir` was lost. Exit codes are in the
 [contract](spec/cli.md#exit-codes).
@@ -67,7 +68,9 @@ A run refuses to go on while Google sign-in is open to an app that no run of the
 setup made. On a new tenant that can be Auth0's Default App. Close it for that
 app, or list it in `auth0.other-google-apps`.
 
-An Auth0 app made for the setup before version 0.2.0 needs three more scopes:
+An Auth0 app made for the setup before version 0.4.0 needs two more scopes,
+`read:grants` and `delete:grants`, before its next `apply`, whether or not the
+config names a client. One made before 0.2.0 needs three more besides:
 `create:connections`, `read:connections_options` and `update:connections_options`.
 Auth0 [leaves a connection's options out](https://auth0.com/docs/troubleshoot/product-lifecycle/deprecations-and-migrations/migrate-connection-options-scope)
 without the last two.
@@ -129,6 +132,36 @@ in `owner.redirect-urls`:
   ([its docs](https://code.claude.com/docs/en/mcp)). If a sign-in fails with a
   redirect mismatch, compare that first.
 
+## Clients that connect with only the address
+
+A client that publishes its own description at an https address can connect given
+only the service's MCP address, once you name it:
+
+```yaml
+service:
+  named-clients: [https://client.example.com/oauth/client]
+  is-membership-service: false
+```
+
+`apply` shows what the description says and registers the client with Auth0. Then
+check it, once for each client. You need a browser and the client itself:
+
+```
+service-deployment-setup confirm-client my-service.yaml https://client.example.com/oauth/client
+```
+
+- A changed description isn't taken by itself. `apply --accept-client <address>`
+  shows what changed and asks for a `yes`. If another service has the client too,
+  that cuts it off there until the same is done for that service.
+- A client that fails `confirm-client` loses its access, and only
+  `--accept-client` gives it back.
+- To end a client's access, take its name out of the config and run `apply`.
+- The first named client turns two settings on for the whole Auth0 tenant, and the
+  last one to go turns them off. While a client is named, `apply` refuses to run if
+  the tenant has an enabled Rule, since Auth0 then refuses these clients.
+- For a client that returns to `localhost` or another loopback address, read the
+  warning `apply` prints before you name it.
+
 ## The script's credential
 
 It is in Secret Manager, as the newest version of the secret
@@ -170,6 +203,13 @@ again and deleting old ones worked. The first took 10 seconds and the later ones
   `confirm-sign-in` tries this. If Auth0 refuses, a wildcard address isn't a fix.
 - **`confirm-sign-in`'s lists and browser windows:** the lists were tried in a real
   Windows console, with made-up steps and piped output as `deploy-service` has it. No browser window has been opened by it yet.
+- **Clients named by address:** all of it on a real tenant. Above all: how Auth0
+  answers a preview while its setting `client_id_metadata_document_supported` is
+  off (the setup looks for the setting's name or for words such as "not enabled"),
+  or for an address that gives a 404 or broken JSON; whether
+  Auth0 always asks for the confirmation at a loopback address, even right after its
+  sign-in page; and whether deleting a person's agreement ends the refresh tokens
+  they gave the client.
 - **OpenTofu:** `--adopt` on real accounts, and that an import and a change work
   in one.
 - **Neon:** the error code for a wrong password on the direct and the pooled

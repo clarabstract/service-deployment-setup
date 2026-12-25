@@ -96,5 +96,3 @@ export function appsOnGoogle(connection: OpenConnection, clients: readonly Auth0
     };
   });
 }
-
-export const openToThirdParties = 'Google sign-in is open to third-party apps (is_domain_connection). Turn that off in Auth0.';

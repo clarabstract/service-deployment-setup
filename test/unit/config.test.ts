@@ -93,3 +93,21 @@ test('the address is worked out once, with and without a custom domain', () => {
 test('new IDs are in wire form', () => {
   for (let i = 0; i < 200; i++) assert.ok(isWireId(newWireId()));
 });
+
+test('named clients are exact addresses, and never the membership service’s', () => {
+  const service = (more: string): string => yaml().replace('folder: ./svc', `folder: ./svc, ${more}`);
+  const named = (...clients: string[]): string => service(`named-clients: ${JSON.stringify(clients)}, is-membership-service: false`);
+  const good = ['https://claude.ai/oauth/client', `https://a.example/${'x'.repeat(102)}`, 'https://a.example:8443/x/'];
+  assert.deepEqual(parseConfig(named(...good), '/base').service.namedClients, good);
+  for (const bad of [
+    'https://claude.ai', 'https://claude.ai/', 'http://a.example/x', 'HTTPS://a.example/x', 'https://a.example/x?y', 'https://a.example/x?', 'https://a.example/x#f', 'https://a.example/x#',
+    'https://u@a.example/x', 'https://@a.example/x', 'https://*.example/x', 'https://a.example:0/x', `https://a.example/${'x'.repeat(103)}`, 'https:///x y', 'a', '',
+  ]) {
+    assert.match(refusal(named(bad)), /named-clients/, bad);
+  }
+  assert.deepEqual(parseConfig(yaml(), '/base').service.namedClients, []);
+  assert.equal(parseConfig(service('is-membership-service: true'), '/base').service.isMembershipService, true);
+  assert.match(refusal(service('named-clients: ["https://a.example/x"], is-membership-service: true')), /must be empty for the membership service/);
+  assert.match(refusal(service('named-clients: ["https://a.example/x"]')), /is-membership-service: is required/);
+  assert.match(refusal(service('is-membership-service: "no"')), /true or false/);
+});

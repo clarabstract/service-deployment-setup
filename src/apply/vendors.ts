@@ -18,6 +18,15 @@ export interface Credentials {
   readonly googleSignInSecret: string | undefined;
 }
 
+type Auth0Credentials = Pick<Credentials, 'auth0ClientId' | 'auth0ClientSecret'>;
+
+/** The only two that confirm-client uses. */
+export function readAuth0Credentials(environment: NodeJS.ProcessEnv, secrets: Secrets): Auth0Credentials {
+  const missing = ['AUTH0_CLIENT_ID', 'AUTH0_CLIENT_SECRET'].filter((name) => !environment[name]);
+  if (missing.length > 0) throw badInput(`The environment lacks ${missing.join(', ')}.`);
+  return { auth0ClientId: environment['AUTH0_CLIENT_ID']!, auth0ClientSecret: secrets.add(environment['AUTH0_CLIENT_SECRET']!) };
+}
+
 /** Takes the run's credentials from the environment, and remembers them so that nothing prints them. */
 export function readCredentials(environment: NodeJS.ProcessEnv, secrets: Secrets): Credentials {
   const names = ['AUTH0_CLIENT_ID', 'AUTH0_CLIENT_SECRET', 'GOOGLE_OAUTH_ACCESS_TOKEN', 'NEON_API_KEY'] as const;
@@ -58,7 +67,7 @@ export const auth0SignIn = (world: World, secrets: Secrets, domain: string): Aut
 
 /** Gets the setup's own Management API token, and refuses one with other scopes than the setup uses. */
 export async function auth0Management(
-  world: World, secrets: Secrets, config: Config, credentials: Credentials,
+  world: World, secrets: Secrets, config: Config, credentials: Auth0Credentials,
 ): Promise<{ management: Auth0Management; token: string }> {
   const base = `https://${config.auth0.domain}/api/v2`;
   const answer = await auth0SignIn(world, secrets, config.auth0.domain).clientCredentials(

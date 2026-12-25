@@ -3,7 +3,7 @@ import { adminApp, adminPage, appProblems, ownerApp, scriptApp } from '../auth0/
 import { GOOGLE_SIGN_IN, googleOptions, placeApps, readConnections } from '../auth0/connections.ts';
 import { readAuth0Back } from '../auth0/read-back.ts';
 import { LARGEST_CLAIMS, STUB_RUNTIME, ownerClaimsSize, readStub, type Stub } from '../auth0/stub.ts';
-import { NEON_REGION, httpRedirectUrls, ownerAuth0UserId, readConfig, type Config } from '../config.ts';
+import { NEON_REGION, REGIONS, httpRedirectUrls, ownerAuth0UserId, readConfig, type Config, type Region } from '../config.ts';
 import { readMigrationFiles, type MigrationFile } from '../database/migration-files.ts';
 import { KEY_TABLE } from '../database/login-rights.ts';
 import { parseImage, type Image } from '../image.ts';
@@ -31,6 +31,7 @@ import { PublicAccess } from './public-access.ts';
 import { ServiceImages } from './service-images.ts';
 import { auth0Management, auth0SignIn, googleCloud, neonApi, readCredentials, signInAppSetting, trustedIssuersSetting, withCredential } from './vendors.ts';
 import { redirectUrls, scriptScopes } from './wanted.ts';
+import { WayIn } from './way-in.ts';
 
 export interface ApplyOptions {
   readonly config: string;
@@ -38,23 +39,21 @@ export interface ApplyOptions {
   readonly newApi: boolean;
   readonly adopt: boolean;
   readonly remake: ReadonlySet<'database' | 'script'>;
+  /** The addresses of the named clients whose description of today the owner takes. */
+  readonly acceptClients: ReadonlySet<string>;
 }
 
 const STOPPED = 'Stopped. What was made stays, and the next apply carries on from there.';
 const DOMAIN_WAIT_MS = 15 * 60_000;
 const SERVICE = 'google_cloud_run_v2_service.service';
 
-/** Something a stranger could use to get in. The service is closed before the run ends. */
-class WayIn extends SetupError {
-  constructor(message: string) {
-    super(EXIT.checkFailed, message);
-  }
-}
-
 export async function apply(options: ApplyOptions, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
   // Step 1. Everything that is wrong with what the owner gave ends the run here.
   if (options.adopt && options.newApi) throw badInput("--adopt can't be given with --new-api.");
   const config = readConfig(options.config);
+  for (const client of options.acceptClients) {
+    if (!config.service.namedClients.includes(client)) throw badInput(`--accept-client ${client}: service.named-clients doesn't name it.`);
+  }
   const given = options.image === undefined ? undefined : parseImage(options.image, config.google);
   const credentials = readCredentials(world.environment, secrets);
   const state = new StateDir(config.stateDir);
@@ -182,11 +181,11 @@ class ApplyRun {
     const { config, state, names, google, report, options } = this.#p;
     // Known before anything is read: a stranger got in, or a run was cut short with the service open for its checks.
     this.#mustClose = state.standingFailure() !== undefined || state.openedForChecks;
-    let access: PublicAccess | undefined;
+    const access = new PublicAccess(google, names.service, [config.google.region, ...readOldRegions(this.#p)], report);
     try {
       report.doing('Reading what is in the three accounts now.');
-      const seen = await look({ ...this.#p, newApi: options.newApi, adopt: options.adopt });
-      access = new PublicAccess(google, names.service, [config.google.region, ...seen.oldRegions], report);
+      const { sleep, now } = this.#p.world;
+      const seen = await look({ ...this.#p, newApi: options.newApi, adopt: options.adopt, acceptClients: options.acceptClients, sleep, now });
       // Before all that can fail. With --adopt, nothing changes until the owner has typed yes.
       if (this.#mustClose && !options.adopt) await this.#close(access);
       if (seen.neonProjectId !== undefined) {
@@ -194,15 +193,17 @@ class ApplyRun {
         // Refuses here, before anything changes, when the record and the folder disagree.
         await this.#database.pending();
       }
-      const imports = options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
+      const imports = await this.#settleClients(seen);
       if (this.#mustClose && options.adopt) await this.#close(access);
       const credential = await this.#scriptCredential(seen);
       if (options.adopt) this.#noteWhatAdoptingLost(seen);
       const closedAtTheStart = this.#mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
       return await this.#setUp(seen, imports, credential, access, closedAtTheStart);
     } catch (error) {
-      if (error instanceof WayIn) state.removeLastApply();
-      if (access !== undefined && error instanceof WayIn) await this.#closeOnce(access);
+      if (error instanceof WayIn) {
+        state.removeLastApply();
+        await this.#closeOnce(access);
+      }
       if (this.#stillOpen !== undefined) throw new SetupError(EXIT.checkFailed, `${message(error)}\n${this.#stillOpen}`);
       if (this.#mustClose && !this.#closed) {
         const warning = `This run ended before it could close ${names.service}, which an earlier run found has to be closed. If it is open, close it in Google Cloud's console.`;
@@ -211,6 +212,31 @@ class ApplyRun {
       throw error;
     } finally {
       await this.#database?.close();
+    }
+  }
+
+  /** The end of step 3: every question to the owner, and the one setting that a preview can need. */
+  async #settleClients(seen: Look): Promise<Map<RootName, ImportTarget[]>> {
+    const { options, world, secrets } = this.#p;
+    const { clients } = seen;
+    try {
+      if (clients.needsSettingForPreview) await clients.previewWithSettingOn();
+      const imports = options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
+      await clients.askToAccept((text) => world.stderr(secrets.clean(text)), world.ask);
+      if (options.adopt) clients.recordAdoption();
+      return imports;
+    } catch (error) {
+      if (!(error instanceof SetupError) || (error.code !== EXIT.badInput && error.code !== EXIT.refused)) throw error;
+      let said: string | undefined;
+      try {
+        said = await clients.undoPreview();
+      } catch (failure) {
+        throw checkFailed(
+          `${error.message}\nFor a preview, this run had turned on the Auth0 tenant's setting client_id_metadata_document_supported, and it couldn't be turned off again: ` +
+            `${message(failure)}. Turn it off in Auth0, under Settings, Advanced.`,
+        );
+      }
+      throw said === undefined ? error : new SetupError(error.code, `${error.message}\n${said}`);
     }
   }
 
@@ -324,6 +350,7 @@ class ApplyRun {
     } finally {
       const left = await outside.cleanUp();
       if (left.length > 0) report.line(`Couldn't delete ${left.join(' and ')} in Auth0. The next apply does, or delete them yourself.`);
+      outside.tellCallers(state, auth0.proven);
     }
     state.openedForChecks = false;
     this.#mustClose = false;
@@ -345,12 +372,15 @@ class ApplyRun {
   async #agreeToAdopt(seen: Look): Promise<Map<RootName, ImportTarget[]>> {
     const { world } = this.#p;
     const imports = new Map<RootName, ImportTarget[]>();
-    if (seen.found.length === 0) return imports;
+    const { adoption, notRegistered } = seen.clients;
+    if (seen.found.length + adoption.length === 0) return imports;
+    const notFound = [...seen.notFound, ...notRegistered];
     const lines = [
       'Found, and would take back as made by an earlier run:',
       ...seen.found.map((f) => `- ${f.account}: ${f.kind} ${f.name}, ID ${f.id}, ${f.madeAt === undefined ? 'no date of making recorded' : `made ${f.madeAt}`}`),
-      seen.notFound.length === 0 ? 'Nothing is missing.' : 'Not found, and would be made new:',
-      ...seen.notFound.map((text) => `- ${text}`),
+      ...(adoption.length === 0 ? [] : ['MCP clients in Auth0 with no record here:', ...adoption.map((text) => `- ${text}`)]),
+      notFound.length === 0 ? 'Nothing is missing.' : 'Not found, and would be made new:',
+      ...notFound.map((text) => `- ${text}`),
       'Every setting on these is written again, and all three credentials are made again.',
     ];
     // Shown at once, not in the report, whose first line has to wait: the owner decides on this.
@@ -454,6 +484,10 @@ class ApplyRun {
     seen: Look, imports: ReadonlyMap<RootName, ImportTarget[]>, credential: ScriptCredential | undefined,
   ): Promise<Auth0Result> {
     const { config, state, names, address, auth0, report, stub, secrets, world, description } = this.#p;
+    const { clients } = seen;
+    report.afterStub(clients.mustBeAccepted);
+    // Whatever has to lose its access loses it before anything else is done.
+    await clients.clear();
     if (!seen.profileIsOn) {
       await auth0.turnOnResourceParameter();
       report.line("Turned on the Auth0 tenant's resource parameter compatibility profile. It is for the whole tenant, and the setup never turns it off.");
@@ -525,6 +559,9 @@ class ApplyRun {
       proven = stillProven;
       await run();
     }
+    this.#goOn();
+    await clients.connect();
+    report.afterStub(clients.mustBeAccepted);
     report.stub(proven);
     if (credential === undefined) report.line("Made the script's secret.");
 
@@ -535,8 +572,15 @@ class ApplyRun {
         admin: adminClientId === undefined ? undefined : adminApp(adminClientId, address),
       },
       actionIds: { 'post-login': id('auth0_action.post_login'), 'credentials-exchange': id('auth0_action.credentials_exchange') },
+      clients: clients.expected,
     });
     report.line(`First-party apps in the Auth0 tenant:${back.firstPartyApps.map((app) => `\n- ${app}`).join('')}`);
+    if (back.thirdPartyApps.length > 0) report.line(`Third-party apps in the Auth0 tenant that this config doesn't name:${back.thirdPartyApps.map((app) => `\n- ${app}`).join('')}`);
+    if (back.appCount !== undefined) report.line(`The Auth0 tenant has ${back.appCount} of the ten apps of its free plan.`);
+    clients.tell();
+    if (back.openToThirdParties.length > 0) {
+      report.line(`Open to every third-party app in the Auth0 tenant:${back.openToThirdParties.map((c) => `\n- ${c}`).join('')}`);
+    }
     if (back.knownItems.length > 0) report.line(`Left running on your word, from auth0.known-items:${back.knownItems.map((item) => `\n- ${item}`).join('')}`);
     if (back.appsOnGoogle.length > 0) report.line(`Google sign-in in the Auth0 tenant is open to:${back.appsOnGoogle.map((app) => `\n- ${app}`).join('')}`);
     if (back.otherGoogleConnections.length > 0) {
@@ -735,7 +779,7 @@ class ApplyRun {
 
   #tellWhatThereIs(auth0: Auth0Result): void {
     const { config, address, names, description, report } = this.#p;
-    report.line(`Address: ${address.origin}\nAudience: ${address.audience}`);
+    report.line(`Address: ${address.origin}\nAudience: ${address.audience}\nThe audience is also the MCP address to give a client.`);
     if (auth0.adminClientId !== undefined) report.line(`Admin page: ${adminPage(address)}`);
     report.line(`The owner's app's client ID: ${auth0.ownerClientId}`);
     report.line(
@@ -849,7 +893,7 @@ class ApplyRun {
   }
 }
 
-const readOldRegions = ({ state, config }: Parts): string[] =>
-  state.stateNames('cloud-run-').filter((name) => name !== cloudRunState(config.google.region) && readSavedState(state.stateFile(name)).has(SERVICE));
+const readOldRegions = ({ state, config }: Parts): Region[] =>
+  REGIONS.filter((region) => region !== config.google.region && readSavedState(state.stateFile(cloudRunState(region))).has(SERVICE));
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : 'unknown error');

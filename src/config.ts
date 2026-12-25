@@ -25,6 +25,9 @@ export interface Config {
     /** Left out, the name in the service's description. */
     readonly name?: string;
     readonly customDomain?: string;
+    /** The full address of each MCP client the owner trusts to connect given only the service's address. */
+    readonly namedClients: readonly string[];
+    readonly isMembershipService: boolean;
   };
   /** Absolute. */
   readonly stateDir: string;
@@ -76,7 +79,8 @@ const oneOf =
   (v) =>
     typeof v === 'string' && values.includes(v) ? undefined : `must be one of ${values.join(', ')}`;
 
-const isLoopbackHost = (host: string): boolean => /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === '[::1]' || host === 'localhost';
+/** Whether `host`, as the URL class gives it, is the person's own computer. */
+export const isLoopbackHost = (host: string): boolean => /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === '[::1]' || host === 'localhost';
 
 /** Why an address can't be one the owner's app may return to, or undefined when it can. */
 export function redirectUrlProblem(value: unknown): string | undefined {
@@ -99,6 +103,28 @@ export function redirectUrlProblem(value: unknown): string | undefined {
   if (Number(url.port || 80) === SIGN_IN_PORT && ['127.0.0.1', 'localhost'].includes(url.hostname) && url.pathname === '/callback') {
     return `can't be ${SIGN_IN_CALLBACK}, by that or the name localhost, which only confirm-sign-in uses`;
   }
+  return undefined;
+}
+
+const LARGEST_CLIENT_ADDRESS = 120;
+
+/** Why an address can't be the one a client publishes its description at, or undefined when it can. */
+export function clientAddressProblem(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value === '') return 'must be text';
+  if (/[*\s\\{}\p{Cc}]/u.test(value)) return 'must be an exact address, with no wildcard or white space';
+  if (!value.startsWith('https://')) return "must be the full https address of the client's own description";
+  if (/[?#]/.test(value)) return 'must have no query or fragment';
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'must be an absolute address';
+  }
+  // From the text, since the URL class drops an empty user name.
+  if (value.slice('https://'.length).split('/')[0]!.includes('@')) return 'must hold no user name or password';
+  if (url.port === '0') return "can't have the port 0";
+  if (url.pathname === '/') return "must have a path: a bare host isn't the address of a description";
+  if (Buffer.byteLength(value) > LARGEST_CLIENT_ADDRESS) return `must be ${LARGEST_CLIENT_ADDRESS} bytes at most`;
   return undefined;
 }
 
@@ -133,6 +159,8 @@ const KEYS: Readonly<Record<string, Key>> = {
         : 'must be a host name in lower case, with no scheme, port or path and no dot at the end',
     optional: true,
   },
+  'service.named-clients': { check: list(clientAddressProblem, 0), fallback: [] },
+  'service.is-membership-service': { check: (v) => (typeof v === 'boolean' ? undefined : 'must be true or false'), optional: true },
   'state-dir': { check: text },
   'google.project': { check: matching(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/, "must be a Google Cloud project's ID, not its number") },
   'google.region': { check: oneOf(...REGIONS), fallback: 'us-west1' },
@@ -216,6 +244,12 @@ export function parseConfig(source: string, base: string): Config {
   if (isWireId(values['script.user-id']) && values['script.user-id'] === values['owner.user-id']) {
     problems.push('script.user-id: must differ from owner.user-id');
   }
+  const namedClients = (values['service.named-clients'] ?? []) as string[];
+  if (namedClients.length > 0 && values['service.is-membership-service'] === true) {
+    problems.push("service.named-clients: must be empty for the membership service, which decides who gets into the others");
+  } else if (namedClients.length > 0 && (found.get('service.is-membership-service') ?? undefined) === undefined) {
+    problems.push("service.is-membership-service: is required while service.named-clients names a client. It is true only for the service that decides who gets into your other services");
+  }
   if (problems.length > 0) throw badInput(`The config can't be used:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
   return {
@@ -223,6 +257,8 @@ export function parseConfig(source: string, base: string): Config {
       folder: path.resolve(base, values['service.folder'] as string),
       name: values['service.name'] as string | undefined,
       customDomain: values['service.custom-domain'] as string | undefined,
+      namedClients,
+      isMembershipService: values['service.is-membership-service'] === true,
     },
     stateDir: path.resolve(base, values['state-dir'] as string),
     google: {
