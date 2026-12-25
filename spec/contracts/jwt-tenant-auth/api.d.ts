@@ -31,11 +31,13 @@ export declare const TENANT_HEADER: 'Tenant-Id';
  * `TokenCheck` reads them.
  *
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
+ * @spec(partly: "framework-runtime:requirements.memberships.named-groups")
  */
 export declare const AUTH0_CLAIM_SUFFIXES: {
   readonly userId: 'user_id';
   readonly tenants: 'tenants';
   readonly defaultTenant: 'default_tenant';
+  readonly tenantNames: 'tenant_names';
 };
 
 /**
@@ -55,7 +57,11 @@ export declare const AUTH0_CLAIM_SUFFIXES: {
  *     "01jdq8m2k4t9v6x3c5b7n0p2r6": []
  *   },
  *   "https://example.org/default_tenant":
- *     "01jdq8m2k4t9v6x3c5b7n0p2r5"
+ *     "01jdq8m2k4t9v6x3c5b7n0p2r5",
+ *   "https://example.org/tenant_names": {
+ *     "01jdq8m2k4t9v6x3c5b7n0p2r5": "Film club",
+ *     "01jdq8m2k4t9v6x3c5b7n0p2r6": "Book swap"
+ *   }
  * }
  * ```
  *
@@ -66,10 +72,15 @@ export declare const AUTH0_CLAIM_SUFFIXES: {
  *   `{}`.
  * - For a user with no default tenant, leave the default claim out.
  *   `null` and the empty string count as a default that isn't listed.
+ * - The names claim is optional, and so is each name in it. It gives
+ *   the names people know their tenants by, for tenants the tenants
+ *   claim lists.
  * - Together the claims take at most 4096 bytes: the length in UTF-8
  *   of one JSON object holding them and nothing else, with no spaces
- *   between its parts. For a user whose claims are longer, fail the
- *   login with a message that says so, and never shorten the list.
+ *   between its parts. When they would be longer, leave the whole
+ *   names claim out. For a user whose other claims are longer by
+ *   themselves, fail the login with a message that says so, and never
+ *   shorten the list of tenants.
  *   This keeps the signed token within the 8192 characters that
  *   `TokenCheck` accepts, as long as Auth0's own claims stay ordinary
  *   in size.
@@ -79,7 +90,11 @@ export declare const AUTH0_CLAIM_SUFFIXES: {
  * them, so build the names from `AUTH0_CLAIM_SUFFIXES`.
  *
  * Nothing a user or a client can set may decide any of these values,
- * and nothing else may write a claim in the namespace.
+ * with one exception: the names in the names claim, which people may
+ * choose. A name is only text to show to people. It never decides who
+ * the caller is, which tenants they belong to or what they may do.
+ * Which tenant a name is given for is not theirs to set. Nothing else
+ * may write a claim in the namespace.
  *
  * The mapping reads one claim besides these: the standard `scope`, a
  * string of scope names separated by spaces. Auth0 writes it, from
@@ -97,6 +112,7 @@ export declare const AUTH0_CLAIM_SUFFIXES: {
  * and to its callers dropping the roles their schema doesn't declare.
  *
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
+ * @spec(partly: "framework-runtime:requirements.memberships.named-groups")
  */
 export type Auth0CallerClaims<Namespace extends string> = {
   /** The internal user ID. */
@@ -112,6 +128,29 @@ export type Auth0CallerClaims<Namespace extends string> = {
 } & {
   /** One of the tenants listed, to use when a request names none. */
   readonly [Name in `${Namespace}default_tenant`]?: WireId;
+} & {
+  /**
+   * What people call each tenant. `TokenCheck` says which names it
+   * passes on. It ignores the rest.
+   */
+  readonly [Name in `${Namespace}tenant_names`]?: {
+    readonly [tenantId: WireId]: string;
+  };
+};
+
+/**
+ * Tenants' names, by tenant ID: text a person chose, to show to
+ * people as plain text and for nothing else. A tenant without a name
+ * isn't in it: show its ID instead. Two tenants may have the same
+ * name, and a name may look like another tenant's ID, so where a
+ * person picks a tenant, show its ID beside its name. Keep a name's
+ * writing direction from reordering the text around it, as HTML's
+ * `bdi` element does. Never decide anything by a name, never pick a
+ * tenant by one, and never put one where a chat model reads it, such
+ * as an MCP tool's description or its tenant argument's schema.
+ */
+export type TenantNames = {
+  readonly [tenantId: WireId]: string | undefined;
 };
 
 /** Reads Auth0's tokens, as `Auth0CallerClaims` says. */
@@ -252,6 +291,12 @@ export interface Authenticated {
    * held in that tenant.
    */
   readonly tenants: readonly WireId[];
+  /**
+   * The names the token gives for tenants in `tenants`, as
+   * `TokenCheck` says. A tenant without one isn't in it, and it is
+   * left out when no tenant has one. The object is frozen.
+   */
+  readonly tenantNames?: TenantNames;
 }
 
 /**
@@ -264,7 +309,12 @@ export interface Authenticated {
  * read on. It can offer `tenants` as the choices, and gets the caller
  * from `authenticateInTenant` once a tenant is named. Until then no
  * operation runs, and one that names no tenant is answered as bad
- * input. Any other surface answers bad input at once.
+ * input. Any other surface answers bad input at once, and runs no
+ * operation. Only one that serves a page a person uses, such as the
+ * admin page, may give `tenants` and `tenantNames` with that answer,
+ * beside `message` and never in it, so that the person can choose one
+ * and ask again with the header. Names never go where a chat model
+ * could read them.
  */
 export interface TenantNotNamed {
   readonly ok: false;
@@ -286,11 +336,13 @@ export interface TenantNotNamed {
    * them, even when there is only one.
    */
   readonly tenants: readonly WireId[];
+  /** As in `Authenticated`. */
+  readonly tenantNames?: TenantNames;
 }
 
 /**
  * A request that may not run, for any other reason. It says nothing
- * of the tenants the token lists.
+ * of the tenants the token lists, or of their names.
  */
 export interface Refused {
   readonly ok: false;
@@ -367,6 +419,32 @@ export type AuthenticateResult =
  * that is missing or isn't a string grants no scope. None of these
  * makes a token invalid.
  *
+ * **What the tenants are called.** In a token of at most 8192
+ * characters, the names claim changes nothing above, whatever it
+ * holds: it never makes a token invalid, and never changes the
+ * outcome, the caller or the tenants listed. A names claim that is
+ * missing, isn't a JSON object, or takes more than 4096 bytes in
+ * UTF-8 as JSON with no spaces between its parts, gives no names. In
+ * any other, an entry is ignored by itself, and the others still
+ * count, when:
+ *
+ * - its key isn't an ID, or isn't a listed tenant;
+ * - another key is the same ID in different case, and then neither
+ *   counts;
+ * - its value isn't a string of at most 64 characters, as
+ *   JavaScript's `length` counts them;
+ * - it has nothing that shows: no letter, number, punctuation mark or
+ *   symbol (the Unicode general categories L, N, P and S), where the
+ *   blank ones U+115F, U+1160, U+2800, U+3164 and U+FFA0 don't
+ *   count; or
+ * - it has a control character, a line or paragraph separator or an
+ *   unpaired surrogate (Cc, Zl, Zp and Cs), or a character that only
+ *   sets the writing direction (U+061C, U+200E, U+200F, U+202A to
+ *   U+202E and U+2066 to U+2069).
+ *
+ * Every other name is passed on as written. Names are never compared
+ * with anything, and nothing is looked up by one.
+ *
  * **When keys are fetched.** An issuer's keys are fetched at most
  * once every 30 seconds, for whatever reason and whether or not it
  * worked, and calls that need the same fetch share it. They are
@@ -393,13 +471,15 @@ export type AuthenticateResult =
  * Leaves to its callers: answering in each surface's own form,
  * reading no body before the result is an `Authenticated`, or a
  * `TenantNotNamed` where that type allows it, dropping the roles the
- * schema doesn't declare, and checking that the caller has the scope
- * and role an operation needs.
+ * schema doesn't declare, checking that the caller has the scope and
+ * role an operation needs, and showing the ID of a tenant that has no
+ * name.
  *
  * @spec(partly: "framework-runtime:requirements.auth.valid-token")
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
  * @spec(partly: "framework-runtime:requirements.auth.refused-before-body")
  * @spec(partly: "framework-runtime:requirements.auth.scope-by-effect")
+ * @spec(partly: "framework-runtime:requirements.memberships.named-groups")
  */
 export interface TokenCheck {
   /**
@@ -483,7 +563,8 @@ export interface CheckFailed {
  *
  * A caller or a refusal comes back as it is and isn't logged: an
  * `Authenticated`, a `TenantNotNamed` or a `Refused` with every field
- * its type has, and with a list wherever the type has one. A check
+ * its type requires, and with a list wherever the type has one.
+ * `tenantNames` is optional and isn't looked at. A check
  * that throws, or gives something that is neither, is logged with
  * `context` among the details: at `error`, except
  * `IssuerKeysUnavailableError`, which anyone can cause with a forged
@@ -532,6 +613,8 @@ export interface LocalTokenRequest {
   };
   /** Default: the token marks none. */
   readonly defaultTenant?: WireId;
+  /** Tenants' names. Default: the token has no names claim. */
+  readonly tenantNames?: { readonly [tenantId: WireId]: string };
   /** Default: none. */
   readonly scopes?: readonly string[];
   /** Seconds until it expires, or negative if past. Default: 300. */
