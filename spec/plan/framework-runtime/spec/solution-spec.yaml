@@ -12,6 +12,11 @@ components:
       - an optional custom domain, fixed before the first run
       - the service's API and scopes in Auth0
       - the owner's app, the script's app and what each may call
+      - the MCP clients the owner names for any service but the
+        membership service, each by the address of its own
+        description, as that description stood when the setup first
+        registered it or the owner last accepted a change; they then
+        connect given only the service's address
       - the admin UI's app, while the service has it on, which returns
         only to the service's address
       - telling the stub which app that is and which roles the service
@@ -21,11 +26,27 @@ components:
       - how long a sign-in lasts, up to a year, and that using a copy
         of it ends it
       - the Auth0 tenant's Google sign-in, on Google client keys the
-        owner hands it, open only to the apps the owner signs in
-        through
+        owner hands it
+      - which apps each way of signing in is open to, being the apps
+        the owner, or a person they let in, signs in through and, only
+        where a service that has named a client needs it, every
+        third-party app in the tenant, none of which gets a token for
+        a service without a grant the setup made for it there
       - tokens for the service only to apps the setup has granted it,
         each with only the scopes meant for that app
-      - installing the membership stub's Actions for the service
+      - installing the membership stub's Actions for the service, or
+        adding the service to the membership Action, installed once
+        for all services, when its settings name a membership service
+      - installing the screens the membership Action shows during a
+        sign-in
+      - the sign-in page's name, logo and colours, as the owner sets
+        them
+      - which ways of signing in that page offers for a service that
+        uses the membership Action, being Google, Discord, and
+        an email address with a password, each only once the owner has
+        handed over what it needs
+      - the Auth0 tenant's Discord sign-in, on client keys
+        the owner hands it, and its use of the owner's mail service
       - the Auth0 tenant settings MCP sign-in needs
       - letting an app skip the user's consent only if every
         first-party app in the Auth0 tenant is the owner's
@@ -72,15 +93,23 @@ components:
         for its checks, or write any credential into its state
       - issue tokens
       - store memberships
-      - give a service roles the membership stub doesn't give
+      - give a service roles that neither the membership stub nor the
+        membership Action gives
+      - let in a client nobody named, whether it registers itself or
+        only shows its own description
       - create the Auth0 tenant, the Google Cloud project, the Google
-        client, the Neon account or the credentials it runs with
+        and Discord clients, the mail service's account, the
+        Neon account or the credentials it runs with
       - run the service's own build step, or make an image of a
         package compiled for one system
     requirements:
+      - requirements.memberships.invited-people-only
+      - requirements.memberships.one-sign-in
+      - requirements.memberships.several-ways-to-sign-in
       - requirements.deploy.one-run-from-code
       - requirements.deploy.audience-is-address
       - requirements.deploy.only-intended-callers
+      - requirements.deploy.connects-by-address
       - requirements.deploy.no-credential-kept
       - requirements.deploy.stays-free
       - requirements.deploy.stays-signed-in
@@ -105,11 +134,20 @@ connections:
       - the admin UI's app and the declared roles it is told
       - the stub's installation rules
     contract-owner: components.auth0-membership-stub
+  setup-installs-membership-action:
+    from: components.service-deployment-setup
+    to: components.auth0-membership-action
+    uses:
+      - the Action's code and the screens it shows
+      - the secrets it reads
+      - its installation rules
+    contract-owner: components.auth0-membership-action
   setup-configures-auth0:
     from: components.service-deployment-setup
     to: components.auth0
     uses:
       - set up an API, its scopes, apps and grants
+      - name the clients that connect by their own description
       - install and bind Actions
       - change tenant settings
       - get tokens to check the result

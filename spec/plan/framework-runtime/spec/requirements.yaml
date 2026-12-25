@@ -9,6 +9,28 @@ deploy:
     token audience that differs from where the service answers. Once
     a service has been set up, its audience doesn't change without
     the owner choosing to make a new API.
+  connects-by-address: >
+    A person connects an MCP client the owner has named for a
+    service by giving the client the service's MCP address and
+    nothing else. The client finds where to sign in from the
+    service, the person signs in and agrees to the client, and it is
+    connected. Nobody copies a client ID or a secret into the
+    client. Only the owner names clients, each by the address where
+    it publishes its own description, as a client ID metadata
+    document. On a service that takes its tenancy groups from the
+    membership service, everyone let into that service can connect
+    the clients named for it, and each of them agrees for themself.
+    Connecting this way changes nothing about who may use the
+    service or what they may do: the person gets what they would
+    through the owner's app, and someone the service doesn't let in
+    still gets nothing. A client nobody named can't connect this
+    way: not by registering itself, and not by showing a description
+    of its own. What counts is the description as the setup showed
+    it to the owner when it first registered the client: a later
+    change to it, such as a new place to send the person back to,
+    has no effect until the owner accepts it, and then everyone who
+    had agreed to the client is asked again. The membership service
+    itself takes no client this way.
   no-credential-kept: >
     Someone who later reads the setup's saved state, its output, its
     logs or any repo learns nothing that lets them sign in, call the
@@ -22,20 +44,40 @@ deploy:
     and database included, with one run that reads what it needs
     from the service itself. The owner doesn't copy a name, scope,
     role or address from one place to another by hand, and the
-    service answers a signed-in caller when the run ends. Running it
-    again with nothing changed changes nothing.
+    service answers a signed-in caller when the run ends; one that
+    takes its tenancy groups from the membership service answers
+    whoever the owner has let into it by then. Running it again with
+    nothing changed changes nothing.
   only-intended-callers: >
     After setup, only the callers the owner meant can get a token
-    the service accepts: the owner, through their own sign-in, and
-    the service's script, through its own credential. Anyone on the
-    internet can reach the sign-in pages and may sign up, register a
-    client or ask for a token. None of that gets them a token the
-    service lets in, or more roles or scopes than the setup gave.
-    The owner signs in everywhere with one Google account, named in
-    the service's settings and changed there. Nothing else gets in
-    as the owner: not another Google account, and not a login of
-    another kind that gives the same email address. The admin page,
-    where the owner gets every role, lets in no other login.
+    the service accepts: the owner, through their own sign-in, the
+    service's script, through its own credential, and, for a service
+    that takes its tenancy groups from the membership service, the
+    people the owner let into that service. Anyone on the internet
+    can reach the sign-in pages and may sign up, register a client,
+    show a client's description or ask for a token. None of that
+    gets them a token the service lets in, or more roles or scopes
+    than the setup gave. On a service with the stub, the owner signs
+    in with one Google account, named in the service's settings and
+    changed there. Nothing else gets in as the owner because of its
+    address: not another Google account, and not a login of another
+    kind that gives the same email address. On a service that takes
+    its tenancy groups from the membership service, a way to sign in
+    that was added to the owner's account on purpose also gets in.
+    On a service with the stub, the admin page gives every role to
+    the owner's login and to nobody else. On a service that takes
+    its tenancy groups from the membership service, it gives every
+    role to a person the owner made an admin of that service, only
+    in the tenancy groups they belong to. The owner gets in there
+    the same way, as a person the membership service knows; the
+    account named in the settings gives nothing there by itself.
+    After a run the owner can have the setup check this from
+    outside, and it reports what each of these got: the owner, the
+    script, a stranger who signs up, uses a social account, uses one
+    that gives the owner's email address, registers a client or
+    shows a description the owner didn't name, another app in the
+    Auth0 tenant, another Google account, and a password account
+    made with the owner's email address.
   stays-free: >
     Hosting services set up this way costs the owner nothing within
     the vendors' free allowances. Where staying free means a service
@@ -59,3 +101,83 @@ deploy:
     app's access away, that app has to sign in again; and once an
     app and someone holding a copy of its sign-in have both used it,
     both have to.
+memberships:
+  invited-people-only: >
+    Nobody gets into a service because they signed in: the owner has
+    to have let them into that service. The owner does it in one of
+    two ways. They add the person by Google address, who then gets
+    in by signing in with that Google account, with nothing to fill
+    in, unless an account that signs in another way already has that
+    address. Or they give the person an invite code, which the
+    person types once, on a screen that asks for it when they first
+    sign in to a service they can't use yet, whichever way they sign
+    in. Either way the owner has chosen which services it opens, and
+    for each whether the person is an admin or a member of it. They
+    join the one tenancy group there is, without the owner having to
+    pick it. From then on the person is known by the account they
+    signed in with and not by its address, so someone who gets the
+    address later doesn't get in as them, and a login of any other
+    kind that gives the same address never does. A code works for
+    one person, and stops working after 30 days or when the owner
+    withdraws it; an address the owner added stops working the same
+    way if nobody has signed in with it. Anyone else gets no token,
+    and is told that they need an invite, but not whether a code or
+    an address was ever good.
+  one-sign-in: >
+    A person has one sign-in for all the services that use the
+    membership service: the same account and the same internal user
+    ID everywhere. The sign-in page offers Google first, then
+    Discord. Someone who doesn't want to use an account they already
+    have can make one with an email address and a password there
+    instead. Other providers, such as Microsoft, can be added later
+    without changing any service. Getting into another service
+    later, by a code or because the owner lets them in, adds that
+    service to the person they already are, and never makes a second
+    one. While the browser is still signed in, going to another
+    service asks for no password again, and for a code only if the
+    person may not use that service yet. Which services a person may
+    use is separate for each: a sign-in to one they may not use is
+    refused there and still works at the others.
+  several-ways-to-sign-in: >
+    A person has one account, which is who they are to every
+    service, with their profile, tenancy groups and history on it.
+    An account has one or more ways to sign in, such as Google or
+    Discord, or an email address and a password kept as a way back
+    in, and each of them gets the person in as the same user. A way
+    to sign in is only ever added on purpose, by someone who shows
+    they can already get into the account. For now that takes a code
+    the owner made for it, which they type when they first sign in
+    the new way. When someone signs in a new way and the provider
+    vouches for an address that an account already has, they are
+    told that they have one and which provider it signs in with, so
+    that they can sign in that way, which gets them in as before and
+    adds nothing, or type a code made for it. The matching address
+    alone never lets anyone in or adds anything. A verified email
+    address belongs to one account at most. So a new sign-in with an
+    address that an account already has is either added to that
+    account or refused, even with a good invite code; it never
+    becomes a second account. An address counts only once it is
+    verified, by the provider or by a message we send to it. When a
+    provider such as Discord gives an address without vouching for
+    it, the person is told so and chooses: verify it with that
+    provider and sign in again, or have us send a message to the
+    address, verify it with that, and go on. Someone who signs up
+    with an email address and a password always gets our message.
+    Whoever made a password for an address they don't hold gets
+    nothing from it, then or after the address's holder takes the
+    password over. That is asked once: a later sign-in with the same
+    account and address doesn't ask again, even if the provider
+    still doesn't vouch for it. Verifying an address that another
+    account has is treated like any other match, so it never lets
+    anyone into that account. When a way to sign in that an account
+    already has later gives a different address, the person still
+    gets in as themselves; the account takes the new address only
+    once it is verified and no other account has it, and no other
+    account loses anything. An address stays with its account when
+    that account is removed, unless the owner lets go of it on
+    purpose, such as after the wrong person used a code. Someone in
+    no account yet gets in nowhere with an address that isn't
+    verified, even with a good code. A code made for an account
+    works once and for one day, only for a sign-in that belongs to
+    no account yet. A way to sign in can be taken off an account
+    again, but not the last one, and then it gets nobody in.
