@@ -495,12 +495,12 @@ test('--adopt says that a loopback client would lose its access while Auth0 skip
   assert.match(result.err, /WARNING: there was no record of the client/);
   assert.equal(grantsOf(w, LOCAL).length, 0);
   // The last apply named it, so a failed check may have been lost.
-  assert.match(w.clientRecord(LOCAL).mustBeAccepted, /its access was taken away while Auth0/);
+  assert.match(w.clientRecord(LOCAL).mustBeAccepted, /the setup cut it off while Auth0/);
   w.auth0.settings[CONFIRM] = false;
   assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
   assert.equal(grantsOf(w, LOCAL).length, 0);
 
-  // With the whole folder gone nothing names it, so there is the warning alone.
+  // The same with the whole folder gone, when no last apply names it.
   w.answers = ['yes'];
   ok(await w.apply('--accept-client', LOCAL));
   w.auth0.settings[CONFIRM] = true;
@@ -509,7 +509,14 @@ test('--adopt says that a loopback client would lose its access while Auth0 skip
   const all = fails(await w.apply('--adopt'), 5, /WARNING: there was no record of the client/);
   assert.match(all.out, /WARNING: there was no record of the client/);
   assert.equal(grantsOf(w, LOCAL).length, 0);
-  assert.equal(w.record('clients.json'), undefined);
+  assert.match(w.clientRecord(LOCAL).mustBeAccepted, /the setup cut it off while Auth0/);
+  // It isn't named any more, so it goes, and with it what was turned on for it.
+  w.configure({ clients: [] });
+  w.answers = ['yes'];
+  ok(await w.apply('--adopt'));
+  assert.equal(w.auth0.named(LOCAL), undefined);
+  assert.equal(w.auth0.settings[SUPPORTED], false);
+  assert.equal(w.auth0.google!['is_domain_connection'], false);
 });
 
 test('nothing is said to be taken back when the owner then accepts no client', async () => {
@@ -895,14 +902,14 @@ test('a loopback client without a record is cut off while the confirmation is of
     w.auth0.agree(id(w, LOCAL), OWNER, w.audience());
     if (settingIsOff) w.auth0.settings[SUPPORTED] = false;
     const result = fails(await w.apply(), 5, /is set not to ask people to confirm/, /WARNING: there was no record of the client/);
-    assert.match(result.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*may have been lost, and its access was taken away while/);
+    assert.match(result.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*may have been lost, and the setup cut it off while/);
     assert.match(result.out, /WARNING: there was no record of the client/);
     assert.deepEqual([grantsOf(w, LOCAL).length, w.auth0.agreements.length], [0, 0]);
-    assert.match(w.clientRecord(LOCAL).mustBeAccepted, /its access was taken away while Auth0/);
+    assert.match(w.clientRecord(LOCAL).mustBeAccepted, /the setup cut it off while Auth0/);
     assert.equal(w.auth0.settings[SUPPORTED], !settingIsOff);
     for (const confirmationIsOff of [true, false]) {
       w.auth0.settings[CONFIRM] = confirmationIsOff;
-      assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED[^\n]*its access was taken away while/);
+      assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED[^\n]*the setup cut it off while/);
       assert.equal(grantsOf(w, LOCAL).length, 0);
     }
     w.auth0.settings[CONFIRM] = true;
@@ -933,12 +940,13 @@ test('a client without a record that isn’t as it has to be loses the grant it 
   assert.equal(grantsOf(w, CHAT).length, 1);
   w.auth0.publish(CHAT);
 
-  // One the last apply doesn't name isn't marked, and is refused from then on.
+  // It holds for one the last apply doesn't name too.
   rmSync(`${w.stateDir}/last-apply.json`);
   w.auth0.named(CHAT)!['callbacks'].push('https://elsewhere.example.org/cb');
   fails(await w.apply(), 5, /return addresses in Auth0/);
   assert.equal(grantsOf(w, CHAT).length, 0);
-  fails(await w.apply(), 3, /isn't as it has to be/);
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
 });
 
 test('confirm-client doesn’t check a client that the last passed apply doesn’t name', async () => {
@@ -1035,3 +1043,47 @@ test('--adopt warns of a lost record before it writes one', async () => {
   assert.notEqual(result.code, 0);
   assert.match(result.err, /WARNING: there was no record of the client/);
 });
+
+test('a record that a refused preview wrote doesn’t hide that the one before it was lost', async () => {
+  const w = await named(LOCAL);
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.settings[CONFIRM] = true;
+  w.auth0.settings[SUPPORTED] = false;
+  w.auth0.faults.previewNeedsSetting = true;
+  w.answers = ['no'];
+  fails(await w.apply('--adopt'), 3);
+  assert.deepEqual([w.clientRecord(LOCAL).state, w.clientRecord(LOCAL).mustBeAccepted], ['started', null]);
+  assert.equal(grantsOf(w, LOCAL).length, 1);
+  w.answers = ['yes'];
+  fails(await w.apply('--adopt'), 5);
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+  w.auth0.settings[CONFIRM] = false;
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', LOCAL));
+  assert.equal(grantsOf(w, LOCAL).length, 1);
+});
+
+for (const isStillNamed of [true, false]) {
+  test(`a client without a record whose grant can’t be deleted goes on the next run, ${isStillNamed ? 'named or' : 'or'} not`, async () => {
+    const w = await named(LOCAL);
+    rmSync(`${w.stateDir}/clients.json`);
+    w.auth0.settings[CONFIRM] = true;
+    w.auth0.faults.clientGrantsStay = true;
+    const stopped = fails(await w.apply(), 5, /couldn't be taken away/);
+    assert.match(stopped.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED/);
+    assert.notEqual(w.service()!.ingress, OPEN);
+    if (isStillNamed) {
+      // Held back by now, and still not passed over while its grant is there.
+      fails(await w.apply(), 5, /couldn't be taken away/);
+      assert.notEqual(w.service()!.ingress, OPEN);
+    } else w.configure({ clients: [] });
+    w.auth0.faults.clientGrantsStay = false;
+    ok(await w.apply());
+    assert.equal(w.service()!.ingress, OPEN);
+    assert.equal(w.auth0.grants.some((g) => g['audience'] === w.audience() && g['client_id'] === w.auth0.named(LOCAL)?.['client_id']), false);
+    if (isStillNamed) assert.match(w.clientRecord(LOCAL).mustBeAccepted, /the setup cut it off/);
+    else assert.equal(w.auth0.named(LOCAL), undefined);
+  });
+}
