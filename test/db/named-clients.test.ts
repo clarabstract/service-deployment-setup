@@ -824,3 +824,95 @@ test('a named client is taken off a connection it is enabled on, and keeps its a
   w.auth0.google!['clients'].push(id(w, CHAT));
   fails(await w.apply(), 3, /Google sign-in is open to/);
 });
+
+test('a client Auth0 gives no answer for doesn’t keep another one’s access in place', async () => {
+  const w = await named(CHAT, LOCAL);
+  agreeing(w, CHAT);
+  w.answers = ['other host', 'sure'];
+  fails(await w.confirmClient(CHAT), 5);
+  w.configure({ clients: [CHAT] });
+  w.auth0.faults.readFails = '/v2/grants?';
+  fails(await w.apply(), 5, /couldn't see whether the client https:\/\/\S+ still has access/, new RegExp(`The access of the client ${LOCAL} couldn't be taken away`));
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+  assert.notEqual(w.service()!.ingress, OPEN);
+  w.auth0.faults.readFails = '';
+  ok(await w.apply());
+  assert.equal(w.service()!.ingress, OPEN);
+});
+
+test('a look at a client’s access that fails in step 3 is left to step 4', async () => {
+  const w = await named(CHAT);
+  const clientId = id(w, CHAT);
+  w.auth0.agree(clientId, OWNER, w.audience());
+  w.configure({ clients: [] });
+  w.auth0.faults.readFails = `/client-grants?client_id=${clientId}`;
+  fails(await w.apply(), 5, /couldn't be taken away/);
+  assert.notEqual(w.service()!.ingress, OPEN);
+  assert.equal(w.clientRecord(CHAT).state, 'being removed');
+
+  // Named again with an agreement left and no grant: step 3 sees the agreement, and step 4 can't read the grants.
+  w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== clientId);
+  w.auth0.faults.readFails = '';
+  w.configure({ clients: [CHAT] });
+  w.service()!.ingress = OPEN;
+  w.auth0.faults.readFails = `/client-grants?client_id=${clientId}`;
+  fails(await w.apply(), 5, /couldn't be taken away/);
+  assert.notEqual(w.service()!.ingress, OPEN);
+
+  // Neither can be read.
+  w.auth0.agreements.length = 0;
+  w.service()!.ingress = OPEN;
+  w.auth0.faults.readFails = '/v2/grants?';
+  fails(await w.apply(), 5, /couldn't see whether/);
+  assert.equal(w.service()!.ingress, OPEN);
+  w.auth0.faults.readFails = '';
+  ok(await w.apply());
+  assert.equal(grantsOf(w, CHAT).length, 1);
+});
+
+test('a loopback client without a record loses its access while the confirmation is off', async () => {
+  const w = await named(LOCAL);
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.settings[CONFIRM] = true;
+  const result = fails(await w.apply(), 5, /is set not to ask people to confirm/);
+  assert.match(result.out, /WARNING: there was no record of the client \S+ in .* once it has access again/);
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+});
+
+test('a run that stops loses neither the warning of a lost record nor who took the grant', async () => {
+  const w = await named(CHAT);
+  const warning = /WARNING: there was no record of the client/;
+  // It stops after the old grant is gone, and before the new one is made.
+  rmSync(`${w.stateDir}/clients.json`);
+  const { faults } = w.auth0;
+  faults.agreementsStay = true;
+  w.auth0.agree(id(w, CHAT), OWNER, w.audience());
+  assert.match(fails(await w.apply(), 5).out, warning);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+  faults.agreementsStay = false;
+  assert.doesNotMatch(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, CHAT).length, 1);
+
+  // It stops at a tenant setting.
+  rmSync(`${w.stateDir}/clients.json`);
+  w.auth0.settings[SUPPORTED] = false;
+  faults.settingsFail = true;
+  const stopped = await w.apply();
+  assert.notEqual(stopped.code, 0);
+  assert.match(stopped.out, warning);
+  faults.settingsFail = false;
+  const result = ok(await w.apply());
+  assert.doesNotMatch(result.out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, CHAT).length, 1);
+});
+
+test('a refused change of grant types alone isn’t taken for a registered one', async () => {
+  const w = await named(CHAT);
+  w.auth0.publish(CHAT, { grant_types: ['authorization_code'] });
+  w.auth0.faults.registerFails = true;
+  w.answers = ['yes'];
+  fails(await w.apply('--accept-client', CHAT), 5, /Auth0 didn't register the new description/);
+  w.auth0.faults.registerFails = false;
+  ok(await w.apply());
+  assert.equal(grantsOf(w, CHAT).length, 1);
+});

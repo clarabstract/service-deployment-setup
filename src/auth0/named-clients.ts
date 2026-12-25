@@ -57,9 +57,17 @@ const appType = (value: string | undefined): string => (value === undefined || v
 
 const same = (a: readonly string[], b: readonly string[]): boolean => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
-/** Whether Auth0 has taken this description over, whatever the client's settings are. */
-export const hasDescription = (client: Auth0Client, description: ClientDescription): boolean =>
+const showsDescription = (client: Auth0Client, description: ClientDescription): boolean =>
   client.name === description.name && same(client.callbacks ?? [], description.callbacks) && appType(client.app_type) === description.appType;
+
+/**
+ * Whether Auth0 has taken this description over, whatever the client's
+ * settings are. Grant types are one of those settings, so they count only
+ * when nothing else differs from what Auth0 had before.
+ */
+export const hasDescription = (client: Auth0Client, description: ClientDescription, before: Auth0Client | undefined): boolean =>
+  showsDescription(client, description) &&
+  (before === undefined || !showsDescription(before, description) || same(client.grant_types ?? [], grantTypesFor(description)));
 
 /** Each thing that counts and differs between two descriptions. */
 export function descriptionChanges(old: ClientDescription, now: ClientDescription): string[] {

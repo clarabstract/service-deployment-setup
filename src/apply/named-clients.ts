@@ -67,10 +67,17 @@ interface Plan {
   readonly isUpToDate?: boolean;
   /** What --adopt makes of it, when there is no record. */
   readonly adopted?: 'taken on' | 'held' | 'removed' | 'new';
-  /** Its grants on other services' APIs. */
+  /** Its grants on other services' APIs. Undefined when step 3 didn't look, or got no answer. */
   readonly elsewhere?: readonly string[];
   /** What stdout says of its description. */
   readonly notes?: readonly string[];
+}
+
+/** Access that should be gone and may not be. */
+interface AccessLeft {
+  /** Whether the run saw a grant or an agreement. */
+  readonly isSeen: boolean;
+  readonly text: string;
 }
 
 const SETTING_NAMES: Readonly<Record<ClientSetting, string>> = {
@@ -114,6 +121,12 @@ export class NamedClients {
   #turnedOnForPreview = false;
   /** Clients the last `apply` named that had no record when this run started, though `apply` always leaves one. */
   readonly #lostRecord = new Set<string>();
+  /** Those stdout has warned of. */
+  readonly #warnedOf = new Set<string>();
+  /** Clients, by ID, that step 3 saw an agreement to. */
+  readonly #seenAgreements = new Set<string>();
+  /** Clients, by ID, that this run deletes from the tenant. */
+  #deleted: ReadonlySet<string> = new Set();
   /** What became of a client in this run that people should be told of before they agree. */
   readonly #news = new Map<string, 'registered' | 'taken on' | 'accepted'>();
 
@@ -194,7 +207,14 @@ export class NamedClients {
   }
 
   async #toRemove(address: string, client: Auth0Client | undefined): Promise<Plan> {
-    return { address, action: 'remove', client, elsewhere: client === undefined ? [] : await this.#elsewhere(client) };
+    if (client === undefined) return { address, action: 'remove', client, elsewhere: [] };
+    try {
+      return { address, action: 'remove', client, elsewhere: await this.#elsewhere(client) };
+    } catch (error) {
+      // Step 4 looks again, before it takes the access away, and says what it couldn't see.
+      if (!(error instanceof VendorError)) throw error;
+      return { address, action: 'remove', client };
+    }
   }
 
   async #elsewhere(client: Auth0Client): Promise<string[]> {
@@ -208,8 +228,8 @@ export class NamedClients {
   }
 
   async #judgeNamed(address: string): Promise<Plan> {
-    const { state, adopt, accept, auth0 } = this.#o;
-    const { clients, grants, audiences, settings } = this.#tenant;
+    const { state, adopt, accept } = this.#o;
+    const { clients, grants, settings } = this.#tenant;
     const record = state.client(address);
     const client = clients.find((c) => c.external_client_id === address);
     const its = grants.filter((grant) => client !== undefined && grant.client_id === client.client_id);
@@ -289,12 +309,25 @@ export class NamedClients {
       }
     }
     if (loopback(client?.callbacks, description?.callbacks)) refusals.push(unconfirmedText);
-    const namedAgain = record?.state === 'being removed' && client !== undefined && (its.length > 0 || (await hasAgreements(auth0, client.client_id, audiences)));
+    const namedAgain = record?.state === 'being removed' && client !== undefined && (its.length > 0 || (await this.#mayHaveAgreements(client.client_id)));
+    const hasLoopbackAccess = its.length > 0 && loopback(client?.callbacks);
     const rest = { ...base, ...(description === undefined ? {} : { description }), namedAgain };
-    if (namedAgain && input.length + refusals.length > 0) return { ...rest, action: 'cut off', problems: [...input, ...refusals] };
+    if ((namedAgain || hasLoopbackAccess) && input.length + refusals.length > 0) return { ...rest, action: 'cut off', problems: [...input, ...refusals] };
     this.#input.push(...input);
     this.#refusals.push(...refusals);
     return { ...rest, action: 'connect', clearFirst: its.length > 0 || namedAgain };
+  }
+
+  /** Whether anybody's agreement to it is left here. No answer counts as a yes: step 4 looks again, and says what it couldn't see. */
+  async #mayHaveAgreements(clientId: string): Promise<boolean> {
+    try {
+      const has = await hasAgreements(this.#o.auth0, clientId, this.#tenant.audiences);
+      if (has) this.#seenAgreements.add(clientId);
+      return has;
+    } catch (error) {
+      if (error instanceof VendorError) return true;
+      throw error;
+    }
   }
 
   /** Why --adopt doesn't give a client without a record its access, or undefined when it does. */
@@ -352,6 +385,8 @@ export class NamedClients {
   async previewWithSettingOn(): Promise<void> {
     const { auth0, report, waiting, state } = this.#o;
     const setting: ClientSetting = 'client_id_metadata_document_supported';
+    // The records written now are all that the next run sees, if this one is refused.
+    if (!this.#o.adopt) this.#warnOfLostRecords(this.#unread);
     for (const address of this.#unread) this.#note(address, [setting], state.client(address)?.state === 'being removed');
     // Before the call, which can fail after Auth0 has done it.
     this.#turnedOnForPreview = true;
@@ -405,7 +440,10 @@ export class NamedClients {
       if (plan.adopted === 'taken on') return [`${who} has access here, and there is no record of it. It would be taken on as unproven.`];
       if (plan.adopted === 'held') return [`${who} would have no access and must be accepted, because ${plan.held}.`];
       if (plan.adopted === 'removed') {
-        return [`${who} has access here now, and the config doesn't name it. Its access will be taken away, and the client itself ${isDeleted(plan) ? 'will be deleted' : "won't be deleted, because another service's API has a grant for it"}.`];
+        return [`${who} has access here now, and the config doesn't name it. Its access will be taken away, and the client itself ${
+          plan.elsewhere === undefined ? "will be deleted only if no other API has a grant for it, which Auth0 didn't answer just now"
+          : isDeleted(plan) ? 'will be deleted' : "won't be deleted, because another service's API has a grant for it"
+        }.`];
       }
       return [];
     });
@@ -471,50 +509,85 @@ export class NamedClients {
     return this.#plans.some((plan) => plan.action === 'connect' || plan.action === 'accept' || plan.action === 'cut off');
   }
 
-  async #takeAway(plan: Plan): Promise<void> {
+  /** Gives undefined once it is gone, and otherwise why it may not be. */
+  async #takeAway(plan: Plan): Promise<AccessLeft | undefined> {
     const { auth0, waiting, report } = this.#o;
     const clientId = plan.client!.client_id;
     let had: boolean;
-    let isSeen = this.#hadGrantHere(clientId);
+    let isSeen = this.#hadAccessHere(clientId);
     try {
       had = await takeAccessAway(auth0, clientId, this.#tenant.audiences, waiting, { onFound: () => (isSeen = true) });
     } catch (error) {
-      if (isSeen) throw new WayIn(`The access of the client ${plan.address} couldn't be taken away: ${reasonOf(error)}`);
-      if (error instanceof SetupError) throw error;
-      // A check that couldn't run closes nothing.
-      throw checkFailed(`The setup couldn't see whether the client ${plan.address} still has access here: ${reasonOf(error)}\nThe service was left as it was. Run apply again.`);
+      const what = isSeen ? `The access of the client ${plan.address} couldn't be taken away` : `The setup couldn't see whether the client ${plan.address} still has access here`;
+      return { isSeen, text: `${what}: ${reasonOf(error)}` };
     }
     if (had) report.line(`Took the access of the client ${plan.address} away: its grant and every person's agreement to it for this service. An access token it already has works until it ends, an hour at most.`);
+    return undefined;
   }
 
-  #hadGrantHere(clientId: string): boolean {
-    return this.#tenant.grants.some((grant) => grant.client_id === clientId);
+  /** Ends the run over access that may be left. The service is closed if any of it was seen: a check that couldn't run closes nothing. */
+  #endOver(left: readonly AccessLeft[]): void {
+    if (left.length === 0) return;
+    const text = left.map((one) => one.text).join('\n');
+    if (left.some(({ isSeen }) => isSeen)) throw new WayIn(text);
+    throw checkFailed(`${text}\nThe service was left as it was. Run apply again.`);
+  }
+
+  /** Whether step 3 saw a grant of it here, or an agreement to it. */
+  #hadAccessHere(clientId: string): boolean {
+    return this.#seenAgreements.has(clientId) || this.#tenant.grants.some((grant) => grant.client_id === clientId);
+  }
+
+  /** Says of clients the last `apply` named, or that --adopt takes on, that they had no record. Before anything is recorded of them. */
+  #warnOfLostRecords(only?: ReadonlySet<string>): void {
+    const { state, report } = this.#o;
+    for (const { address, action, adopted, held } of this.#plans) {
+      const isLost = this.#lostRecord.has(address);
+      if (action === 'remove' || held !== undefined || !(isLost || (adopted !== undefined && action !== 'cut off'))) continue;
+      if (this.#warnedOf.has(address) || only?.has(address) === false) continue;
+      this.#warnedOf.add(address);
+      report.line(
+        `WARNING: there was no record of the client ${address} in ${state.folder}. If it had failed confirm-client, that was lost with the record. ` +
+          `Run confirm-client for it ${action === 'cut off' ? 'once it has access again' : 'now'}.`,
+      );
+    }
   }
 
   /** The first part of step 4: every access that has to go, and the clients nobody needs any more. */
   async clear(): Promise<void> {
     const { auth0, state, report } = this.#o;
+    this.#warnOfLostRecords();
     // Before all else, so that a run that stops can't lose that it must be accepted.
-    for (const { address, held, client } of this.#plans) {
-      if (held === undefined || state.client(address) !== undefined) continue;
-      state.writeClient({ address, date: this.#date(), clientId: client?.client_id ?? null, state: 'started', description: null, mustBeAccepted: held, settings: [] });
+    for (const { address, action, held, client, description } of this.#plans) {
+      if (state.client(address) !== undefined) continue;
+      const common = { address, date: this.#date(), clientId: client?.client_id ?? null, settings: [] };
+      if (held !== undefined) state.writeClient({ ...common, state: 'started', description: null, mustBeAccepted: held });
+      // Its old grant goes below. The next run mustn't take that for a sign of a failed check, if this one stops before the new grant.
+      else if (action === 'connect' && client !== undefined && description !== undefined && this.#lostRecord.has(address)) {
+        state.writeClient({ ...common, state: 'unproven', description, mustBeAccepted: null });
+      }
     }
     for (const { address, action } of this.#plans) {
       const record = state.client(address);
       if (action === 'remove' && record !== undefined && record.state !== 'being removed') state.writeClient({ ...record, state: 'being removed', description: null });
     }
+    // Every one of them is tried, so that one Auth0 gives no answer for can't keep another's access in place.
+    const left: AccessLeft[] = [];
     for (const plan of this.#plans) {
       if (plan.client === undefined || !(plan.action === 'remove' || plan.action === 'hold' || plan.action === 'cut off' || plan.clearFirst === true)) continue;
       const record = state.client(plan.address);
       if (record?.state === 'proven' && plan.action !== 'hold') state.writeClient({ ...record, state: 'unproven' });
-      await this.#takeAway(plan);
-      if (plan.oddGrant !== undefined) {
+      const still = await this.#takeAway(plan);
+      if (still !== undefined) left.push(still);
+      else if (plan.oddGrant !== undefined) {
         report.line(`The client ${plan.address} ${plan.oddGrant}. Its grant is made afresh, so everyone has to agree to the client again, and confirm-client is needed again.`);
       }
     }
+    this.#endOver(left);
     const removed = this.#plans.filter((plan) => plan.action === 'remove');
     // Read again right before: another service's run may have given one a grant since.
     const deleted = new Set<string>();
+    this.#deleted = deleted;
     for (const plan of removed) if (isDeleted(plan) && (await this.#elsewhere(plan.client!)).length === 0) deleted.add(plan.client!.client_id);
     if (!this.needsSettings && state.clients().length > 0) {
       if (!(await auth0.clients()).some((client) => isByAddress(client) && !deleted.has(client.client_id))) await this.#turnSettings(false);
@@ -575,10 +648,6 @@ export class NamedClients {
     // One it registers now is taken off right after that.
     const there = live.flatMap(({ action, client }) => (action === 'cut off' || client === undefined ? [] : [client.client_id]));
     if (there.length > 0) for (const line of await placeApps(auth0, [], there)) report.line(line);
-    for (const { address, action, adopted } of live) {
-      if (action === 'cut off' || state.client(address)?.mustBeAccepted != null || (adopted === undefined && !this.#lostRecord.has(address))) continue;
-      report.line(`WARNING: there was no record of the client ${address} in ${state.folder}. If it had failed confirm-client, that was lost with the record. Run confirm-client for it now.`);
-    }
     try {
       for (const plan of live) {
         if (plan.action === 'connect') await this.#connectOne(plan);
@@ -654,7 +723,7 @@ export class NamedClients {
       await this.#give(address, client.client_id, description);
     }
     if (isNew) this.#news.set(address, 'registered');
-    else if (!isRecorded || adopted === 'taken on') this.#news.set(address, 'taken on');
+    else if (!isRecorded || adopted === 'taken on' || this.#lostRecord.has(address)) this.#news.set(address, 'taken on');
   }
 
   async #acceptOne(plan: Plan): Promise<void> {
@@ -665,7 +734,8 @@ export class NamedClients {
     if (record?.state === 'proven') state.writeClient({ ...record, state: 'unproven' });
     let { client } = plan;
     if (client !== undefined && isUpToDate) {
-      await this.#takeAway(plan);
+      const left = await this.#takeAway(plan);
+      if (left !== undefined) this.#endOver([left]);
       client = await this.#readBack(address, client.client_id, description);
     } else {
       if (client !== undefined) await this.#cutOffEverywhere(address, client.client_id);
@@ -673,7 +743,7 @@ export class NamedClients {
         client = await this.#register(address, description, EXIT.checkFailed);
       } catch (error) {
         if (error instanceof SetupError) throw error;
-        throw checkFailed(await this.#whyNotAccepted(address, description, reasonOf(error)));
+        throw checkFailed(await this.#whyNotAccepted(address, description, reasonOf(error), plan.client));
       }
     }
     await this.#give(address, client.client_id, description);
@@ -682,7 +752,7 @@ export class NamedClients {
   }
 
   /** When the registering itself failed. Auth0 can have done it all the same, if only its answer got lost. */
-  async #whyNotAccepted(address: string, description: ClientDescription, reason: string): Promise<string> {
+  async #whyNotAccepted(address: string, description: ClientDescription, reason: string, before: Auth0Client | undefined): Promise<string> {
     const again = `It has no access here until apply is run again with --accept-client ${address}.`;
     let found: Auth0Client | undefined;
     try {
@@ -690,7 +760,7 @@ export class NamedClients {
     } catch {
       return `Registering the new description of ${address} failed, and Auth0 couldn't be asked whether it has it: ${reason}\n${again}`;
     }
-    if (found !== undefined && hasDescription(found, description)) {
+    if (found !== undefined && hasDescription(found, description, before)) {
       return `Auth0 has today's description of ${address}, but the run failed before the client was as it has to be: ${reason}\n${again}`;
     }
     return (
@@ -703,7 +773,7 @@ export class NamedClients {
     const { auth0, report, waiting } = this.#o;
     const { audiences } = this.#tenant;
     const cut = new Set<string>();
-    let isSeenHere = this.#hadGrantHere(clientId);
+    let isSeenHere = this.#hadAccessHere(clientId);
     const tell = (): void => {
       if (cut.size > 0) report.line(`The client ${address} was cut off from these APIs:${bullets([...cut].map((audience) => this.#apiName(audience)))}`);
       const others = [...cut].filter((audience) => !audiences.includes(audience));
@@ -738,7 +808,7 @@ export class NamedClients {
       const record = state.client(plan.address);
       if ((plan.action === 'connect' || plan.action === 'accept') && isAccepted(record)) {
         connected.push({ address: plan.address, clientId: record.clientId!, description: record.description });
-      } else if (plan.client !== undefined && !(plan.action === 'remove' && isDeleted(plan))) without.push({ address: plan.address, clientId: plan.client.client_id });
+      } else if (plan.client !== undefined && !this.#deleted.has(plan.client.client_id)) without.push({ address: plan.address, clientId: plan.client.client_id });
       if (plan.action === 'cut off') {
         problems.push(...plan.problems!.map((problem) => `the client ${plan.address}, which has no access here: ${problem}`));
         const way = plan.namedAgain ? undefined : `Run apply with --accept-client ${plan.address}, or stop naming it.`;
