@@ -1022,3 +1022,66 @@ finding:new-api-loopback-which-grant:
     - spec/conventions/security-conditions.md
   date: 2026-12-24
   of: aJ8B1nm372RH6OIO
+finding:half-registered-client-stuck:
+  origin: specialist
+  specialist: security
+  decision: upheld as a contradiction; --accept-client stays the only way to finish a client whose registering was cut short, and the contract and stderr say so
+  why: the record can't prove that this setup registered the client, so finishing by itself could give access without the owner's yes
+  checked:
+    - src/apply/named-clients.ts:240-267
+    - src/apply/named-clients.ts:361-369
+    - src/apply/named-clients.ts:542-622
+    - spec/cli.md:517-531
+    - spec/cli.md:1263-1264
+  date: 2026-12-24
+  of: 5GqrYTiz6gm-ISCb
+finding:lost-record-restores-failed:
+  origin: specialist
+  specialist: security
+  decision: upheld; a plain apply holds back a client that is in the tenant without a record or a grant here while the last apply's config names it
+  why: a failed check may have been lost with the record, and holding one client back is the safer and easier thing to undo
+  checked:
+    - src/apply/named-clients.ts:198-279
+    - src/state-dir.ts
+    - src/apply/last-apply.ts
+    - spec/cli.md:540-580
+  date: 2026-12-24
+  of: y3rWZpVAVIUXEsat
+finding:held-client-read-closes:
+  origin: specialist
+  specialist: security
+  decision: upheld; the service is closed only if this run has seen a grant or an agreement of the client here and can't take it away or read it back as gone, and otherwise the run ends with code 5 and leaves it as it was
+  why: a check that merely couldn't run closes nothing, and without a grant the client gets no token
+  checked:
+    - src/apply/named-clients.ts:450-474
+    - src/apply/named-clients.ts:628-647
+    - src/auth0/client-access.ts:21-63
+    - spec/cli.md:766-769
+    - spec/cli.md:990-1000
+  date: 2026-12-24
+  of: DHs9LojXh6NBxIlL
+finding:confirm-client-refuses-after-unrelated-failure:
+  origin: specialist
+  specialist: security
+  decision: upheld as a gap in the contract; the refusal stays, code 2 gets the reason, and stderr says that the client may already have access
+  why: a client shouldn't be proven on a set-up that never passed or in which a way in was found
+  checked:
+    - src/client-check.ts:40-75
+    - src/apply/apply.ts:310-346
+    - src/sign-in.ts:33-36
+    - spec/cli.md:1177-1185
+  date: 2026-12-24
+  of: lDZy-qla4DnBokJe
+finding:connection-never-put-right:
+  origin: specialist
+  specialist: security
+  decision: upheld; every apply takes a named client it connects or accepts off any connection it is enabled on by name, before any grant is made, and says so
+  why: it only narrows what the client can use, and the setup already does it right after registering one
+  checked:
+    - src/apply/named-clients.ts:220-231
+    - src/apply/named-clients.ts:306-312
+    - src/auth0/read-back.ts:179-183
+    - spec/cli.md:660-665
+    - spec/cli.md:708-712
+  date: 2026-12-24
+  of: 9LjxdK2KrdBv6UQg
