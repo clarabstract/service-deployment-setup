@@ -57,6 +57,10 @@ const appType = (value: string | undefined): string => (value === undefined || v
 
 const same = (a: readonly string[], b: readonly string[]): boolean => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
+/** Whether Auth0 has taken this description over, whatever the client's settings are. */
+export const hasDescription = (client: Auth0Client, description: ClientDescription): boolean =>
+  client.name === description.name && same(client.callbacks ?? [], description.callbacks) && appType(client.app_type) === description.appType;
+
 /** Each thing that counts and differs between two descriptions. */
 export function descriptionChanges(old: ClientDescription, now: ClientDescription): string[] {
   const changes: string[] = [];

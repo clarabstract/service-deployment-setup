@@ -179,7 +179,7 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
   await part('the connections', async () => {
     const connections = await readConnections(auth0);
     for (const { address: at, clientId } of named.connected) {
-      for (const connection of connections.filter((c) => c.clients.includes(clientId))) differences.push(`the client ${at} is enabled by name on the connection ${connection.name}`);
+      for (const connection of connections.filter((c) => c.clients.includes(clientId))) differences.push(`the client ${at} is enabled by name on the connection ${connection.name}. Close it for that app in Auth0, under Authentication, in the connection's Applications`);
     }
     let googleIsOpen = false;
     for (const connection of await auth0.domainConnections()) {

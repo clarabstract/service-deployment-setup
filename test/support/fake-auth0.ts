@@ -90,7 +90,9 @@ export class FakeAuth0 {
     /** While its setting is off, Auth0 reads no description, and says so. */
     previewNeedsSetting: false,
     /** Auth0 refuses to register a client, or says yes to a deletion and does nothing. */
-    registerFails: false, agreementsStay: false, clientGrantsStay: false, settingsFail: false };
+    registerFails: false, registerAnswerLost: false, agreementsStay: false, clientGrantsStay: false, settingsFail: false,
+    /** The address of a client whose settings Auth0 refuses to change. */
+    clientChangesFail: '' };
   readonly #refresh = new Map<string, { sub: string; client: string; audience: string; scope: string }>();
   readonly #codes = new Map<string, { sub: string; client: string; audience: string; scope: string; challenge: string; redirect: string }>();
   readonly #key: KeyObject;
@@ -312,7 +314,8 @@ export class FakeAuth0 {
       if (this.settings['client_id_metadata_document_supported'] !== true) return json(400, { message: 'client_id_metadata_document_supported is off' });
       if (this.faults.registerFails || document === undefined) return json(400, { message: 'the document changed' });
       const isNew = this.named(address) === undefined;
-      return json(isNew ? 201 : 200, { client_id: this.register(address, this.faults.newApp).client_id });
+      const { client_id } = this.register(address, this.faults.newApp);
+      return this.faults.registerAnswerLost ? json(400, { message: 'lost' }) : json(isNew ? 201 : 200, { client_id });
     }
     if (kind === 'grants') {
       if (method === 'DELETE') {
@@ -376,6 +379,7 @@ export class FakeAuth0 {
     if (method === 'PATCH' && kind === 'clients') {
       const row = rows().find((r) => r[idKey] === id);
       if (row === undefined) return one(undefined);
+      if (row['external_client_id'] !== undefined && row['external_client_id'] === this.faults.clientChangesFail) return json(400, { message: 'no' });
       Object.assign(row, body);
       return json(200, strip(row));
     }

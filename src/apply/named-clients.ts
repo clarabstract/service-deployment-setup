@@ -2,14 +2,14 @@ import type { Address } from '../address.ts';
 import { endAgreements, hasAgreements, takeAccessAway, type Waiting } from '../auth0/client-access.ts';
 import { isGoogleSignIn, placeApps } from '../auth0/connections.ts';
 import {
-  CONFIRMATION_IS_OFF, clientProblems, describeClient, descriptionChanges, descriptionLines, registeredByAdmin, registeredItself, returnsToLoopback, settingProblems,
+  CONFIRMATION_IS_OFF, clientProblems, describeClient, descriptionChanges, descriptionLines, hasDescription, registeredByAdmin, registeredItself, returnsToLoopback, settingProblems,
   settingsToWrite, skipsConfirmation, unfixableProblems, type Described,
 } from '../auth0/named-clients.ts';
 import type { Config } from '../config.ts';
 import { VendorError } from '../http.ts';
 import type { Report } from '../report.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
-import { SetupError, badInput, checkFailed, refused } from '../setup-error.ts';
+import { EXIT, SetupError, badInput, checkFailed, refused, type ExitCode } from '../setup-error.ts';
 import type { ClientDescription, ClientRecord, ClientSetting, StateDir } from '../state-dir.ts';
 import { shownReason, type Auth0Api, type Auth0Client, type Auth0Grant, type Auth0Management, type TenantSettings } from '../vendors/auth0.ts';
 import { WayIn } from './way-in.ts';
@@ -239,6 +239,7 @@ export class NamedClients {
       } else if (today.kind !== 'setting is off') input.push(`${address} is gone from Auth0, and ${unusable(today)}.`);
       if (loopback(description.callbacks, client?.callbacks)) refusals.push(unconfirmedText);
       const wrong = client === undefined ? [] : clientProblems(client, address, description);
+      if (wrong.length > 0) wrong.push(`it is in Auth0 as ${client!.client_id} and not as the recorded ${record.clientId}, so a run that stopped, or somebody else, registered it again`);
       const problems = [...input, ...refusals, ...wrong];
       if (client !== undefined && problems.length > 0 && (its.length > 0 || input.length + refusals.length === 0)) return { ...base, action: 'cut off', description, problems };
       this.#input.push(...input);
@@ -260,7 +261,7 @@ export class NamedClients {
       const problems = description === undefined ? settingProblems(client, address) : clientProblems(client, address, description);
       if (problems.length > 0) {
         refusals.push(
-          `The client ${address} is in the Auth0 tenant already, as ${client.client_id}, and isn't as it has to be:${problems.map((p) => `\n    ${p}`).join('')}\n  ` +
+          `The client ${address} is in the Auth0 tenant already, as ${client.client_id}, and isn't as it has to be:${problems.map((p) => `\n    ${p}`).join('')}\n  ${record?.state === 'started' ? 'A run that stopped after registering it may be why. ' : ''}` +
             (unfixable.length > 0 ? unfixable.map(({ wayOut }) => wayOut).join(' ') : `--accept-client ${address} puts that right, for every service in the tenant.`),
         );
       }
@@ -375,6 +376,9 @@ export class NamedClients {
   get adoption(): readonly string[] {
     return this.#plans.flatMap((plan) => {
       const who = `the client ${plan.address}, ID ${plan.client?.client_id ?? 'none'},`;
+      if (plan.adopted === 'taken on' && plan.action === 'cut off') {
+        return [`${who} has access here, and there is no record of it. Its access and every person's agreement to it here will be taken away, and the run will end with code 5: ${plan.problems!.join(' ')}`];
+      }
       if (plan.adopted === 'taken on') return [`${who} has access here, and there is no record of it. It would be taken on as unproven.`];
       if (plan.adopted === 'held') return [`${who} would have no access and must be accepted, because ${plan.held}.`];
       if (plan.adopted === 'removed') {
@@ -409,16 +413,13 @@ export class NamedClients {
       const { address, client, description, isUpToDate, elsewhere = [] } = plan;
       const record = this.#o.state.client(address);
       const indented = (lines: readonly string[]): string[] => lines.map((line) => `    ${line}`);
-      const inAuth0 = (c: Auth0Client): ClientDescription => ({
-        name: c.name, callbacks: c.callbacks ?? [], appType: c.app_type ?? 'none', grantTypes: c.grant_types ?? [], authMethod: c.token_endpoint_auth_method ?? 'none given',
-      });
       const differences = client === undefined ? [] : clientProblems(client, address, description!);
       show([
         `Accepting the client ${address}`,
         record === undefined ? '  Its record: there is none.' : `  Its record: ${record.state}, of ${record.date}${record.mustBeAccepted === null ? '' : `. It must be accepted, because ${record.mustBeAccepted}`}`,
         ...(record?.description ? indented(descriptionLines(address, record.description)) : []),
         client === undefined ? "  In Auth0: it isn't there." : `  In Auth0: ${client.client_id}`,
-        ...(client === undefined ? [] : indented(descriptionLines(address, inAuth0(client)))),
+        ...(client === undefined ? [] : indented(descriptionLines(address, descriptionInAuth0(client)))),
         '  Its description today:',
         ...indented(descriptionLines(address, description!)),
         ...(differences.length === 0 ? (client === undefined ? [] : ['  In Auth0 it is as it has to be.']) : ['  What differs in Auth0:', ...indented(differences)]),
@@ -532,24 +533,39 @@ export class NamedClients {
       if (off.length > 0 || registers) this.#note(address, off, action === 'cut off' && state.client(address) !== undefined);
     }
     await this.#turnSettings(true);
-    for (const plan of live) {
-      if (plan.action === 'connect') await this.#connectOne(plan);
-      if (plan.action === 'accept') await this.#acceptOne(plan);
+    try {
+      for (const plan of live) {
+        if (plan.action === 'connect') await this.#connectOne(plan);
+        if (plan.action === 'accept') await this.#acceptOne(plan);
+      }
+    } catch (error) {
+      // The run ends here, and no later one has this to say of the clients that did get in.
+      this.tell(({ address }) => this.#news.has(address));
+      throw error;
     }
   }
 
-  /** Registers the client, sets what its description doesn't, and reads it back. */
-  async #register(address: string, description: ClientDescription): Promise<Auth0Client> {
+  /** Registers the client, sets what its description doesn't, and reads it back. Ends with `code` if it stops half way. */
+  async #register(address: string, description: ClientDescription, code: ExitCode): Promise<Auth0Client> {
     const { auth0, state, report } = this.#o;
     const { client_id: clientId } = await auth0.registerClient(address);
     report.line(`Registered the client ${address} in the Auth0 tenant, as ${clientId}.`);
     const record = state.client(address);
     if (record?.state === 'started') state.writeClient({ ...record, clientId });
-    const made = await auth0.client(clientId);
-    const settings = made === undefined ? {} : settingsToWrite(made, description);
-    if (Object.keys(settings).length > 0) await auth0.changeClient(clientId, settings);
-    // Auth0 can put a new app on connections by itself. A named client is on none by name.
-    for (const line of await placeApps(auth0, [], [clientId])) report.line(line);
+    try {
+      const made = await auth0.client(clientId);
+      const settings = made === undefined ? {} : settingsToWrite(made, description);
+      if (Object.keys(settings).length > 0) await auth0.changeClient(clientId, settings);
+      // Auth0 can put a new app on connections by itself. A named client is on none by name.
+      for (const line of await placeApps(auth0, [], [clientId])) report.line(line);
+    } catch (error) {
+      if (error instanceof SetupError) throw error;
+      throw new SetupError(
+        code,
+        `The client ${address} was registered in Auth0 as ${clientId}, but setting it up didn't finish: ${reasonOf(error)}\n` +
+          `It has no access here. If the next apply says that it isn't as it has to be, --accept-client ${address} finishes it.`,
+      );
+    }
     return this.#readBack(address, clientId, description);
   }
   async #readBack(address: string, clientId: string, description: ClientDescription): Promise<Auth0Client> {
@@ -583,7 +599,7 @@ export class NamedClients {
       );
     }
     const isNew = plan.client === undefined;
-    const client = plan.client ?? (await this.#register(address, description));
+    const client = plan.client ?? (await this.#register(address, description, EXIT.other));
     const grants = (await auth0.grants(audience)).filter((grant) => grant.client_id === client.client_id);
     const record = state.client(address);
     const isRecorded = isAccepted(record) && record.clientId === client.client_id;
@@ -611,18 +627,33 @@ export class NamedClients {
     } else {
       if (client !== undefined) await this.#cutOffEverywhere(address, client.client_id);
       try {
-        client = await this.#register(address, description);
+        client = await this.#register(address, description, EXIT.checkFailed);
       } catch (error) {
         if (error instanceof SetupError) throw error;
-        throw checkFailed(
-          `Auth0 didn't register the new description of ${address}: ${reasonOf(error)}\nIts access was taken away before that, and what you had accepted stays recorded. ` +
-            "If the client in Auth0 is still as recorded and needn't be accepted, an apply without --accept-client gives it its access back.",
-        );
+        throw checkFailed(await this.#whyNotAccepted(address, description, reasonOf(error)));
       }
     }
     await this.#give(address, client.client_id, description);
     this.#news.set(address, 'accepted');
     report.line(`Accepted the client ${address} with its description of today. Everyone is asked again whether they agree to it.`);
+  }
+
+  /** When the registering itself failed. Auth0 can have done it all the same, if only its answer got lost. */
+  async #whyNotAccepted(address: string, description: ClientDescription, reason: string): Promise<string> {
+    const again = `It has no access here until apply is run again with --accept-client ${address}.`;
+    let found: Auth0Client | undefined;
+    try {
+      found = (await this.#o.auth0.clients()).find((client) => client.external_client_id === address);
+    } catch {
+      return `Registering the new description of ${address} failed, and Auth0 couldn't be asked whether it has it: ${reason}\n${again}`;
+    }
+    if (found !== undefined && hasDescription(found, description)) {
+      return `Auth0 has today's description of ${address}, but the run failed before the client was as it has to be: ${reason}\n${again}`;
+    }
+    return (
+      `Auth0 didn't register the new description of ${address}: ${reason}\nIts access was taken away before that, and what you had accepted stays recorded. ` +
+      "If the client in Auth0 is still as recorded and needn't be accepted, an apply without --accept-client gives it its access back."
+    );
   }
 
   async #cutOffEverywhere(address: string, clientId: string): Promise<void> {
@@ -658,7 +689,7 @@ export class NamedClients {
         connected.push({ address: plan.address, clientId: record.clientId!, description: record.description });
       } else if (plan.client !== undefined && !(plan.action === 'remove' && isDeleted(plan))) without.push({ address: plan.address, clientId: plan.client.client_id });
       if (plan.action === 'cut off') {
-        problems.push(...plan.problems!.map((problem) => `the client ${plan.address}, which has lost its access: ${problem}`));
+        problems.push(...plan.problems!.map((problem) => `the client ${plan.address}, which has no access here: ${problem}`));
         const way = plan.namedAgain ? undefined : `Run apply with --accept-client ${plan.address}, or stop naming it.`;
         if (way !== undefined && !plan.problems!.some((problem) => problem.includes(CONFIRMATION_IS_OFF))) problems.push(`the client ${plan.address}: ${way}`);
       }
@@ -667,25 +698,26 @@ export class NamedClients {
   }
 
   /** What stdout says of each named client. */
-  tell(): void {
+  tell(isMeant: (plan: Plan) => boolean = () => true): void {
     const { config, state, report } = this.#o;
     for (const plan of this.#plans) {
       const { address, client, action, notes = [] } = plan;
-      if (action === 'remove') continue;
+      if (action === 'remove' || !isMeant(plan)) continue;
       const record = state.client(address);
       const isHeld = record?.mustBeAccepted != null || action === 'hold';
-      const description = record?.description ?? plan.description;
+      // One held back by --adopt has no accepted description, so what Auth0 has is shown.
+      const description = record?.description ?? plan.description ?? (client === undefined ? undefined : descriptionInAuth0(client));
       const lines = [
         isHeld
           ? `MUST BE ACCEPTED, and has no access: ${record?.mustBeAccepted ?? plan.held}. --accept-client ${address} is the way back.`
           : action === 'cut off'
             ? 'WITHOUT ACCESS: what is wrong is under the check of Auth0.'
             : record?.state === 'proven' ? 'proven by confirm-client' : `UNPROVEN. Next, run confirm-client <config> ${address}`,
-        ...(description === undefined || description === null ? [`name: ${shownReason(client?.name) || 'not known'}`] : descriptionLines(address, description)),
+        ...(description === undefined ? ["It isn't in the Auth0 tenant, and no description of it is on record."] : descriptionLines(address, description)),
         ...notes,
       ];
       report.line(`The client ${address}${bullets(lines)}`);
-      if (returnsToLoopback(description?.callbacks ?? client?.callbacks)) {
+      if (returnsToLoopback(description?.callbacks)) {
         report.line(
           `WARNING: the client ${address} may return to a loopback address. On the computer of whoever connects it, any program that can listen on a port the client may use ` +
             "could receive a sign-in code, if that person confirms a sign-in they didn't start.",
@@ -713,6 +745,11 @@ export interface ExpectedClients {
 }
 
 export const isByAddress = (client: Auth0Client): boolean => client.external_metadata_type === 'cimd';
+
+const descriptionInAuth0 = (client: Auth0Client): ClientDescription => ({
+  name: client.name, callbacks: client.callbacks ?? [], appType: client.app_type ?? 'none', grantTypes: client.grant_types ?? [],
+  authMethod: client.token_endpoint_auth_method ?? 'none given',
+});
 
 /** A client nobody names here any more goes from the tenant too, unless another service's API has a grant for it. */
 const isDeleted = (plan: Plan): boolean =>

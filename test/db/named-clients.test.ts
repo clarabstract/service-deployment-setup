@@ -213,6 +213,64 @@ test('a client that no longer equals its record loses its access, and an accepte
   assert.deepEqual(grantsOf(w, CHAT).map((g) => g['audience']).sort(), [other, w.audience()].sort());
 });
 
+test('a registering that stops half way gives no access, and --accept-client finishes it', async () => {
+  const w = await makeWorld();
+  w.auth0.publish(CHAT);
+  w.configure({ clients: [CHAT] });
+  const { faults } = w.auth0;
+  faults.clientChangesFail = CHAT;
+  fails(await w.apply(), 1, /was registered in Auth0 as \S+, but setting it up didn't finish/, /--accept-client/);
+  faults.clientChangesFail = '';
+  fails(await w.apply(), 3, /A run that stopped after registering it may be why/, /--accept-client/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', CHAT));
+  assert.equal(grantsOf(w, CHAT).length, 1);
+
+  // One with an accepted description that was gone from Auth0.
+  const old = id(w, CHAT);
+  w.auth0.clients = w.auth0.clients.filter((c) => c['client_id'] !== old);
+  w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== old);
+  faults.clientChangesFail = CHAT;
+  fails(await w.apply(), 1, /--accept-client/);
+  faults.clientChangesFail = '';
+  const stuck = fails(await w.apply(), 5, /which has no access here/, new RegExp(`not as the recorded ${old}`), /--accept-client/);
+  assert.doesNotMatch(stuck.err, /has lost its access/);
+  assert.equal(grantsOf(w, CHAT).length, 0);
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', CHAT));
+
+  // And during --accept-client, when Auth0 has the new description by then.
+  w.auth0.publish(CHAT, { name: 'Another' });
+  faults.clientChangesFail = CHAT;
+  w.answers = ['yes'];
+  assert.doesNotMatch(fails(await w.apply('--accept-client', CHAT), 5, /was registered in Auth0/).err, /didn't register|without --accept-client/);
+  faults.clientChangesFail = '';
+  faults.registerAnswerLost = true;
+  w.answers = ['yes'];
+  assert.doesNotMatch(fails(await w.apply('--accept-client', CHAT), 5, /Auth0 has today's description/).err, /didn't register|without --accept-client/);
+  faults.registerAnswerLost = false;
+  assert.equal(grantsOf(w, CHAT).length, 0);
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', CHAT));
+  assert.equal(w.clientRecord(CHAT).description.name, 'Another');
+});
+
+test('a client that got in is told of, also when the next one fails', async () => {
+  const w = await makeWorld();
+  w.auth0.publish(CHAT);
+  w.auth0.publish(LOCAL, LOOPBACK);
+  w.configure({ clients: [CHAT, LOCAL] });
+  w.auth0.faults.clientChangesFail = LOCAL;
+  const failed = fails(await w.apply(), 1);
+  assert.match(failed.out, /The client https:\/\/client\.example\.com\/oauth\/client was registered\. A person should agree only to a sign-in they started/);
+  assert.doesNotMatch(failed.out, /The client https:\/\/tool\.example\.net\/client\.json\n/);
+  // It has its access, and no apply has passed.
+  const before = w.snapshot();
+  fails(await w.confirmClient(CHAT), 2, /No apply for this config/, /may have access here already/);
+  assert.equal(w.snapshot(), before);
+});
+
 test('a client that is gone from Auth0 is registered again only as it was accepted', async () => {
   const w = await named(CHAT);
   const remove = (): void => {
@@ -271,9 +329,9 @@ test('apps that registered themselves, and other ways in for unknown clients', a
   w.configure({ clients: [CHAT], known: ['con_9'] });
   assert.match(ok(await w.apply()).out, /Open to every third-party app[^\n]*\n(- .*\n)*- the connection users, con_9/);
 
-  const stranger = { client_id: 'self', name: 'self made', is_first_party: false, external_metadata_type: 'dcr', external_metadata_created_by: 'client' };
+  const stranger = { client_id: 'self', name: 'self\u001b[2J\nmade', is_first_party: false, external_metadata_type: 'dcr', external_metadata_created_by: 'client' };
   w.auth0.clients.push(stranger);
-  fails(await w.apply(), 3, /self made, self, registered itself/);
+  fails(await w.apply(), 3, /The app self\[2Jmade, self, registered itself/);
   assert.equal(w.service()!.ingress, OPEN);
   w.auth0.grants.push({ id: 'g-self', client_id: 'self', audience: w.audience(), subject_type: 'user', scope: [] });
   const runs = w.tofu.runs.length;
@@ -391,6 +449,7 @@ test('--adopt takes on, holds back and removes clients there is no record of', a
   w.answers = ['yes'];
   const held = ok(await w.apply('--adopt'));
   assert.match(held.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*--accept-client/);
+  assert.match(held.out, /- MUST BE ACCEPTED[^\n]*\n- name: Chat Client\n- application type: [^\n]+\n- grant types: [^\n]+\n- authentication method: none\n- returns to: https:/);
   assert.equal(grantsOf(w, CHAT).length, 0);
   assert.equal(w.clientRecord(CHAT).description, null);
   assert.equal(grantsOf(w, CHAT).length, 0);
@@ -424,6 +483,27 @@ test('--adopt takes on, holds back and removes clients there is no record of', a
   w.answers = ['yes'];
   ok(await w.apply('--adopt'));
   assert.equal(w.auth0.named(CHAT), undefined);
+});
+
+test('--adopt says that a loopback client would lose its access while Auth0 skips the confirmation', async () => {
+  const w = await named(LOCAL);
+  w.auth0.settings[CONFIRM] = true;
+  rmSync(`${w.stateDir}/clients.json`);
+  w.answers = ['yes'];
+  const result = fails(await w.apply('--adopt'), 5, /will be taken away, and the run will end with code 5/);
+  assert.doesNotMatch(result.err, /It would be taken on/);
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+});
+
+test('nothing is said to be taken back when the owner then accepts no client', async () => {
+  const w = await named(CHAT);
+  w.auth0.publish(CHAT, { name: 'Another' });
+  rmSync(w.stateDir, { recursive: true });
+  w.answers = ['yes', 'no'];
+  const before = w.snapshot();
+  const result = fails(await w.apply('--adopt', '--accept-client', CHAT), 3, /nothing was changed/);
+  assert.doesNotMatch(result.out, /Took back/);
+  assert.equal(w.snapshot(), before);
 });
 
 test('a client’s own grant of another shape is put right, and one nobody names closes the service', async () => {
@@ -511,6 +591,8 @@ test('a failed client whose access can’t be taken away is left to apply', asyn
   w.auth0.faults.clientGrantsStay = true;
   w.answers = ['other host', 'sure'];
   fails(await w.confirmClient(CHAT), 5, /STILL HAS ACCESS/);
+  const again = fails(await w.confirmClient(CHAT), 2, /must be accepted/, /takes away any access/);
+  assert.doesNotMatch(again.err, /has no access/);
   fails(await w.apply(), 5, /couldn't be taken away/);
   assert.notEqual(w.service()!.ingress, OPEN);
   w.auth0.faults.clientGrantsStay = false;
@@ -543,6 +625,9 @@ test('confirm-client asks for an apply first when something is off', async () =>
   w.auth0.named(CHAT)!['callbacks'].push('https://evil.example/cb');
   fails(await w.confirmClient(CHAT), 2, /evil\.example/);
   w.auth0.named(CHAT)!['callbacks'].pop();
+  w.auth0.connections.push({ id: 'con_9', name: 'users', strategy: 'auth0', clients: [id(w, CHAT)] });
+  fails(await w.confirmClient(CHAT), 2, /enabled by name on the connection users/);
+  w.auth0.connections.pop();
   w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== id(w, CHAT));
   fails(await w.confirmClient(CHAT), 2, /doesn't have the grant/);
   assert.deepEqual(w.questions, []);

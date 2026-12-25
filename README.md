@@ -153,12 +153,14 @@ service-deployment-setup confirm-client my-service.yaml https://client.example.c
 - A changed description isn't taken by itself. `apply --accept-client <address>`
   shows what changed and asks for a `yes`. If another service has the client too,
   that cuts it off there until the same is done for that service.
-- A client that fails `confirm-client` loses its access, and only
-  `--accept-client` gives it back.
+- A client that fails `confirm-client` loses its access, and `--accept-client`
+  gives it back. Removing the client completely forgets the failure too, so naming
+  it again later gives it access again.
 - To end a client's access, take its name out of the config and run `apply`.
-- The first named client turns two settings on for the whole Auth0 tenant, and the
-  last one to go turns them off. While a client is named, `apply` refuses to run if
-  the tenant has an enabled Rule, since Auth0 then refuses these clients.
+- The first named client turns two settings on for the whole Auth0 tenant. They go
+  off again once no service's client is left in the tenant. While a client is named
+  that doesn't have to be accepted first, `apply` refuses to run if the tenant has
+  an enabled Rule, since Auth0 then refuses these clients.
 - For a client that returns to `localhost` or another loopback address, read the
   warning `apply` prints before you name it.
 

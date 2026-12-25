@@ -10,7 +10,7 @@ import { badInput, refused } from '../setup-error.ts';
 import type { Secrets } from '../secrets.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
 import type { StateDir } from '../state-dir.ts';
-import type { Auth0Api, Auth0Client, Auth0Management } from '../vendors/auth0.ts';
+import { shownReason, type Auth0Api, type Auth0Client, type Auth0Management } from '../vendors/auth0.ts';
 import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
 import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
@@ -147,7 +147,7 @@ export async function look(options: LookOptions): Promise<Look> {
   const waysIn = grants.flatMap((grant) => {
     if (grant.default_for) return [`${grant.audience} has a default permission for ${grant.default_for}, so any such app gets in. Delete the grant ${grant.id} in Auth0.`];
     const client = tenant.clients.find((c) => c.client_id === grant.client_id);
-    return client !== undefined && registeredItself(client) ? [`the app ${client.name}, ${client.client_id}, registered itself and has a grant on ${grant.audience}. Delete the app in Auth0.`] : [];
+    return client !== undefined && registeredItself(client) ? [`the app ${shownReason(client.name)}, ${client.client_id}, registered itself and has a grant on ${grant.audience}. Delete the app in Auth0.`] : [];
   });
   if (waysIn.length > 0) throw new WayIn(`Apps that nobody vouched for can get a token for the service:\n${waysIn.map((w) => `- ${w}`).join('\n')}`);
 
@@ -205,7 +205,7 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
     );
   }
   for (const client of clients.filter(registeredItself)) {
-    reasons.push(`The app ${client.name}, ${client.client_id}, registered itself in the Auth0 tenant, and keeps working after registering is turned off. Delete it.`);
+    reasons.push(`The app ${shownReason(client.name)}, ${client.client_id}, registered itself in the Auth0 tenant, and keeps working after registering is turned off. Delete it.`);
   }
   if (settings.default_audience) reasons.push('The Auth0 tenant has a default audience. Clear it.');
   const openToAll = await auth0.domainConnections();

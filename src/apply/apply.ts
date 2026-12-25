@@ -223,7 +223,10 @@ class ApplyRun {
       if (clients.needsSettingForPreview) await clients.previewWithSettingOn();
       const imports = options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
       await clients.askToAccept((text) => world.stderr(secrets.clean(text)), world.ask);
-      if (options.adopt) clients.recordAdoption();
+      if (options.adopt) {
+        clients.recordAdoption();
+        for (const item of imports.size === 0 ? [] : seen.found) this.#p.report.line(`Took back ${item.kind} ${item.name}, ${item.id}.`);
+      }
       return imports;
     } catch (error) {
       if (!(error instanceof SetupError) || (error.code !== EXIT.badInput && error.code !== EXIT.refused)) throw error;
@@ -386,10 +389,7 @@ class ApplyRun {
     // Shown at once, not in the report, whose first line has to wait: the owner decides on this.
     world.stderr(`${this.#p.secrets.clean(lines.join('\n'))}\n`);
     if ((await world.ask('Type yes to take these back: ')).trim() !== 'yes') throw refused('Nothing was taken back, and nothing was changed.');
-    for (const item of seen.found) {
-      imports.set(item.root, [...(imports.get(item.root) ?? []), ...item.imports]);
-      this.#p.report.line(`Took back ${item.kind} ${item.name}, ${item.id}.`);
-    }
+    for (const item of seen.found) imports.set(item.root, [...(imports.get(item.root) ?? []), ...item.imports]);
     return imports;
   }
 

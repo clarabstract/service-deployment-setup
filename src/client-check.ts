@@ -1,4 +1,5 @@
 import { takeAccessAway } from './auth0/client-access.ts';
+import { readConnections } from './auth0/connections.ts';
 import { CONFIRMATION_IS_OFF, clientProblems, returnHosts, returnsToLoopback, skipsConfirmation } from './auth0/named-clients.ts';
 import type { LastApply } from './apply/last-apply.ts';
 import { isClientGrant } from './apply/named-clients.ts';
@@ -40,21 +41,26 @@ async function check(config: Config, state: StateDir, client: string, world: Wor
   const last = state.lastApply<LastApply>();
   const record = state.client(client);
   if (record !== undefined && record.mustBeAccepted !== null) {
-    throw badInput(`${client} has no access and must be accepted: ${record.mustBeAccepted}. Run apply with --accept-client ${client} first.`);
+    throw badInput(`${client} must be accepted: ${record.mustBeAccepted}. Run apply with --accept-client ${client} first. An apply without it takes away any access the client has left.`);
   }
   if (last === undefined || dependsOn(last.config) !== dependsOn(config)) {
-    throw badInput('No apply for this config, as it is now, has passed every check it can make without calling the service. Run apply first.');
+    const mayHaveAccess = record?.state === 'unproven' || record?.state === 'proven';
+    throw badInput(
+      'No apply for this config, as it is now, has passed every check it can make without calling the service since one last found a way in for a stranger. Run apply first.' +
+        (mayHaveAccess ? ' The client may have access here already. To take it away, stop naming it in the config and run apply.' : ''),
+    );
   }
   if (record === undefined || record.clientId === null || record.description === null) throw badInput(`No apply has given ${client} access yet. Run apply first.`);
   const { address, scopes } = last;
   const { clientId, description } = record;
 
-  const [found, grants, settings] = await Promise.all([auth0.client(clientId), auth0.grants(address.audience), auth0.settings()]);
+  const [found, grants, settings, connections] = await Promise.all([auth0.client(clientId), auth0.grants(address.audience), auth0.settings(), readConnections(auth0)]);
   const problems = found === undefined ? ["it isn't in the Auth0 tenant"] : clientProblems(found, client, description);
   const its = grants.filter((grant) => grant.client_id === clientId);
   if (its.length !== 1 || !isClientGrant(its[0]!, clientId, scopes)) problems.push(`it doesn't have the grant on ${address.audience} that the setup makes`);
   const mayReturnToLoopback = returnsToLoopback([...description.callbacks, ...(found?.callbacks ?? [])]);
   if (mayReturnToLoopback && skipsConfirmation(settings)) problems.push(CONFIRMATION_IS_OFF);
+  for (const { name } of connections.filter((c) => c.clients.includes(clientId))) problems.push(`it is enabled by name on the connection ${name}`);
   if (problems.length > 0) throw badInput(`${client} can't be checked yet:\n${problems.map((p) => `- ${p}`).join('\n')}\nRun apply first, which puts right what it can and says what to do about the rest.`);
   if (record.state === 'proven') {
     report.line(`Nobody has to do anything: ${client} is proven already, since ${record.date}, and Auth0 still has it as it was.`);

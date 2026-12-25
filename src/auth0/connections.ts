@@ -1,5 +1,5 @@
 import type { Config } from '../config.ts';
-import type { Auth0Client, Auth0Connection, Auth0Management } from '../vendors/auth0.ts';
+import { shownReason, type Auth0Client, type Auth0Connection, type Auth0Management } from '../vendors/auth0.ts';
 
 /** Both the name and the strategy of the one connection people sign in through. */
 export const GOOGLE_SIGN_IN = 'google-oauth2';
@@ -80,7 +80,7 @@ export interface OpenApp {
 export function appsOnGoogle(connection: OpenConnection, clients: readonly Auth0Client[], config: Config, service: string): OpenApp[] {
   return connection.clients.map((id) => {
     const client = clients.find((c) => c.client_id === id);
-    const shown = `${client?.name ?? '(no name)'}, ${id}`;
+    const shown = `${shownReason(client?.name) || '(no name)'}, ${id}`;
     const madeFor = client?.client_metadata?.[SETUP_MARK];
     if (madeFor !== undefined) {
       return {
