@@ -43,7 +43,9 @@ service-deployment-setup confirm-sign-in my-service.yaml
 ```
 
 Run `apply` again for each change to the code or a setting. `confirm-sign-in` needs
-you at a browser, and a second Google account that isn't yours. After it passes,
+you at a browser, and a second Google account that isn't yours. It opens each page
+in your default browser on Windows, if that is Chrome, Edge, Brave, Vivaldi or Firefox,
+and has you pick what happened from a list. After it passes,
 one more `apply` takes its callback address off the owner's app.
 
 Options of `apply`: `--remake database` or `--remake script` makes a credential
@@ -166,6 +168,8 @@ again and deleting old ones worked. The first took 10 seconds and the later ones
   Also that signing out lands back on `/admin/`: the page adds `?state=` to that
   address, and Auth0 has to ignore it when it compares the address with the app's.
   `confirm-sign-in` tries this. If Auth0 refuses, a wildcard address isn't a fix.
+- **`confirm-sign-in`'s lists and browser windows:** the lists were tried in a real
+  Windows console, with made-up steps and piped output as `deploy-service` has it. No browser window has been opened by it yet.
 - **OpenTofu:** `--adopt` on real accounts, and that an import and a change work
   in one.
 - **Neon:** the error code for a wrong password on the direct and the pooled

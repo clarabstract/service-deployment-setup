@@ -6,6 +6,7 @@ arguments-and-options.apply:
   # That covers only the building. The rest of the item is the drafter's.
   origin: own
 arguments-and-options.confirm-sign-in:
+  # Clara, 2026-12-24: "it should just be multiple choice ?". See writes.the sign-in check.
   origin: specialist
   specialist: security
   decision: "the second login is another Google account, both also sign in on the admin page while it is on, the owner in a private window, where signing out is tried last, and the owner confirms no linked identity at all, as the stub's contract asks"
@@ -507,6 +508,12 @@ writes.the check from outside:
     - spec/cli.md
   date: 2026-12-22
 writes.the sign-in check:
+  # Clara, 2026-12-24: "every prompt should ask again on an unrecognised answer (ignoring case and spaces) and
+  # discard anything typed before the prompt appeared. If easy, also open each address in the browser (private
+  # window where needed) and don't redo sign-ins that already passed after an input mistake", and "honestly typing
+  # answers is a bit annoying like it should just be multiple choice ?". So the typed answers in the decision below
+  # are lists now. The drafter added, and security hasn't looked at it: the first choice is never a result, there is
+  # a choice for each failure, that "let in" is asked twice, and when the owner's own window opens.
   origin: specialist
   specialist: security
   decision: "A14-admin, T3 and T4: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; the owner uses a new private window, because the page offers a refused person no sign-out; signing out is tried there last, and a failure in it fails the check but closes nothing; the owner looks there for an operation CHAT may not run; a denied sign-in fails the check, and the reason shown comes only from an answer whose state matches, cleaned and cut to 300 characters; last the owner types whether Google asked which account to use, and `not asked` is reported but doesn't fail the check, because it lets nobody in"

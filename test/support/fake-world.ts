@@ -74,6 +74,9 @@ export class FakeWorld {
   /** What the owner types, in turn. */
   answers: string[] = [];
   questions: string[] = [];
+  /** Each address opened in the browser, and in which kind of window. */
+  opened: string[] = [];
+  browserOpens = true;
   environment: Record<string, string | undefined>;
   revisionFails = false;
   /** How often Cloud Run still fails by itself. */
@@ -215,6 +218,15 @@ export class FakeWorld {
       stdout: (text) => { out += text; this.onOutput(text); },
       stderr: (text) => void (err += text),
       ask: async (question) => { this.questions.push(question); this.onQuestion?.(); return this.answers.shift() ?? ''; },
+      choose: async (question, choices) => {
+        this.questions.push(question);
+        this.onQuestion?.();
+        const answer = this.answers.shift();
+        const picked = choices.find((c) => c.value === answer);
+        assert.ok(answer === undefined || picked !== undefined, `${answer} is no choice of: ${question}`);
+        return picked?.value;
+      },
+      openPage: async (address, inPrivate) => (this.opened.push(`${inPrivate ? 'private' : 'normal'} ${address}`), this.browserOpens),
       stop: this.stop.signal,
     };
     const code = await run(args, world);

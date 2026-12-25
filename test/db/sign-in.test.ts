@@ -30,7 +30,7 @@ test('confirm-sign-in proves the stub, and the next apply takes its address away
   await w.apply();
   assert.ok(callbacks(w).includes(CALLBACK));
   const visits = browser(w, OWNER, SECOND);
-  w.answers = ['yes'];
+  w.answers = ['none'];
   const result = await w.confirm();
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(await Promise.all(visits), [200, 200]);
@@ -80,7 +80,7 @@ test('a stranger with the household’s claims closes the service until a sign-i
   assert.match(kept.err, /stays closed/);
   assert.equal(w.calls.length, 0);
   browser(w, OWNER, SECOND);
-  w.answers = ['yes'];
+  w.answers = ['none'];
   const passed = await w.confirm();
   assert.equal(passed.code, 0, passed.err);
   assert.match(passed.out, /The service is open again.*run apply now/);
@@ -121,7 +121,7 @@ test('what isn’t a pass leaves no record, and the refresh token is always revo
   };
   await fails(/is 100000000000000000001, and the Google account that signed in is 200000000000000000002/, [SECOND]);
   await fails(/the owner's own/, [OWNER, OWNER]);
-  await fails(/didn't confirm/, [OWNER, SECOND], ['no']);
+  await fails(/didn't confirm/, [OWNER, SECOND], ['some']);
 
   const busy = createServer().listen(8976, '127.0.0.1');
   await new Promise((resolve) => busy.once('listening', resolve));
@@ -130,7 +130,7 @@ test('what isn’t a pass leaves no record, and the refresh token is always revo
 
   w.auth0.faults.revokeFails = true;
   browser(w, OWNER, SECOND);
-  w.answers = ['yes'];
+  w.answers = ['none'];
   assert.match((await w.confirm()).out, /couldn't be revoked/);
 });
 
@@ -147,12 +147,12 @@ test('an answer with another state is not taken', async () => {
       await fetch(w.auth0.authorize(new URL(url), users.shift()!));
     })();
   };
-  w.answers = ['yes'];
+  w.answers = ['none'];
   assert.equal((await w.confirm()).code, 0);
   assert.deepEqual(seen, [400, 400]);
 });
 
-const PASSES = ['refused', 'shown', 'signed out', 'asked', 'yes'];
+const PASSES = ['refused', 'shown', 'signed out', 'asked', 'none'];
 async function withAdminPage(): Promise<FakeWorld> {
   const w = await makeWorld();
   w.describe(ADMIN_ON);
@@ -164,12 +164,12 @@ async function withAdminPage(): Promise<FakeWorld> {
 test('with the admin UI on, the owner also tries its page', async () => {
   const w = await withAdminPage();
   const visits = browser(w, OWNER, SECOND);
-  w.answers = ['refused', 'shown', 'signed out', 'yes', '', 'not asked', 'yes'];
+  w.answers = ['refused', 'shown', 'signed out', 'not yet', 'not yet', 'not asked', 'none'];
   const result = await w.confirm();
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(await Promise.all(visits), [200, 200]);
   assert.equal(w.questions.length, 7);
-  assert.ok(w.questions[0]!.includes(`${w.audience().replace('/mcp', '')}/admin/`));
+  assert.ok(result.out.includes(`\n  ${w.audience().replace('/mcp', '')}/admin/\n`));
   assert.match(result.out, /Google doesn't ask which account to use/);
   assert.match(result.out, /https:\/\/tenant\.example\.auth0\.com\/v2\/logout there ends it/);
   assert.match((await w.apply()).out, /^Membership stub: proven/);
@@ -181,10 +181,58 @@ test('with the admin UI on, the owner also tries its page', async () => {
   assert.match((await w.apply()).out, /^Membership stub: UNPROVEN/);
 });
 
+test('a slip at a question repeats that question alone, and each page opens in the right window', async () => {
+  const w = await withAdminPage();
+  const visits = browser(w, OWNER, SECOND);
+  w.answers = PASSES.flatMap((answer) => ['not yet', answer]);
+  const result = await w.confirm();
+  assert.equal(result.code, 0, result.err);
+  assert.equal(visits.length, 2);
+  assert.equal(w.questions.length, 10);
+  const page = `${w.audience().replace('/mcp', '')}/admin/`;
+  const [owner, second, ...rest] = w.opened;
+  assert.match(owner!, /^normal https:\/\/tenant\.example\.auth0\.com\/authorize\?/);
+  assert.match(second!, /^private https:\/\/tenant\.example\.auth0\.com\/authorize\?/);
+  // The owner's own window opens only once they have closed the others, so not by itself.
+  assert.deepEqual(rest, [`private ${page}`, `private ${page}`, `private ${page}`, 'normal https://manage.auth0.com/', 'normal https://manage.auth0.com/']);
+  assert.deepEqual([...result.out.matchAll(/^Step (\d) of 7: /gm)].map((m) => m[1]), ['1', '2', '3', '4', '5', '6', '7']);
+  assert.ok(!result.out.includes("couldn't be opened from here"));
+});
+
+test('that the second login was let in can be taken back, and stands if it isn’t', async () => {
+  const w = await withAdminPage();
+  browser(w, OWNER, SECOND);
+  w.answers = ['let in', 'back', ...PASSES];
+  const result = await w.confirm();
+  assert.equal(result.code, 0, result.err);
+  assert.equal(w.record('failed-sign-in.json'), undefined);
+  assert.equal(w.service()!.ingress, OPEN);
+
+  // Stopped at the second question.
+  const stopped = await withAdminPage();
+  browser(stopped, OWNER, SECOND);
+  stopped.answers = ['let in'];
+  stopped.onQuestion = () => { if (stopped.questions.length === 2) stopped.stop.abort(); };
+  assert.match((await stopped.confirm()).err, /A STRANGER GETS IN/);
+  assert.equal(stopped.service()!.ingress, CLOSED);
+});
+
+test('without a browser to open, the owner is told to open each address', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  w.browserOpens = false;
+  browser(w, OWNER, SECOND);
+  w.answers = ['none'];
+  const result = await w.confirm();
+  assert.equal(result.code, 0, result.err);
+  assert.equal(result.out.match(/Open the address yourself/g)?.length, 3);
+  assert.match(result.out, /Step 3 of 3/);
+});
+
 test('a second login the admin page lets in closes the service, which then says how to go on', async () => {
   const w = await withAdminPage();
   browser(w, OWNER, SECOND);
-  w.answers = ['Let in'];
+  w.answers = ['let in'];
   const result = await w.confirm();
   assert.equal(result.code, 5);
   assert.match(result.err, /A STRANGER GETS IN: the admin page lets a second login in/);
@@ -206,7 +254,7 @@ test('a second login the admin page lets in closes the service, which then says 
     };
     w.onQuestion = () => during('question');
   };
-  for (const answers of [['no'], ['refused', 'no'], [...PASSES.slice(0, -1), 'no'], ['let in']]) {
+  for (const answers of [['refused', 'not shown'], [...PASSES.slice(0, -1), 'some'], ['let in', 'let in']]) {
     watch();
     w.answers = [...answers];
     assert.equal((await w.confirm()).code, 5);
@@ -234,7 +282,7 @@ test('a service that something else may have closed waits for apply after the si
     failedBefore(w, false);
     w.google.ingressChanges.length = 0;
     browser(w, OWNER, SECOND);
-    w.answers = admin ? [...PASSES] : ['yes'];
+    w.answers = admin ? [...PASSES] : ['none'];
     const passed = await w.confirm();
     assert.equal(passed.code, 0, passed.err);
     assert.match(passed.out, /still closed.*Run apply now/);
@@ -269,7 +317,6 @@ test('a service that can’t be closed again is said to be open', async () => {
   const w = await withAdminPage();
   failedBefore(w);
   browser(w, OWNER, SECOND);
-  w.answers = ['no'];
   w.onQuestion = () => { w.google.faults.ingressFails = true; };
   const result = await w.confirm();
   assert.equal(result.code, 5);
@@ -281,7 +328,7 @@ test('a service that can’t be opened after the last part is left to apply', as
   await w.apply();
   failedBefore(w);
   browser(w, OWNER, SECOND);
-  w.answers = ['yes'];
+  w.answers = ['none'];
   w.onQuestion = () => { w.google.faults.ingressFails = true; };
   const result = await w.confirm();
   assert.equal(result.code, 5);
@@ -324,7 +371,7 @@ test('after a failed sign-in check the next one needs a Google token that works'
     const result = await w.confirm();
     assert.equal(result.code, 2);
     assert.match(result.err, /GOOGLE_OAUTH_ACCESS_TOKEN/);
-    assert.ok(!result.out.includes('1 of 2'));
+    assert.ok(!result.out.includes('Step 1'));
   }
 });
 
@@ -343,12 +390,13 @@ test('a service that apply closed is never opened by the sign-in check', async (
   assert.equal(w.service()!.ingress, CLOSED);
 });
 
-test('any other answer about the admin page fails the check and closes nothing', async () => {
+test('a part at the admin page that fails, or that nobody answers, fails the check and closes nothing', async () => {
   const w = await withAdminPage();
   for (const [answers, expected] of [
-    [['yes'], /admin page refused the second login/], [[], /admin page refused the second login/], [['refused', 'yes'], /shows the owner/],
-    [['refused', 'shown', 'yes'], /Auth0 refused the way back .* or it still remembers the browser/],
-    [['refused', 'shown', 'signed out'], /Nobody said whether Google asked/], [['refused', 'shown', 'signed out', 'asked', 'no'], /no linked identity/],
+    [[], /admin page refused the second login/], [['not yet'], /admin page refused the second login/], [['refused', 'not shown'], /shows the owner/],
+    [['refused', 'shown', 'not signed out'], /Auth0 refused the way back .* or it still remembers the browser/],
+    [['refused', 'shown'], /didn't say whether signing out/],
+    [['refused', 'shown', 'signed out'], /Nobody said whether Google asked/], [['refused', 'shown', 'signed out', 'asked', 'some'], /no linked identity/],
   ] as [string[], RegExp][]) {
     browser(w, OWNER, SECOND);
     w.answers = [...answers];
@@ -406,8 +454,8 @@ test('a Google token that doesn’t work is said before the first sign-in', asyn
   await w.apply();
   w.environment['GOOGLE_OAUTH_ACCESS_TOKEN'] = 'expired-google-token';
   browser(w, OWNER, SECOND);
-  w.answers = ['yes'];
+  w.answers = ['none'];
   const result = await w.confirm();
   assert.equal(result.code, 0, result.err);
-  assert.ok(result.out.indexOf("GOOGLE_OAUTH_ACCESS_TOKEN doesn't work") < result.out.indexOf('1 of 2') && result.out.includes("doesn't work"));
+  assert.ok(result.out.indexOf("GOOGLE_OAUTH_ACCESS_TOKEN doesn't work") < result.out.indexOf('Step 1') && result.out.includes("doesn't work"));
 });

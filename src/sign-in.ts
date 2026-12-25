@@ -8,6 +8,7 @@ import { signInSubject, type LastApply } from './apply/last-apply.ts';
 import { PublicAccess, openToAStranger } from './apply/public-access.ts';
 import { auth0SignIn, googleCloud } from './apply/vendors.ts';
 import { SIGN_IN_CALLBACK, SIGN_IN_PORT, ownerAuth0UserId, readConfig } from './config.ts';
+import { stepText, wrap } from './layout.ts';
 import type { Report } from './report.ts';
 import type { Secrets } from './secrets.ts';
 import { ServiceTokenCheck, tokenCheckValues } from './service-code/token-check.ts';
@@ -15,9 +16,10 @@ import { EXIT, SetupError, badInput, checkFailed, type ExitCode } from './setup-
 import { StateDir } from './state-dir.ts';
 import { shownReason } from './vendors/auth0.ts';
 import { CLOSED } from './vendors/google.ts';
-import type { World } from './world.ts';
+import type { Choice, World } from './world.ts';
 
 const WAIT_MS = 10 * 60_000;
+const AUTH0_DASHBOARD = 'https://manage.auth0.com/';
 const STOPPED = 'Stopped before the sign-in check ended.';
 const NEEDS_TOKEN =
   'An earlier sign-in check failed, so the service has to stay closed until this one passes, and only this command opens it. It needs a ' +
@@ -72,16 +74,36 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     throw badInput("The service is closed to the internet, so nobody can reach the admin page, and it wasn't a sign-in check that closed it. Run apply first, which opens it once its checks pass.");
   }
   const access = google && new PublicAccess(google, last.serviceName, last.regions, report);
+  const steps = adminClientId === null ? 3 : 7;
   report.line(
-    "NOTE: at the end, the refresh token of this check is revoked. If the Auth0 tenant's setting Refresh Token Revocation Deletes Grant is on, that also " +
-      "ends the owner's other refresh tokens for this app and audience, such as a working chat sign-in.",
+    `\n${wrap(
+      `There are ${steps} steps. You need the owner's Google account, and a second Google account that isn't the owner's. Each page opens in your browser by itself if it can.`,
+    )}\n\n${wrap(
+      "NOTE: at the end, the refresh token of this check is revoked. If the Auth0 tenant's setting Refresh Token Revocation Deletes Grant is on, that also " +
+        "ends the owner's other refresh tokens for this app and audience, such as a working chat sign-in.",
+    )}`,
   );
 
   const signIn = auth0SignIn(world, secrets, config.auth0.domain);
   const unlock = state.lock();
   let refreshToken: string | undefined;
+  let step = 0;
+  const showStep = (title: string, todo: readonly string[], address?: string): void =>
+    report.line(stepText(`Step ${++step} of ${steps}: ${title}`, todo, address));
+  const showPage = async (page: string, inPrivate: boolean): Promise<void> => {
+    if (!(await world.openPage(page, inPrivate))) report.line(`Open the address yourself${inPrivate ? ', in a private window' : ''}. It couldn't be opened from here.`);
+  };
+  /** Asks until the owner picks a result. The first choice is never one, so that a stray Enter decides nothing. Gives undefined when nobody answers. */
+  const askResult = async <T extends string>(question: string, notYet: string, results: readonly Choice<T>[], whenNotYet?: () => Promise<void>): Promise<T | undefined> => {
+    for (;;) {
+      const picked = await world.choose<T | 'not yet'>(question, [{ value: 'not yet', name: notYet }, ...results]);
+      if (world.stop.aborted) throw checkFailed(STOPPED);
+      if (picked !== 'not yet') return picked;
+      await whenNotYet?.();
+    }
+  };
   /** One sign-in at the browser, up to its tokens. */
-  const oneSignIn = async (who: string, scope: string) => {
+  const oneSignIn = async (title: string, todo: readonly string[], inPrivate: boolean, scope: string) => {
     const verifier = secrets.add(randomBytes(32).toString('base64url'));
     const expected = randomBytes(32).toString('base64url');
     const query = new URLSearchParams({
@@ -90,7 +112,11 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     });
     const code = secrets.add(
-      await waitForCode(expected, world.stop, () => report.line(`${who}\n\n  https://${config.auth0.domain}/authorize?${query}\n`)),
+      await waitForCode(expected, world.stop, () => {
+        const page = `https://${config.auth0.domain}/authorize?${query}`;
+        showStep(title, todo, page);
+        void showPage(page, inPrivate);
+      }),
     );
     const answer = await signIn.token({
       grant_type: 'authorization_code', client_id: ownerClientId, code, code_verifier: verifier, redirect_uri: SIGN_IN_CALLBACK,
@@ -141,31 +167,55 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
   /** The parts at the admin page, where what the owner sees and types is the result. */
   const tryAdminPage = async (): Promise<void> => {
     const page = adminPage(address);
-    const ask = async (question: string): Promise<string> => {
-      const answer = (await world.ask(question)).trim().toLowerCase();
-      if (world.stop.aborted) throw checkFailed(STOPPED);
-      return answer;
-    };
-    const second = await ask(
-      `Admin page, 1 of 3. Whoever signed in second now opens ${page} in the SAME browser window, and signs in there. Type refused if the page refuses ` +
-        'them, or let in if it shows them the service: ',
-    );
+    const openInPrivate = (): Promise<void> => showPage(page, true);
+
+    showStep('the admin page refuses the second account', [
+      'Leave the private window of step 2 open. The admin page opens beside it, as a private tab or window. If you open it yourself, use that private window.',
+      'Sign in there with the second account again.',
+      'See whether the page refuses that account, or shows it the service.',
+    ], page);
+    await openInPrivate();
+    const askSecond = (): Promise<'refused' | 'let in' | undefined> => askResult('What did the admin page do?', 'Not done yet: open the page again', [
+      { value: 'refused', name: 'It refused the second account' },
+      { value: 'let in', name: 'It LET THE SECOND ACCOUNT IN and showed it the service' },
+    ], openInPrivate);
+    let second = await askSecond();
+    while (second === 'let in') {
+      const sure = await world.choose('That closes the service to the internet. Did the page really let the second account in?', [
+        { value: 'back', name: 'No, go back to the question' },
+        { value: 'let in', name: 'Yes, it let the second account in' },
+      ]);
+      // Only taking it back counts as that. Without an answer, what they said stands.
+      if (sure !== 'back') break;
+      second = await askSecond();
+    }
     if (second === 'let in') await strangerGotIn('the admin page lets a second login in');
     if (second !== 'refused') throw checkFailed("You didn't say that the admin page refused the second login, so the check hasn't passed.");
     report.line('Check: the admin page refuses a second login: passed');
 
-    const shown = await ask(
-      `Admin page, 2 of 3. Close every private window. Then open ${page} in a new private window and sign in as the owner. Type shown if the page offers ` +
-        "the service's operations, and among them one that the role CHAT may not run, if the service has one: ",
-    );
+    showStep('the admin page lets the owner in', [
+      'Close EVERY private window.',
+      'Pick the first choice below, which opens the admin page in a new private window.',
+      "Sign in there with the owner's account.",
+      "See whether the page offers the service's operations, and among them one that the role CHAT may not run, if the service has one.",
+    ], page);
+    const shown = await askResult("Does the page offer the owner the service's operations?", 'Every private window is closed: open the page in a new one', [
+      { value: 'shown', name: 'Yes, it offers them' },
+      { value: 'not shown', name: 'No, it refuses the owner, or operations are missing' },
+    ], openInPrivate);
     if (shown !== 'shown') throw checkFailed("You didn't say that the admin page shows the owner the service's operations, so the check hasn't passed.");
     report.line('Check: the admin page lets the owner in: passed');
 
-    const out = await ask(
-      'Admin page, 3 of 3. In that same private window, press sign out on the page, and then sign in. Stop at the first page of Auth0\'s that offers Google. ' +
-        'Type signed out only if all of this happened: the tab came back to the admin page by itself; the page said that you are signed out, and not that you ' +
-        "may still be known in this browser; and signing in then stopped at Auth0's sign-in page, the one that offers Google. An error page of Auth0's is none of these: ",
-    );
+    showStep('signing out on the admin page', [
+      'In that same private window, press sign out on the page.',
+      'The tab has to come back to the admin page by itself. The page has to say that you are signed out, and not that you may still be known in this browser.',
+      "Press sign in. It has to stop at Auth0's sign-in page, the one that offers Google. Don't go on to Google yet.",
+    ]);
+    const out = await askResult('Did all of that happen?', 'Not done yet: ask me again', [
+      { value: 'signed out', name: 'Yes, all of it' },
+      { value: 'not signed out', name: 'No, or Auth0 showed an error page' },
+    ]);
+    if (out === undefined) throw checkFailed("You didn't say whether signing out on the admin page works, so the check hasn't passed.");
     if (out !== 'signed out') {
       throw checkFailed(
         `Signing out on the admin page doesn't work: Auth0 refused the way back to ${page}, or it still remembers the browser. So the check hasn't passed. ` +
@@ -174,12 +224,12 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     }
     report.line('Check: signing out on the admin page ends the sign-in: passed');
 
-    let choice = '';
-    for (let silent = 0; choice !== 'asked' && choice !== 'not asked'; ) {
-      choice = await ask('Go on to Google from there. Type asked if Google shows the account to choose, or not asked if it goes straight on: ');
-      // Without anyone at the terminal every answer is empty, and there would be no end to it.
-      if (choice === '' && ++silent === 5) throw checkFailed('Nobody said whether Google asked which account to use.');
-    }
+    showStep('Google asks which account to use', ["Go on to Google from Auth0's sign-in page.", 'See whether Google shows the accounts to choose from, or goes straight on.']);
+    const choice = await askResult('What did Google do?', 'Not done yet: ask me again', [
+      { value: 'asked', name: 'It showed the accounts to choose from' },
+      { value: 'not asked', name: 'It went straight on' },
+    ]);
+    if (choice === undefined) throw checkFailed('Nobody said whether Google asked which account to use.');
     if (choice === 'not asked') {
       report.line("WARNING: Google doesn't ask which account to use. Someone who picked the wrong one may not get to pick again. It lets nobody in.");
     }
@@ -193,7 +243,7 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       report.line(`The service stays closed to the internet for now, because of the sign-in check of ${failedBefore.date}: ${failedBefore.found}.`);
     }
     const both = `${scopes.read} ${scopes.write}`;
-    const owner = await oneSignIn("1 of 2. Open this address and sign in as the owner:", `${both} offline_access`);
+    const owner = await oneSignIn('sign in as the owner', ["Sign in with the owner's Google account in the page that opens."], false, `${both} offline_access`);
     const subjectFound = decodeToken(owner.accessToken)?.['sub'];
     if (subjectFound !== ownerId) {
       const number = typeof subjectFound === 'string' ? /^google-oauth2\|(\d+)$/.exec(subjectFound)?.[1] : undefined;
@@ -210,7 +260,9 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     await mustBeOwner("the owner's refreshed token", refreshed.accessToken);
 
     const second = await oneSignIn(
-      "2 of 2. Open this address, in a private window, and sign in with a second Google account that ISN'T the owner's:", both,
+      'sign in with the second account',
+      ["Sign in with a second Google account that ISN'T the owner's, in the PRIVATE window that opens.", ...(adminClientId === null ? [] : ['Leave that window open for the next step.'])],
+      true, both,
     );
     secondSignedIn = true;
     const payload = decodeToken(second.accessToken);
@@ -234,11 +286,18 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       await openAgain();
       await tryAdminPage();
     }
-    const answer = await world.ask(
-      `In Auth0's dashboard, look at the user ${ownerId}. Type yes if it has no linked identity at all, not even one that you control, and nothing on ` +
-        'the tenant links accounts automatically: ',
-    );
-    if (answer.trim() !== 'yes') throw checkFailed("You didn't confirm that the owner's user has no linked identity, so the check hasn't passed.");
+    const openDashboard = (): Promise<void> => showPage(AUTH0_DASHBOARD, false);
+    showStep("the owner's user has no linked identity", [
+      `In Auth0's dashboard, go to User Management, Users, and open the user ${ownerId}.`,
+      'See that it has no linked identity at all, not even one that you control.',
+      'See that nothing on the tenant links accounts automatically.',
+    ], AUTH0_DASHBOARD);
+    await openDashboard();
+    const linked = await askResult('Are both true?', "Not done yet: open Auth0's dashboard again", [
+      { value: 'none', name: 'Yes: no linked identity, and nothing links accounts automatically' },
+      { value: 'some', name: 'No, or not sure' },
+    ], openDashboard);
+    if (linked !== 'none') throw checkFailed("You didn't confirm that the owner's user has no linked identity, so the check hasn't passed.");
     if (failedBefore !== undefined && !failedBefore.serviceWasOpen && opened) {
       const open = await access!.close();
       if (open !== undefined) throw checkFailed(open);
