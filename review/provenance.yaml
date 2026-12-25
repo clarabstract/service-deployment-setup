@@ -352,7 +352,7 @@ writes.<config>:
   origin: own
 writes.state-dir:
   origin: own
-  added: which files it holds, the client records included, and that a run that finds a way in takes the last apply away (F1-R6)
+  added: which files it holds, the client records included, and that a run that finds a way in takes the last apply away (F1-R6). That the named clients' addresses stay is security's
 writes.the sign-in record:
   origin: specialist
   specialist: security
@@ -375,7 +375,7 @@ writes.the failed sign-in record:
 writes.the client records:
   origin: specialist
   specialist: security
-  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted"
+  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted; also held back when its record alone is lost and the last apply named it"
   why: "a stopped run must lose neither what the owner accepted nor that a client failed"
   checked:
     - spec/cli.md
@@ -415,7 +415,7 @@ writes.the client records:
 "writes.Auth0: the named clients":
   origin: specialist
   specialist: security
-  decision: "approved with S3, S5 and S11, and the rule that no old agreement survives a new grant; registering a deleted, unchanged client again and OpenID Connect always off are approved"
+  decision: "approved with S3, S5 and S11, and the rule that no old agreement survives a new grant; registering a deleted, unchanged client again and OpenID Connect always off are approved; one cut short needs --accept-client, and one on a connection by name is taken off"
   why: "the config still names the client, and one the setup counted as its own app would be opened too wide"
   checked:
     - spec/cli.md
@@ -433,7 +433,7 @@ writes.the client records:
 "writes.a named client's access taken away":
   origin: specialist
   specialist: security
-  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last"
+  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last; the service closes only over access the run has seen; a grant changed by hand or gone is made afresh, with the client unproven, and doesn't fail the run"
   why: "a run that stops in between must not lose what the client had or give it back"
   checked:
     - spec/cli.md
@@ -450,7 +450,7 @@ writes.what stdout says of the named clients:
 "writes.Auth0: Google sign-in":
   origin: specialist
   specialist: security
-  decision: "every option on one taken over is written again; it is open to third-party apps only for named clients (A9 of 2026-12-24); the setup's apps are taken off every other connection, and marked; it asks Google to have the person choose the account, for every app in the tenant, though Auth0 doesn't document that for Google"
+  decision: "every option on one taken over is written again; it is open to third-party apps only for named clients (A9 of 2026-12-24); the setup's apps are taken off every other connection, and marked, and named clients off every one; it asks Google to have the person choose the account, for every app in the tenant, though Auth0 doesn't document that for Google"
   why: "an option or a connection left as found is a way in the setup didn't make"
   checked:
     - spec/cli.md
@@ -572,7 +572,7 @@ writes.what stdout says of the named clients:
   specialist-review:
     specialist: security
     outcome: agrees
-    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record stands and only after the second login's token gave no access; a service that wasn't open when the record was written waits for an apply; a close that fails is said plainly; S11, S13 and A7-named: an app that registered itself with a grant here, a default permission, or a named client's access that can't be taken away closes it too"
+    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record stands and only after the second login's token gave no access; a service that wasn't open when the record was written waits for an apply; a close that fails is said plainly; S11, S13 and A7-named: an app that registered itself with a grant here, a default permission, or a named client's access that the run has seen and can't take away closes it too; an unknown Rule, Hook or Action closes it in step 3, before any other refusal"
     why: "apply's check from outside is the only one that calls the service without a token or with another API's"
     checked:
       - spec/cli.md
@@ -661,8 +661,8 @@ exit-codes.2:
   added: >
     that confirm-client refuses an address the config doesn't name. Security's
     are the client not as it should be (S1), the membership service (N7, S14),
-    a description that can't be used (S10), and the one exception to nothing
-    being changed (S6);
+    a description that can't be used (S10), the one exception to nothing
+    being changed (S6), and no apply having passed before confirm-client;
     also when the owner's claims with every role would be too large, and when confirm-sign-in
     has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
 exit-codes.3:
@@ -670,7 +670,8 @@ exit-codes.3:
   added: >
     for named clients: counting every app Auth0 reports before anything is made. The other
     refusals over named clients, a Rule being on included, are security's
-    (A2, A9, N2, N4, S5, S7, S8, S13, T5 and T7 of 2026-12-24);
+    (A2, A9, N2, N4, S5, S7, S8, S13, T5 and T7 of 2026-12-24). Security also
+    decided that a Rule nobody listed closes the service instead;
     for the admin UI: the refusal over who Google sign-in is open to.
     Security decided on 2026-12-23 that the refusals over the discovery
     document and Auth0's sign-out confirmation go, with no check in

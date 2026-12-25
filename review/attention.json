@@ -1177,13 +1177,13 @@
     "writes.state-dir": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Added: which files it holds; taking the last apply away (F1-R6) and keeping the named clients' addresses are security's"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The contents are listed, the changed mark is kept in the database, and no credential in state follows C2 and C3"
+          "why": "The files are listed, the kept addresses match security's text, and no credential in state follows C2 and C3"
         },
         "impact": {
           "value": "medium",
@@ -1657,15 +1657,15 @@
           "quote": "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)",
           "origin": "told",
           "date": "2026-12-24",
-          "why": "The reviewer decided the closing and opening; the causes from named clients and self-registered apps go beyond the quote and are security's"
+          "why": "The reviewer decided the closing and opening; the causes beyond the quote, unknown Rules, Hooks and Actions in step 3 among them, are security's"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Security decided the new causes: S11, S13 and A7-named"
+          "why": "Security decided every added cause and the order over other refusals, and the text matches: A11, F1, S11, S13 and A7-named as narrowed"
         },
         "impact": {
-          "value": "medium",
-          "why": "It can take a service offline until the owner acts"
+          "value": "high",
+          "why": "Not closing leaves a way in open to a stranger; closing wrongly takes the service offline until the owner acts"
         },
         "leverage": {
           "value": "low",
@@ -1897,7 +1897,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: refusing an address the config doesn't name, and the size check; the other named-client causes are security's S1, S6, S10, N7 and S14"
+          "why": "Added: refusing an address the config doesn't name, and the size check; the other named-client causes, no apply having passed among them, are security's"
         },
         "uncertainty": {
           "value": "low",
@@ -1922,7 +1922,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: how apps are counted against the free plan, beside the earlier list; the refusals over named clients are security's"
+          "why": "Added: how apps are counted against the free plan, beside the earlier list; the refusals over named clients and Rules are security's"
         },
         "uncertainty": {
           "value": "medium",

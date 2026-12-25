@@ -1348,6 +1348,46 @@ builder should try both. If bad JSON comes back as `errors`, it ends with code
 
 Copied as written from the second security review of the membership plan, 2026-12-24, the conditions on this package only. They bind once the setup installs the membership Action. 19 is replaced above.
 
+## MCP clients that connect by address: decisions on what the build found
+
+From the security review of the build's findings, 2026-12-24. The quoted texts and the "must not" lists are as written, and each text stands in the contract. Where this differs from the sections above, this one holds.
+
+**A client whose registering was cut short.** `--accept-client` stays the only way to finish one, because the record can't prove that this setup registered the client. Must not: "Give a grant or write settings on a plain `apply` for a client found not as Writes has it. Treat a started record or its `clientId` as proof of who registered it. Overwrite an accepted description."
+
+**A client whose record is lost (adds to S3).**
+
+> A client must be accepted once it has failed `confirm-client`, when `--adopt` holds it back, or when an `apply` without `--adopt` finds it in the tenant with no record and no grant on this service's API while the config of the last `apply` in `state-dir` names it, since a failed check may have been lost with its record.
+
+Must not: "Hold back every client that has no grant, since taking on another service's client is approved. End the run with 2, 3 or 5 over such a client."
+
+**Closing over a client's access (narrows A7-named and T2).**
+
+> If a run has seen a grant or an agreement of a client whose access has to go, in step 3 or later, and can't take it away or can't read back that it is gone, `apply` closes the service. If it has seen neither and Auth0 doesn't answer when it looks, the run ends with code `5`, stderr says that it couldn't see whether the client still has access here, and the service is left as it was.
+
+Must not: "End with code 0 when the read failed. Say that the client has no access when that wasn't read. Skip looking because an earlier run found the access gone."
+
+**`confirm-client` before any `apply` has passed (adds to S1).** The refusal with code `2` stays, and stderr says that the client may already have access. Must not: "Write the last-apply record earlier, or keep it after a way in was found. `confirm-sign-in` relies on it not to open a closed service."
+
+**A named client enabled by name on a connection (adds to N3).**
+
+> If one that this run connects or accepts is found enabled by name on a connection, step 4 takes it off, before any grant is made, and stdout says so. That needs no `--accept-client`, and the client keeps its access and its record.
+
+Must not: "Touch any other app's place on a connection, or a connection's domain level or options. Take off third-party apps this config doesn't name. Loosen the step 3 refusal over Google sign-in."
+
+**Unknown Rules, Hooks and Actions (adds to A11, F1 and S13).** They close the service in step 3 already. Closing wins over any other refusal there, and must not destroy the evidence that a client may have failed its check.
+
+> A grant of an app that registered itself, such a default permission, or an enabled Rule, an enabled Hook or an Action bound to `post-login` or `credentials-exchange` that is neither the setup's nor in `auth0.known-items`, closes the service in step 3 already. The run then ends with code `5`, whatever else step 3 would refuse with code `2` or `3`, so that no other refusal can leave the service open. Only a changed `service.name`, `google.project`, `neon.organization` or `auth0.domain` is refused before that, since the setup would be looking in the wrong accounts. In step 3 an Action counts as the setup's if `state-dir` records it or it has the name the setup gives its own, and the read-back judges it in full. All this comes before a setting is turned on for a preview and, with `--adopt`, before the question. Step 4 doesn't run then, and stderr says so: that access this run was to take away may still be in Auth0, that the next `apply` that gets to step 4 takes it away before the service can open, and that an option such as `--remake` or `--accept-client` has to be given again.
+
+Of the config of the last `apply`:
+
+> which an `apply` that finds a way in for a stranger takes away before it closes the service, all but the addresses of the clients it names, which stay until an `apply` writes that config again and count only for what the client records say of the last `apply`, never for `confirm-sign-in` or `confirm-client`
+
+The condition above on a client whose record is lost then reads "while the config of the last `apply` in `state-dir`, or the addresses kept from it, names it". Unknown grants, other than those S13 names, stay at the read-back.
+
+**A named client whose grant here was changed or is gone.** The client equals what the owner accepted and the grant's right form is fixed, so there is nothing for the owner to decide.
+
+> If the client is as it should be and only its grant here is missing or isn't as Auth0: the grants has it, as after an edit in Auth0's dashboard, `apply` takes the access away in the same way, a proven record set to unproven first, and makes the grant afresh in the same run, with `--new-api` on the new API only. That doesn't fail the run. It isn't done for a client that must be accepted, nor for one that may return to a loopback address while Auth0 is set not to ask for the confirmation: those get no grant, and what this item says of them holds.
+
 ## The membership Action (for the pass that adds it)
 
 13. The setup turns off Auth0's verification-link email on signup, or the Action ignores its result. The setup owns the password rules, brute-force protection and each connection's scopes.
