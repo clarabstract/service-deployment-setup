@@ -411,11 +411,11 @@ run, as code `3` says.
   the run ends with code `2` if that client's description can't be
   read or used. So it does for a client this service has accepted no
   description of, registered in Auth0 or not, and for one that is gone
-  from Auth0, unless the client must be accepted, or was named again
-  and still has access to lose, as the client records say. For any
-  other, a description that can't be read or used changes nothing, and
-  stdout says that the setup couldn't see whether it has changed, or
-  what is wrong with it.
+  from Auth0, unless the client must be accepted, or still has access
+  here to lose, and was named again or has something wrong with it
+  that Auth0 alone shows, as Writes says. For any other, a description
+  that can't be read or used changes nothing, and stdout says that the
+  setup couldn't see whether it has changed, or what is wrong with it.
   @spec(framework-runtime:requirements.deploy.connects-by-address)
 - `the login's rights`: on every `apply`, read back after they are
   granted: on the database, the schemas the description names and

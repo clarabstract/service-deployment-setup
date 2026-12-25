@@ -299,7 +299,7 @@ reads.Auth0 settings:
 reads.the named clients' descriptions:
   origin: specialist
   specialist: security
-  decision: "approved with S6 and S10: usable only with no error, called valid and with the method none; carrying on when a registered client's can't be read"
+  decision: "approved with S6 and S10: usable only with no error, called valid and with the method none; carrying on when a registered client's can't be read. The exception for a client with access still to lose follows the later decisions on taking access away"
   why: "Auth0 can report a problem inside a good answer, and the read-back against the record would catch a change"
   checked:
     - spec/cli.md
