@@ -170,7 +170,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "The list now shows what is missing and would be made new, a missing database is refused, and security agreed to the remakes"
+          "why": "Security agreed to the remakes and a missing database is refused; clients registered by address are only pointed to, under Writes"
         },
         "impact": {
           "value": "low",
@@ -189,13 +189,13 @@
     "arguments-and-options.--new-api": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; a region change now also deletes the old image repository"
+          "why": "Added: what a region change deletes; the owner's choice of a new API is the plan's, and confirming clients again follows security's rule on new grants"
         },
         "uncertainty": {
           "value": "low",
-          "why": "What is deleted and when is stated, with an exception for images that are not the setup's"
+          "why": "What is deleted and when is stated, only after every check has passed"
         },
         "impact": {
           "value": "medium",
@@ -451,19 +451,19 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Security decided the refusal inside the service and package folders; the git tree refusal and sign-in records are added"
+          "why": "Security decided the refused folders and that a client without access must be accepted; the git tree refusal and repeating the two checks are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added parts keep state out of repos and ask for a new check when the proof is lost"
+          "why": "The added parts keep state out of repos and ask for the checks again when their proof is lost"
         },
         "impact": {
           "value": "medium",
-          "why": "A lost folder no longer strands the service; recovery itself is rated at --adopt"
+          "why": "A lost folder costs repeated checks by hand, but the service itself can be taken back"
         },
         "leverage": {
           "value": "low",
-          "why": "The refusals are security's, and the rest follows from the plan"
+          "why": "The refusals are security's, and the rest follows from what the records hold"
         }
       },
       "specialist": null,
@@ -630,7 +630,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-15",
-          "why": "Matches the recorded exception, including the other-stub note in condition A11"
+          "why": "Matches A11, A9 for open connections and T5 for a listed Rule, all now in the record"
         },
         "uncertainty": {
           "value": "low",
@@ -971,7 +971,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "The read-back list, the account choice included, and the handling of a returned Google secret are the recorded decision"
+          "why": "Every read-back listed is in the record, self-registered apps (A2) and open connections (A9) now included"
         },
         "uncertainty": {
           "value": "low",
@@ -1102,9 +1102,9 @@
     "writes.stdout": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "Recorded as the agent's own; now also lists other third-party apps, the app count, open connections and the named clients"
+          "why": "The lines on clients to accept, other third-party apps, open connections and the image are security's; the rest, the app count included, is added"
         },
         "uncertainty": {
           "value": "low",
@@ -1389,7 +1389,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Matches condition A1 as replaced by security, with A7-admin for the admin UI's grant"
+          "why": "Matches A1 of 2026-12-24 and A7-admin, and S3 for a client that must be accepted"
         },
         "uncertainty": {
           "value": "low",
@@ -1439,19 +1439,19 @@
     "writes.Auth0: tenant settings": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Restates the recorded decision, sign-out confirmation no longer being asked for included"
+          "why": "Restates A2, A9, N4, S6, S8, S13 and T6; only that both settings go off before a client is deleted is added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Decided by security"
+          "why": "The record goes last, so a run that stops in between is finished by the next one"
         },
         "impact": {
-          "value": "high",
-          "why": "The settings are shared by the whole tenant"
+          "value": "low",
+          "why": "The added order shows only when a run stops in between"
         },
         "leverage": {
           "value": "low",
@@ -1461,7 +1461,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "writes.Neon: the project": {
       "factors": {
@@ -1653,15 +1653,15 @@
     "writes.Google Cloud: closing the service": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "quote": "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)",
           "origin": "told",
           "date": "2026-12-24",
-          "why": "The reviewer decided it"
+          "why": "The reviewer decided the closing and opening; the causes from named clients and self-registered apps go beyond the quote and are security's"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Decided by security"
+          "why": "Security decided the new causes: S11, S13 and A7-named"
         },
         "impact": {
           "value": "medium",
@@ -1675,7 +1675,7 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "writes.Google Cloud: the spend cap": {
       "factors": {
@@ -1872,11 +1872,11 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Adds that a sign-in check already passed is not asked for again"
+          "why": "Security decided what doesn't fail a run; added: confirm-client's own 0, and asking nobody again once the client is proven"
         },
         "uncertainty": {
           "value": "low",
-          "why": "A small convenience on top of the decision"
+          "why": "Mirrors confirm-sign-in, and S1 has the client read before it counts as proven"
         },
         "impact": {
           "value": "low",
@@ -1897,11 +1897,11 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: the size check, and the confirm-client causes such as no grant yet or a service that doesn't answer"
+          "why": "Added: refusing an address the config doesn't name, and the size check; the other named-client causes are security's S1, S6, S10, N7 and S14"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Traces to the size check on the stub contract"
+          "why": "Each cause traces to a rule stated under Reads or Writes, and refusing leaves access as it was"
         },
         "impact": {
           "value": "low",
@@ -1922,19 +1922,19 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: refusing while a Rule is on and counting every app, beside the earlier list; other named-client refusals are security's"
+          "why": "Added: how apps are counted against the free plan, beside the earlier list; the refusals over named clients are security's"
         },
         "uncertainty": {
           "value": "medium",
-          "why": "A first run that fails after turning the tenant settings on could leave every later run refused"
+          "why": "No source that hidden apps count against the plan's ten; it is stated as fact"
         },
         "impact": {
           "value": "medium",
-          "why": "A new tenant's first run can be refused until the owner changes Auth0 by hand"
+          "why": "A run can be refused while the plan still has room, until the owner deletes an app"
         },
         "leverage": {
           "value": "medium",
-          "why": "Mostly security's refusals; whether a run can get stuck is the owner's concern"
+          "why": "Mostly security's refusals; when a run is refused for no need is the owner's concern"
         }
       },
       "specialist": null,
@@ -1970,11 +1970,10 @@
     "exit-codes.5": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
-          "specialist": "security",
           "date": "2026-12-23",
-          "why": "Read-back failures are decided for named clients too; which checks and states give code 5 is spelled out by the drafter"
+          "why": "a check that couldn't run leaves the service running, one that found a way in closes it (F1), stray app addresses, origins and grant types included; T2 to T7 and S15 for named clients"
         },
         "uncertainty": {
           "value": "medium",
@@ -1989,10 +1988,10 @@
           "why": "Security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "exit-codes.6": {
       "factors": {
@@ -2252,9 +2251,10 @@
     "arguments-and-options.--accept-client <address>": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed that only an option naming the client takes a change; the typed yes and its other two uses are the drafter's"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "approved with S4, S5 and S10 on top of N2: what is shown before the yes, when there is nothing to accept, and which clients it refuses"
         },
         "uncertainty": {
           "value": "medium",
@@ -2269,10 +2269,10 @@
           "why": "Access to the service is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.service.named-clients": {
       "factors": {
@@ -2302,9 +2302,10 @@
     "reads.service.is-membership-service": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed that the settings say so and no client is then named; the key and its default of false are added"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "changed: required once a client is named, and init writes it commented out (S14, on top of N7)"
         },
         "uncertainty": {
           "value": "medium",
@@ -2319,17 +2320,18 @@
           "why": "Access is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.the named clients' descriptions": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Added: code 2 for a new client whose description can't be used, and carrying on when a recorded one can't be read"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "approved with S6 and S10: usable only with no error, called valid and with the method none; carrying on when a registered client's can't be read"
         },
         "uncertainty": {
           "value": "medium",
@@ -2344,17 +2346,18 @@
           "why": "Pinning a description is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "writes.the client records": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed that the description is recorded; what else the record holds and when it goes are added"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted"
         },
         "uncertainty": {
           "value": "medium",
@@ -2369,17 +2372,18 @@
           "why": "Access is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "writes.Auth0: the named clients": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed the settings and grant order; re-registering a client gone from Auth0 and the way out are added"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "approved with S3, S5 and S11, and the rule that no old agreement survives a new grant; registering a deleted, unchanged client again and OpenID Connect always off are approved"
         },
         "uncertainty": {
           "value": "medium",
@@ -2394,17 +2398,19 @@
           "why": "Access is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "writes.a named client's changed description": {
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "own",
-          "why": "Security fixed the order, the cut-off and code 5 and left the wait to the contract; only the 60 seconds is added"
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Restates N2 with S4 and S10; only the 60-second wait is added, which security left to the contract"
         },
         "uncertainty": {
           "value": "low",
@@ -2427,9 +2433,10 @@
     "writes.a named client's access taken away": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed the order and triggers; a failed check also ending everyone's agreement is added"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last"
         },
         "uncertainty": {
           "value": "medium",
@@ -2444,19 +2451,19 @@
           "why": "Access is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "maybe",
-      "route": "specialist:security",
-      "step": 3
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "writes.what stdout says of the named clients": {
       "factors": {
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The listed fields, marks, warning, proof state and advice are the recorded decision",
           "specialist": "security",
-          "date": "2026-12-24"
+          "date": "2026-12-24",
+          "why": "The fields, marks, warning, proof state, way back and advice are N2, N4, N5, N6 and S15"
         },
         "uncertainty": {
           "value": "low",
@@ -2479,9 +2486,10 @@
     "writes.the client check": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed what the owner looks at and the loss of the grant; how it is asked, recorded and undone is added"
+          "value": "yes",
+          "origin": "specialist",
+          "date": "2026-12-24",
+          "why": "approved with S1 and S2 on top of N6: the owner's own agreement is deleted first, which answers are a result, and the four outcomes of the second sign-in"
         },
         "uncertainty": {
           "value": "high",
@@ -2496,10 +2504,37 @@
           "why": "Access is security's area, and security decides alone"
         }
       },
-      "specialist": "security",
-      "level": "review",
-      "route": "specialist:security",
-      "step": 2
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.clients registered by address, with --adopt": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Restates S3 (b), S9, T8 and the last answer on a client that no longer matches"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Every case now has a decided outcome, one that still has its grant but no longer matches included"
+        },
+        "impact": {
+          "value": "high",
+          "why": "It decides which clients keep access after the records are lost"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     }
   }
 }

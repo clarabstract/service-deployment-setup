@@ -66,6 +66,7 @@ arguments-and-options.--new-api:
   # The drafter added: a region change deletes the old image repository too, unless it
   # holds an image that isn't the setup's.
   origin: own
+  added: that a region change deletes the old image repository too, unless it holds an image that isn't the setup's, and that confirm-client is needed again for each named client
 environment.AUTH0_CLIENT_ID:
   origin: own
 environment.AUTH0_CLIENT_SECRET:
@@ -131,6 +132,7 @@ reads.state-dir:
   # downloaded ones. The drafter's,
   # built on arguments-and-options.--adopt: the git working tree refusal, and that lost
   # sign-in records mean confirm-sign-in is needed again, and lost client records confirm-client.
+  # That a named client without access then has to be accepted is security's S3 (b).
   origin: specialist
   specialist: security
   decision: "state-dir is refused inside service.folder or a needed package that isn't a downloaded one, as inside a git working tree"
@@ -159,7 +161,7 @@ reads.auth0.all-first-party-apps-are-mine:
 reads.auth0.known-items:
   origin: specialist
   specialist: security
-  decision: "the only exception to refusing unknown Actions, Rules and Hooks, and other connections open to every third-party app, is one the owner names by ID (A11, and A9 of 2026-12-24)"
+  decision: "the only exception to refusing unknown Actions, Rules and Hooks, and other connections open to every third-party app, is one the owner names by ID (A11, and A9 of 2026-12-24); a Rule named there is still refused while a client needs it off (T5)"
   why: "reading an Action's code can't prove what it writes"
   checked:
     - spec/conventions/security-conditions.md
@@ -287,7 +289,7 @@ reads.contracts.auth0-membership-stub.cli:
 reads.Auth0 settings:
   origin: specialist
   specialist: security
-  decision: "besides A7, A7-named, N3, A11, A12 and A13: each app's origins and connections, and Google sign-in's client, what it asks for and who it is open to; a Google secret Auth0 returns stays in memory; the choice of account asked of Google is read back too"
+  decision: "besides A7, A7-named, N3, A11, A12 and A13: each app's origins and connections, and Google sign-in's client, what it asks for and who it is open to; a Google secret Auth0 returns stays in memory; the choice of account asked of Google is read back too; apps that registered themselves (A2) and other connections open to third-party apps (A9)"
   why: "Auth0's defaults are looser than the plan's intent, and settings can be changed outside the setup"
   checked:
     - spec/cli.md
@@ -337,8 +339,10 @@ reads.the script's credential:
   date: 2026-12-22
 writes.stdout:
   # From the security decision: the list of what went into the image, one line for the
-  # service and each package that isn't a downloaded one. The rest is the drafter's.
+  # service and each package that isn't a downloaded one. Also security's, of 2026-12-24: the
+  # clients that must be accepted (S15), other third-party apps (A2) and open connections (A9).
   origin: own
+  added: the rest, the count of Auth0's ten apps included
 writes.stderr:
   # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
   # "Say that `apply` shows progress while it runs" with the real try. That covers only that;
@@ -369,13 +373,18 @@ writes.the failed sign-in record:
     - spec/conventions/security-conditions.md
   date: 2026-12-24
 writes.the client records:
-  # What a record holds, its states, the mark and what ends it are security's S3, S7, S8, S12 and S15 of 2026-12-24.
-  origin: own
-  added: "that a client that must be accepted isn't registered again either while it is gone from Auth0, and that nothing else about such a client makes a run fail, since it has no access"
+  origin: specialist
+  specialist: security
+  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted"
+  why: "a stopped run must lose neither what the owner accepted nor that a client failed"
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
 "writes.clients registered by address, with --adopt":
   origin: specialist
   specialist: security
-  decision: "S3 (b) and S9: a named client without its grant must be accepted, an unnamed one with a grant loses it, both recorded right after the yes"
+  decision: "S3 (b), S9, T8 and the last answer: a named client without its grant, or seen to be wrong, must be accepted; an unnamed one with a grant loses it"
   why: "a failed check takes the grant away, so a missing grant is the only trace left of one when the records are lost"
   checked:
     - spec/cli.md
@@ -415,7 +424,7 @@ writes.the client records:
 "writes.a named client's changed description":
   origin: specialist
   specialist: security
-  decision: "N2 with S4 and S10: the short way clears this API first, the full way clears every API, and what a refused registering leaves"
+  decision: "N2 with S4 and S10: the short way clears this API first, the full way clears every API, and what a refused registering leaves; the 60 seconds are the drafter's, as N2 leaves the time to the contract"
   why: "an administrator can refresh a description in Auth0, so a client that matches today may still hold agreements to the old one"
   checked:
     - spec/cli.md
@@ -453,7 +462,7 @@ writes.what stdout says of the named clients:
 "writes.Auth0: the grants":
   origin: specialist
   specialist: security
-  decision: "A1 of 2026-12-24 and A7-admin: the admin UI's app and each client named for this service get both scopes, by name, for users only; no default permission"
+  decision: "A1 of 2026-12-24 and A7-admin: the admin UI's app and each client named for this service get both scopes, by name, for users only; no default permission; none for a client that must be accepted (S3)"
   why: "roles, not scopes, decide what the page's sign-in may do"
   checked:
     - spec/cli.md
@@ -473,7 +482,7 @@ writes.what stdout says of the named clients:
 "writes.Auth0: tenant settings":
   origin: specialist
   specialist: security
-  decision: "the compatibility profile is turned on and never off again; the two settings for named clients are on only while the tenant has such a client (A9 of 2026-12-24); open client registration, taking unknown descriptions, an app that registered itself or a default audience is refused (A2 of 2026-12-24); the loopback confirmation must not be off (N4); the first of the two may be on for a preview only when Auth0 says that is needed, and is turned off again (S6); an app that registered itself and has a grant here closes the service (S13); Auth0's sign-out confirmation is no longer asked for"
+  decision: "the compatibility profile is turned on and never off again; the two settings for named clients are on only while the tenant has such a client (A9 and T6 of 2026-12-24); a stopped run's settings are explained to other services (S8); open client registration, taking unknown descriptions, an app that registered itself or a default audience is refused (A2 of 2026-12-24); the loopback confirmation must not be off (N4); the first of the two may be on for a preview only when Auth0 says that is needed, and is turned off again (S6); an app that registered itself and has a grant here closes the service (S13); Auth0's sign-out confirmation is no longer asked for"
   why: "the settings are shared by the whole tenant, so one that differs is refused, not overwritten; the page signs out through /v2/logout, which any site can call without a prompt, and the worst of it is a sign-out"
   checked:
     - spec/cli.md
@@ -563,7 +572,7 @@ writes.what stdout says of the named clients:
   specialist-review:
     specialist: security
     outcome: agrees
-    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record stands and only after the second login's token gave no access; a service that wasn't open when the record was written waits for an apply; a close that fails is said plainly"
+    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record stands and only after the second login's token gave no access; a service that wasn't open when the record was written waits for an apply; a close that fails is said plainly; S11, S13 and A7-named: an app that registered itself with a grant here, a default permission, or a named client's access that can't be taken away closes it too"
     why: "apply's check from outside is the only one that calls the service without a token or with another API's"
     checked:
       - spec/cli.md
@@ -642,7 +651,7 @@ writes.nothing else:
 exit-codes.0:
   origin: specialist
   specialist: security
-  decision: "apply may end with 0 while the stub is unproven, and confirm-sign-in while the service still waits for an apply (F1-R5); a named client that must be accepted doesn't fail apply (S15 of 2026-12-24)"
+  decision: "apply may end with 0 while the stub is unproven, and confirm-sign-in while the service still waits for an apply (F1-R5); a named client that must be accepted doesn't fail apply (S15 of 2026-12-24); confirm-client's own 0, with nobody asked again once proven, is the drafter's (S1 puts the reading first)"
   why: "the script's path is proven on every run, and stdout puts unproven first"
   checked:
     - spec/cli.md
@@ -650,8 +659,10 @@ exit-codes.0:
 exit-codes.2:
   origin: own
   added: >
-    also when confirm-client finds the client not as it should be, which
-    is security's S1, and the one exception to nothing being changed, S6;
+    that confirm-client refuses an address the config doesn't name. Security's
+    are the client not as it should be (S1), the membership service (N7, S14),
+    a description that can't be used (S10), and the one exception to nothing
+    being changed (S6);
     also when the owner's claims with every role would be too large, and when confirm-sign-in
     has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
 exit-codes.3:
@@ -659,7 +670,7 @@ exit-codes.3:
   added: >
     for named clients: counting every app Auth0 reports before anything is made. The other
     refusals over named clients, a Rule being on included, are security's
-    (A2, A9, N2, N4, S5, S7, S8 and S13 of 2026-12-24);
+    (A2, A9, N2, N4, S5, S7, S8, S13, T5 and T7 of 2026-12-24);
     for the admin UI: the refusal over who Google sign-in is open to.
     Security decided on 2026-12-23 that the refusals over the discovery
     document and Auth0's sign-out confirmation go, with no check in
@@ -671,7 +682,7 @@ exit-codes.4:
 exit-codes.5:
   origin: specialist
   specialist: security
-  decision: "a check that couldn't run leaves the service running, and one that found a way in closes it (F1), an app with a stray address, origin or grant type included; both apps' multi-resource policies count; S15 of 2026-12-24 for named clients"
+  decision: "a check that couldn't run leaves the service running, one that found a way in closes it (F1), stray app addresses, origins and grant types included; T2 to T7 and S15 for named clients"
   why: "a vendor's outage is no reason to go offline, an open door is"
   checked:
     - spec/cli.md
@@ -940,3 +951,73 @@ finding:self-registered-app-exit-code:
     - spec/conventions/security-conditions.md
   date: 2026-12-24
   of: 6F9tp8YHisucUWFQ
+finding:accept-mark-cleared-when-unspecified:
+  origin: specialist
+  specialist: security
+  decision: "upheld as drafted, with one addition: the mark, the description, the ID and unproven change in one write (T1)"
+  why: Auth0 can refuse a registering after a good preview, and two writes could leave the description that failed without its mark
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: 27tDpkmYNgk-qxlm
+finding:held-client-still-fails-runs:
+  origin: specialist
+  specialist: security
+  decision: "upheld otherwise: nothing about a marked client's own description, settings, record or absence ends an apply with 2, 3 or 5; everything else keeps its code (T2 to T5)"
+  why: a client with no grant gets no token, but the refusals over the config and the whole tenant have to stay
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: bxokCtS0se1O4ucY
+finding:held-client-gone-blocks-other-services:
+  origin: specialist
+  specialist: security
+  decision: upheld as drafted, with an exception for a client given with --accept-client (T6)
+  why: a client no apply may register is no reason to keep a tenant-wide setting on
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: WOab8jIgEgjJZ-Ga
+finding:renamed-during-removal-undefined:
+  origin: specialist
+  specialist: security
+  decision: "upheld otherwise: leftover access goes before a refusal, and a record without an accepted description is never made unproven (T1, T7, T8)"
+  why: a refusal in step 3 would leave the old access on every run
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: cV8W997uce6jAgMv
+finding:gone-client-unreadable-description:
+  origin: specialist
+  specialist: security
+  decision: "upheld as drafted: code 2 in step 3 (T3)"
+  why: both ways are safe, and refusing before anything changes is the easier to undo
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: ktW6_847s3fEOkQc
+finding:marked-client-leftover-access-not-removed:
+  origin: specialist
+  specialist: security
+  decision: "upheld otherwise: the rule for marked clients wins over the loopback case, and the record keeps its state (T4)"
+  why: two rules gave two exit codes for one case
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: 2ZQ3D8XIXcTREleT
+finding:new-api-loopback-which-grant:
+  origin: specialist
+  specialist: security
+  decision: "upheld, with one addition: the same run makes no grant on the new API (T4)"
+  why: the confirmation is a tenant setting, so the read-back of the client does not cover it
+  checked:
+    - spec/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-24
+  of: aJ8B1nm372RH6OIO
