@@ -492,7 +492,24 @@ test('--adopt says that a loopback client would lose its access while Auth0 skip
   w.answers = ['yes'];
   const result = fails(await w.apply('--adopt'), 5, /will be taken away, and the run will end with code 5/);
   assert.doesNotMatch(result.err, /It would be taken on/);
+  assert.match(result.err, /WARNING: there was no record of the client/);
   assert.equal(grantsOf(w, LOCAL).length, 0);
+  // The last apply named it, so a failed check may have been lost.
+  assert.match(w.clientRecord(LOCAL).mustBeAccepted, /its access was taken away while Auth0/);
+  w.auth0.settings[CONFIRM] = false;
+  assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED/);
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+
+  // With the whole folder gone nothing names it, so there is the warning alone.
+  w.answers = ['yes'];
+  ok(await w.apply('--accept-client', LOCAL));
+  w.auth0.settings[CONFIRM] = true;
+  rmSync(w.stateDir, { recursive: true });
+  w.answers = ['yes'];
+  const all = fails(await w.apply('--adopt'), 5, /WARNING: there was no record of the client/);
+  assert.match(all.out, /WARNING: there was no record of the client/);
+  assert.equal(grantsOf(w, LOCAL).length, 0);
+  assert.equal(w.record('clients.json'), undefined);
 });
 
 test('nothing is said to be taken back when the owner then accepts no client', async () => {

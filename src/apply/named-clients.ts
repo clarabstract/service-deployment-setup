@@ -458,13 +458,14 @@ export class NamedClients {
   recordAdoption(): void {
     const { state } = this.#o;
     this.#warnOfLostRecords();
-    for (const { address, client, adopted, held, description } of this.#plans) {
+    for (const { address, action, client, adopted, held, description } of this.#plans) {
       const common = { address, date: this.#date(), clientId: client?.client_id ?? null, settings: [] };
       if (adopted === 'held') state.writeClient({ ...common, state: 'started', description: null, mustBeAccepted: held! });
       if (adopted === 'removed') {
         state.writeClient({ ...common, state: 'being removed', description: null, mustBeAccepted: null, reason: "--adopt found it with access, and the config didn't name it" });
       }
-      if (adopted === 'taken on' && description !== undefined) state.writeClient({ ...common, state: 'unproven', description, mustBeAccepted: null });
+      // The yes to one that is cut off was to its losing its access, so nothing of it counts as accepted.
+      if (adopted === 'taken on' && action !== 'cut off' && description !== undefined) state.writeClient({ ...common, state: 'unproven', description, mustBeAccepted: null });
     }
   }
 
@@ -572,7 +573,7 @@ export class NamedClients {
     const { state, report } = this.#o;
     for (const { address, action, adopted, held } of this.#plans) {
       const isLost = this.#lostRecord.has(address);
-      if (action === 'remove' || held !== undefined || !(isLost || (adopted !== undefined && action !== 'cut off'))) continue;
+      if (action === 'remove' || held !== undefined || !(isLost || adopted !== undefined)) continue;
       if (this.#warnedOf.has(address) || only?.has(address) === false) continue;
       this.#warnedOf.add(address);
       const text = `WARNING: there was no record of the client ${address} in ${state.folder}. If it had failed confirm-client, that was lost with the record.${action === 'cut off' ? '' : ' Run confirm-client for it now.'}`;
