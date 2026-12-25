@@ -1388,6 +1388,28 @@ The condition above on a client whose record is lost then reads "while the confi
 
 > If the client is as it should be and only its grant here is missing or isn't as Auth0: the grants has it, as after an edit in Auth0's dashboard, `apply` takes the access away in the same way, a proven record set to unproven first, and makes the grant afresh in the same run, with `--new-api` on the new API only. That doesn't fail the run. It isn't done for a client that must be accepted, nor for one that may return to a loopback address while Auth0 is set not to ask for the confirmation: those get no grant, and what this item says of them holds.
 
+## MCP clients that connect by address: decisions on the follow-up review of the build
+
+From the security review of 2026-12-24. Quoted texts and "must not" lists are as written. Where this differs from the sections above, this one holds.
+
+**`confirm-client` for a client the last `apply` didn't name.** It ends with code `2` if the config of the last `apply` that passed doesn't name the client. A failed check can then exist only for a client that the rule on lost records covers. Must not: "Write the last-apply record earlier. Let the kept addresses satisfy `confirm-client`. Take access away on this refusal."
+
+**A client without a record whose access is taken away.**
+
+> A client without a record that the last `apply` names gets one once its access is read back as gone: it must then be accepted, since a failed check may have been lost, and this run still ends with code `5`.
+
+Must not: "Mark the client before its access is gone, since that would turn the `5` into a `0`. Mark a client that has a record, or one the last `apply` doesn't name. Give the grant back without `--accept-client`."
+
+**The record written before an old grant goes (changes T1).**
+
+> started, written for a client without a record before the setup takes away a grant it has here, turns on a tenant setting for it or registers it,
+
+Must not: "Leave an `unproven` record beside a grant that this plain `apply` was to clear. Overwrite an existing record here. Write any record before the warning is out."
+
+**A client without an accepted description that isn't as it should be.** A grant it has here is taken away first and the run ends with code `5`. Without one the run is refused with code `3`. A description that only can't be read stays at `2`. Must not: "Cut off a client only because its description couldn't be read."
+
+**Accepted limit.** "If `--adopt` holds a client, that run fails before it passes, and clients.json is then lost again, a later `apply` can miss the hold. That takes two separate losses, so I add no rule for it."
+
 ## The membership Action (for the pass that adds it)
 
 13. The setup turns off Auth0's verification-link email on signup, or the Action ignores its result. The setup owns the password rules, brute-force protection and each connection's scopes.

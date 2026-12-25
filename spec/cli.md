@@ -519,59 +519,60 @@ run, as code `3` says.
   it, the date, the ID Auth0 gave it, its state and, apart from the
   state, whether the client must be accepted, and why. It holds no
   token or credential. The states: started, written for a client
-  without a record before the setup turns on a tenant setting for it
-  or registers it, with which of the two settings it is about to turn
-  on; unproven, written before the client's grant is made, for
-  whatever reason; proven, by `confirm-client`; and being removed,
-  written before its access is taken away because the owner stopped
-  naming it. Only an unproven or a proven record holds an accepted
-  description. Before the setup turns on a setting for a client that
-  has such a record, or registers it again, the record notes the
-  settings and otherwise stays as it is, so that a run that stops
-  can't lose what the owner accepted. With a started one, the next run
-  shows today's afresh and goes on as for a client without a record,
-  or, if its name is gone from the config by then, removes it like any
-  other. With one being removed whose client is named again, the next
-  run goes on as for a client without a record, but the need to be
-  accepted stays if there is one. While such a client still has access
-  here, codes `2` and `3` don't refuse a run over it, unless
-  `--accept-client` is given for it. Step 4 takes that access away
-  first. Then the client is taken on if one without a record could be,
-  and if not the run ends with code `5`. A record goes last, once the
-  removal has finished. A client with the recorded address but another
-  ID in Auth0 counts as one that is gone from Auth0 and was registered
-  again. A client must be accepted once it has failed
-  `confirm-client`, when `--adopt` holds it back, or when an `apply`
-  without `--adopt` finds it in the tenant with no record and no grant
-  on this service's API while the config of the last `apply` in
-  `state-dir`, or the addresses kept from it, names it, since a failed
-  check may have been lost with its record. A name taken out and put
-  back before an `apply` has passed without it counts so too. Such a
-  client counts as one that must be accepted from the moment step 3
-  finds it. Its record, like the one `--adopt` writes for a client
-  held back, is written first in step 4. If the last `apply` names a
-  client without a record that has its grant, or that isn't in the
-  tenant, stdout warns as with `--adopt` that an earlier failed check
-  may have been lost. The need to be accepted stands whether the
-  client is still in Auth0, gone from it or registered again by
-  another service, and while it stands no `apply` registers the client
-  or makes it a grant. While a client that must be accepted is still
-  named, nothing about its own description, settings or record, or its
-  being gone from Auth0, ends an `apply` with code `2`, `3` or `5`,
-  since it gets no access. What access it still has here is taken away
-  in step 4, and the run fails only if that can't be done or can't be
-  read back. Its record keeps its state. This changes nothing about
-  what is refused in the config, such as a client named for the
-  membership service, about what holds for every app in the tenant,
-  such as one that registered itself, or about a run given
-  `--accept-client` for the client. Only `--accept-client` ends the
-  need to be accepted, once the client has been read back as the owner
-  accepted it and before its grant is made, so that a run that fails
-  sooner leaves it standing, or a removal that has finished: when the
-  record of a client that failed goes, stdout says that the failure is
-  forgotten with it. With `--accept-client`, one write ends the need
-  and makes the record unproven, with the accepted description and the
-  client's ID. Naming the client again before then ends nothing.
+  without a record before the setup takes away a grant it has here,
+  turns on a tenant setting for it or registers it, with which of the
+  two settings it is about to turn on; unproven, written before the
+  client's grant is made, for whatever reason; proven, by
+  `confirm-client`; and being removed, written before its access is
+  taken away because the owner stopped naming it. Only an unproven or
+  a proven record holds an accepted description. Before the setup
+  turns on a setting for a client that has such a record, or registers
+  it again, the record notes the settings and otherwise stays as it
+  is, so that a run that stops can't lose what the owner accepted.
+  With a started one, the next run shows today's afresh and goes on as
+  for a client without a record, or, if its name is gone from the
+  config by then, removes it like any other. With one being removed
+  whose client is named again, the next run goes on as for a client
+  without a record, but the need to be accepted stays if there is one.
+  While such a client still has access here, codes `2` and `3` don't
+  refuse a run over it, unless `--accept-client` is given for it. Step
+  4 takes that access away first. Then the client is taken on if one
+  without a record could be, and if not the run ends with code `5`. A
+  record goes last, once the removal has finished. A client with the
+  recorded address but another ID in Auth0 counts as one that is gone
+  from Auth0 and was registered again. A client must be accepted once
+  it has failed `confirm-client`, when `--adopt` holds it back, or
+  when an `apply` without `--adopt` finds it in the tenant with no
+  record and no grant on this service's API while the config of the
+  last `apply` in `state-dir`, or the addresses kept from it, names
+  it, since a failed check may have been lost with its record. A name
+  taken out and put back before an `apply` has passed without it
+  counts so too. Such a client counts as one that must be accepted
+  from the moment step 3 finds it. Its record, like the one `--adopt`
+  writes for a client held back, is written first in step 4. If the
+  last `apply` names a client without a record that has its grant, or
+  that isn't in the tenant, stdout warns as with `--adopt` that an
+  earlier failed check may have been lost. The need to be accepted
+  stands whether the client is still in Auth0, gone from it or
+  registered again by another service, and while it stands no `apply`
+  registers the client or makes it a grant. While a client that must
+  be accepted is still named, nothing about its own description,
+  settings or record, or its being gone from Auth0, ends an `apply`
+  with code `2`, `3` or `5`, since it gets no access. What access it
+  still has here is taken away in step 4, and the run fails only if
+  that can't be done or can't be read back. Its record keeps its
+  state. This changes nothing about what is refused in the config,
+  such as a client named for the membership service, about what holds
+  for every app in the tenant, such as one that registered itself, or
+  about a run given `--accept-client` for the client. Only
+  `--accept-client` ends the need to be accepted, once the client has
+  been read back as the owner accepted it and before its grant is
+  made, so that a run that fails sooner leaves it standing, or a
+  removal that has finished: when the record of a client that failed
+  goes, stdout says that the failure is forgotten with it. With
+  `--accept-client`, one write ends the need and makes the record
+  unproven, with the accepted description and the client's ID. Naming
+  the client again before then ends nothing.
   @spec(framework-runtime:requirements.deploy.connects-by-address)
 - `clients registered by address, with --adopt`: what `--adopt` makes
   of them when this service has no record of them. A named client that
@@ -699,15 +700,16 @@ run, as code `3` says.
   no record of, such as one another service registered, is taken on as
   it is, if an administrator registered it, it equals its description
   of today in all that counts, and it has the settings below, unless
-  it must be accepted, as the client records say. If not, the run is
-  refused with code `3`, and `--accept-client` puts it right. A client
-  that a run of the setup registered, and then stopped before all its
-  settings were set, is treated the same, since the setup can't tell
-  it from one somebody else left like that. `--accept-client` doesn't
-  put it right in these cases, which it refuses with code `3` too. A
-  client that registered itself, or that isn't in Auth0's strict mode,
-  which is fixed when an app is made, the owner has to delete in
-  Auth0. A client whose own
+  it must be accepted, as the client records say. If not, a grant it
+  has here is taken away first and the run ends with code `5`; without
+  one the run is refused with code `3`. `--accept-client` puts it
+  right. A client that a run of the setup registered, and then stopped
+  before all its settings were set, is treated the same, since the
+  setup can't tell it from one somebody else left like that.
+  `--accept-client` doesn't put it right in these cases, which it
+  refuses with code `3` too. A client that registered itself, or that
+  isn't in Auth0's strict mode, which is fixed when an app is made,
+  the owner has to delete in Auth0. A client whose own
   `skip_non_verifiable_callback_uri_confirmation_prompt` is on, or
   that may return to a loopback address, by its registered or its new
   description, while the tenant's is on, waits until the owner has
@@ -773,33 +775,40 @@ run, as code `3` says.
   and stdout says so. `apply` does it in step 4 for a client the
   config no longer names, then deletes the client from the tenant if
   no other API has a grant for it, and then its record. It does it too
-  when a client in Auth0 differs from its record or from the settings
-  above, as one does whose changed description was accepted for
-  another service. Every run then ends with code `5`, unless the
-  client must be accepted, until the client is put right, as
-  `--accept-client` does, or is no longer named. And it does it when a
-  client that may return to a loopback address has a grant, on the old
-  API too while a run with `--new-api` hasn't deleted it, and Auth0 is
-  set not to ask for the confirmation, as Auth0: tenant settings says.
-  A run with `--new-api` then makes it no grant on the new API either.
-  That run ends with code `5`, and later ones are refused with code
-  `3` until the owner turns the confirmation on again or stops naming
-  the client, and stderr gives both ways. In these two cases a proven
-  record is set to unproven before the grant is deleted, and any other
-  keeps its state. Neither case is for a client that must be accepted,
-  which the end of this item covers. Once such a client reads back as
-  it should, the next `apply` makes its grant again, unless it must be
-  accepted. If the client is as it should be and only its grant here
-  is missing or isn't as Auth0: the grants has it, as after an edit in
-  Auth0's dashboard, `apply` takes the access away in the same way, a
-  proven record set to unproven first, and makes the grant afresh in
-  the same run, with `--new-api` on the new API only. That doesn't
-  fail the run. It isn't done for a client that must be accepted, nor
-  for one that may return to a loopback address while Auth0 is set not
-  to ask for the confirmation: those get no grant, and what this item
-  says of them holds. stdout says how the grant differed, that
-  everyone has to agree again, and that `confirm-client` is needed
-  again. `confirm-client` takes the access of a client that fails, and
+  when a client in Auth0 differs from the settings above or from its
+  record, as one does whose changed description was accepted for
+  another service, or, if this service has no accepted description of
+  it, from its description of today. Every run then ends with code
+  `5`, unless the client must be accepted, until the client is put
+  right, as `--accept-client` does, or is no longer named. For a
+  client without an accepted description only the run that takes its
+  access away ends so, and later ones as Exit code `3` says. And it
+  does it when a client that may return to a loopback address has a
+  grant, on the old API too while a run with `--new-api` hasn't
+  deleted it, and Auth0 is set not to ask for the confirmation, as
+  Auth0: tenant settings says. A run with `--new-api` then makes it no
+  grant on the new API either. That run ends with code `5`, and later
+  ones are refused with code `3` until the owner turns the
+  confirmation on again or stops naming the client, and stderr gives
+  both ways. In these two cases a proven record is set to unproven
+  before the grant is deleted, and any other keeps its state. A client
+  without a record that the last `apply` names gets one once its
+  access is read back as gone: it must then be accepted, since a
+  failed check may have been lost, and this run still ends with code
+  `5`. Neither case is for a client that must be accepted, which the
+  end of this item covers. Once such a client reads back as it should,
+  the next `apply` makes its grant again, unless it must be accepted.
+  If the client is as it should be and only its grant here is missing
+  or isn't as Auth0: the grants has it, as after an edit in Auth0's
+  dashboard, `apply` takes the access away in the same way, a proven
+  record set to unproven first, and makes the grant afresh in the same
+  run, with `--new-api` on the new API only. That doesn't fail the
+  run. It isn't done for a client that must be accepted, nor for one
+  that may return to a loopback address while Auth0 is set not to ask
+  for the confirmation: those get no grant, and what this item says of
+  them holds. stdout says how the grant differed, that everyone has to
+  agree again, and that `confirm-client` is needed again.
+  `confirm-client` takes the access of a client that fails, and
   `apply` takes what is left of the access of any client that must be
   accepted. Once that is read back as gone, it doesn't fail the run.
   If a run has seen a grant or an agreement of a client whose access
@@ -1330,9 +1339,9 @@ client this service has an accepted description of, and
 | Code | Meaning | Serves |
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step, and so may a named client, with `confirm-client`. A named client that must be accepted may be without access, which stdout says near its top. `confirm-client`: the client is proven, or was already, and then nobody is asked anything. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a client is named and `service.is-membership-service` isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a spend cap or a plan isn't as it has to be; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, wasn't named again with access still to lose, as the client records say, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB, of which only this project's images are counted); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a client is named and `service.is-membership-service` isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a spend cap or a plan isn't as it has to be; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB, of which only this project's images are counted); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app or the admin UI's app has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its app, its grant or what the stub was told of them is still there, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one named again during its removal lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app or the admin UI's app has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its app, its grant or what the stub was told of them is still there, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |

@@ -375,7 +375,7 @@ writes.the failed sign-in record:
 writes.the client records:
   origin: specialist
   specialist: security
-  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted; also held back when its record alone is lost and the last apply named it"
+  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted; also held back when its record alone is lost and the last apply named it; a started record comes before an old grant goes"
   why: "a stopped run must lose neither what the owner accepted nor that a client failed"
   checked:
     - spec/cli.md
@@ -415,7 +415,7 @@ writes.the client records:
 "writes.Auth0: the named clients":
   origin: specialist
   specialist: security
-  decision: "approved with S3, S5 and S11, and the rule that no old agreement survives a new grant; registering a deleted, unchanged client again and OpenID Connect always off are approved; one cut short needs --accept-client, and one on a connection by name is taken off"
+  decision: "approved with S3, S5 and S11, and the rule that no old agreement survives a new grant; registering a deleted, unchanged client again and OpenID Connect always off are approved; one cut short needs --accept-client, one on a connection by name is taken off, and one never accepted that isn't right loses its grant"
   why: "the config still names the client, and one the setup counted as its own app would be opened too wide"
   checked:
     - spec/cli.md
@@ -433,7 +433,7 @@ writes.the client records:
 "writes.a named client's access taken away":
   origin: specialist
   specialist: security
-  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last; the service closes only over access the run has seen; a grant changed by hand or gone is made afresh, with the client unproven, and doesn't fail the run"
+  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last; the service closes only over access the run has seen; a grant changed by hand or gone is made afresh, with the client unproven, and doesn't fail the run; one cut off without a record must be accepted if the last apply named it"
   why: "a run that stops in between must not lose what the client had or give it back"
   checked:
     - spec/cli.md
@@ -662,7 +662,7 @@ exit-codes.2:
     that confirm-client refuses an address the config doesn't name. Security's
     are the client not as it should be (S1), the membership service (N7, S14),
     a description that can't be used (S10), the one exception to nothing
-    being changed (S6), and no apply having passed before confirm-client;
+    being changed (S6), and no apply having passed before confirm-client, or none that names the client;
     also when the owner's claims with every role would be too large, and when confirm-sign-in
     has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
 exit-codes.3:
