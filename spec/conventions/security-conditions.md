@@ -474,3 +474,908 @@ Replaces, in "Addendum: F1 in the draft at 5c780dd", point (2): "It uses it for 
 - **F1-R7.** After a pass that leaves the service open, stdout says that `apply`'s check from outside hasn't called the service since it was closed, and that the owner should run `apply`.
 
 The adopt addendum's rule for a service found closed is unchanged and is what F1-R5 enforces.
+
+Copied as written from the two security reviews of 2026-12-24 on MCP clients that connect by address, whose decisions are final. Where the second changed a condition of the first, both stand here and the second one holds. Not to be edited.
+
+## MCP clients that connect by address: first review (services on the stub)
+
+> **N1. Naming.** The owner names a client in the service's settings by
+> the full address of its description. Patterns, bare hosts and wildcards
+> are refused. The setup names no client by itself, and registers a named
+> one only through Auth0's manual registration. It refuses a description
+> whose `token_endpoint_auth_method` isn't `none`, saying that Auth0's
+> free plan can't take it. The contract says what naming means: whoever
+> controls that address is trusted with what the owner may do through
+> chat, and with giving a sign-in only to the person who started it.
+
+> **N2. The description is pinned.** The setup previews a description
+> before registering it, and records its name, redirect addresses,
+> application type, grant types and authentication method. stdout lists
+> them, and marks each redirect address that is a loopback address or on
+> another host than the description. The setup calls Auth0's registration
+> for an address only when the preview shows no client for it in the
+> tenant, or under the option of `apply` that names that client, because
+> registering a known address updates its client in place. If the preview
+> shows a client that this service has no record of, the setup takes it on
+> without registering it: it must have been registered by an administrator
+> and equal the fresh preview in every recorded field, or the run is
+> refused. If a description has changed since it was recorded, stdout shows
+> the old and the new, the registered one stays in use, and only that
+> option takes the change. After any registration, the client read back
+> must equal what stdout showed, or it gets no grant. On every run, a
+> client in Auth0 that differs from the record fails the run (A7-named).
+
+> **N3. A named client's settings.** The setup sets what Auth0 lets it
+> set, reads all of this back on every run, and fails the run if any
+> differs:
+> - It is a third-party app in strict mode, registered by an
+>   administrator, and its external client ID is exactly the named
+>   address.
+> - It is a public client. Its grant types are authorization code and, if
+>   its description asks for it, refresh token, and nothing else.
+> - Its callback addresses are exactly the recorded ones. Its web origins
+>   and CORS origins are empty.
+> - Refresh tokens rotate, set explicitly, with the lifetimes of the
+>   owner's app. It has no multi-resource refresh token policy (A13).
+> - Open redirect protection is on.
+> - Its own `skip_non_verifiable_callback_uri_confirmation_prompt` isn't on.
+> - OpenID Connect is off. It may be on with no profile scopes only if
+>   the client can't connect without it, and stdout then says so.
+> - It is none of the owner's app, the script's app and the admin UI's
+>   app, and the stub is never told its ID.
+
+> **N4. Loopback addresses.** A named client may return to a loopback
+> address if its description says so. Then:
+> - Neither the tenant's
+>   `skip_non_verifiable_callback_uri_confirmation_prompt` nor the
+>   client's own may be on. The app's setting overrides the tenant's. The
+>   setup reads both before it grants such a client anything and on every
+>   run, and refuses or fails if either is on. It changes neither.
+> - `apply` warns that any program on the owner's machine that can listen
+>   on any port the client may use could receive a sign-in code if the
+>   owner confirms a sign-in they didn't start.
+> - The setup never adds an address, a port or a wildcard to a named
+>   client. If Auth0 refuses the client's port, that client uses the
+>   owner's app.
+>
+> T4 and T5 still hold for the owner's app.
+
+> **N5. Consent is the owner's own act.** The setup never makes, copies or
+> skips a consent. When it registers a client, stdout tells the owner to
+> agree only to a sign-in they started themself, after checking the
+> client's name and the callback domain on the page, and says where in
+> Auth0 to take the consent back.
+
+> **N6. Two things are seen once by hand.** On the first sign-in through a
+> newly registered client, or after an accepted change, the owner checks
+> that the consent page shows the host the client returns to. For a client
+> with a loopback address, the owner then signs in through it a second
+> time, and the confirmation page must appear. The owner tells the setup
+> what Auth0 showed. Until then stdout reports that client as unproven,
+> and any other answer fails the check and removes the client's grant. No
+> token is taken or printed. Taking on a client another service registered
+> counts as newly registered.
+
+> **A1 (replaces A1 of 2026-12-23).** Set both access policies explicitly
+> on each service's API: user access and client access are both
+> `require_client_grant`. Only these get a grant, each its own and with
+> named scopes: the owner's app, the script's app, the admin UI's app
+> only while the service has its admin UI on, and each client the owner
+> has named (N1). The grant of the admin UI's app and of a named client is
+> for users only and lists the service's read scope and its write scope,
+> and nothing else. No grant is made with `default_for`, so a third-party
+> app the owner didn't name has no permission.
+
+> **A2 (replaces A2).** `enable_dynamic_client_registration` and
+> `client_id_metadata_document_dynamic_registration_supported` are off,
+> or absent where the tenant doesn't have them. The setup reads both back
+> and the run fails if either is on. It also fails if any app in the
+> tenant has `external_metadata_created_by` set to `client`, because such
+> an app keeps working after the setting is turned off. stdout lists every
+> third-party app in the tenant that this service's settings don't name.
+
+> **A7-named (adds to A7; A7 and A7-admin still hold, except that A7's
+> "no grant ... for third-party apps" now means none but a named
+> client's).** A named client gets its grant only after its settings (N3)
+> have been read back as required. Grants are read by the API's audience
+> and not app by app, so that a `default_for` grant shows. One that is
+> found counts under F1 as a grant that isn't the setup's.
+>
+> On a later run, if a named client differs from its record (N2) or from
+> N3, the setup deletes its grant on this API and every user's consent to
+> it for this API, then ends with code `5`. It makes the grant again only
+> after the read-back passes. If it can't delete them, F1 applies.
+>
+> When the owner stops naming a client, the setup deletes its grant on
+> this API, then every user's consent to it for this API, which ends the
+> refresh tokens issued under it. The run fails if either is still there
+> when read back. stdout says that access tokens already issued last up to
+> one hour. The setup deletes the client too if no other API in the tenant
+> has a grant for it.
+
+> **O1 (replaces O1).** Nobody registers a client from outside: dynamic
+> client registration is off, and so is taking an unknown client's
+> description when it first shows up (A2). An MCP client signs the owner
+> in through the owner's app, by its client ID, or as a client the owner
+> named by address (N1). The requirement holds because every other client
+> is unknown to Auth0 or has no grant.
+
+> **O2 (adds to O2).** For a client that shows a description nobody
+> named, the reported result comes from reading the settings and apps in
+> A2 back. A refusal seen from outside isn't enough, because Auth0 also
+> refuses an address it can't read.
+
+Its A9 is left out, since the second review replaces it whole. Tenant settings: "A client is one app for the whole tenant, so two services that name the same address share its settings. The rule for tenant settings applies: a setup that finds other values than it needs refuses and doesn't overwrite."
+
+## MCP clients that connect by address: second review (joined with the membership plan)
+
+> **N7 (service-deployment-setup). Not the membership service.** A service's
+> settings say when it is the membership service, and the setup then refuses
+> to name a client for it, whether or not the Action is installed. On every
+> run for a service that names a membership service, the setup also reads the
+> grants on the membership service's own API, by audience, and the run fails
+> if one belongs to a third-party app. Services that merely use the membership
+> service may name clients.
+
+> **A9 (replaces A9 of the first review).** No Action the setup installs
+> changes a token's scopes. For MCP sign-in, the setup turns on the resource
+> parameter compatibility profile, and never turns it off. Only when this
+> service names a client does it also turn on
+> `client_id_metadata_document_supported`, and domain level on the connections
+> this service's people sign in with: Google on a service with the stub; on a
+> service that uses the membership Action, each of Google, Discord and password
+> sign-in that the service offers. Password sign-in means the one database
+> connection the setup configured. While the tenant holds a client that an
+> administrator registered by address, the setup accepts as found
+> `client_id_metadata_document_supported` and domain level on Google and, only
+> if the membership Action is installed in the tenant, on Discord and password
+> sign-in. When this service stops naming its last client and the tenant then
+> holds no such client, the setup turns off
+> `client_id_metadata_document_supported` and domain level on all three;
+> otherwise it leaves them. No other connection is domain-level: the run fails
+> if one is, unless the owner names it in the setup's input as A11 describes.
+> The setup turns on nothing else for MCP sign-in, and doesn't turn on RBAC or
+> add the `permissions` claim, whatever Auth0's MCP guide shows. stdout says
+> which of these tenant-wide settings it changed, and which connections are
+> domain-level.
+
+> **19 (replaces 19).** No client registers itself (A2). On every run the setup
+> reads back that each client the owner named is a third-party app (N3), so
+> that Auth0 asks each person to agree the first time they connect it to a
+> service, and again once their consent is deleted. "Allow Skipping User
+> Consent" (A8) doesn't reach such an app.
+
+> **N1, last sentence, becomes:** The contract says what naming means: whoever
+> controls that address is trusted with what every person let into the service
+> may do there through chat, and with giving a sign-in only to the person who
+> started it.
+
+> **N2, added. Taking a changed description.** If the client in Auth0 doesn't
+> yet match the description the owner accepts, the setup works in this order:
+> 1. It deletes the client's grant on every API in the tenant that has one.
+> 2. It deletes every person's consent to the client, for every API, through
+>    every page of results, and reads back until none is listed. If some
+>    are still listed after a time the contract states, the step has failed.
+> 3. Only then does it register the change and read the client back (N2, N3).
+> 4. It makes this service's grant again, and no other service's.
+>
+> If a step before the third fails, the change isn't registered, the run ends
+> with code `5`, and stdout names the APIs where the client is now cut off. If
+> the client in Auth0 already matches, because another service's run took the
+> change, the setup only updates this service's record and makes its grant,
+> and deletes nothing.
+
+> **N3, last bullet, becomes:** It is none of the owner's app, the script's
+> app and the admin UI's app, and neither the stub nor the membership Action
+> is told its ID. Added to the OpenID Connect bullet: it may be on only if the
+> service's stub or Action adds no claim to ID tokens.
+
+> **N4, second bullet, becomes:** `apply` warns that, on the machine of anyone
+> who connects through this client, any program that can listen on a port the
+> client may use could receive a sign-in code if that person confirms a
+> sign-in they didn't start.
+
+> **N5 becomes: Consent is each person's own act.** The setup never makes,
+> copies or skips a consent, the owner's or anyone's. When it registers a
+> client, stdout tells the owner to agree only to a sign-in they started
+> themself, after checking the client's name and the callback domain on the
+> page. On a service that uses the membership Action, it also prints that
+> advice as a short text the owner can pass on, with the name and domain to
+> expect. For a client with a loopback address, the text adds that another
+> program on their computer could receive a sign-in they confirm but didn't
+> start. stdout says where in Auth0 the owner takes back their own consent or,
+> when asked, another person's, since people have no page for it.
+
+> **N6, added.** On a service that uses the membership Action, stdout says that
+> everyone let into the service can already use the client, so the owner should
+> prove it at once. The owner's proof covers the consent page, and the
+> confirmation page when the Action shows no screen of its own.
+
+> **A1, changed.** "each client the owner has named (N1)" becomes "each client
+> the owner has named for this service (N1, N7)".
+
+> **A7-named, added.** Consents are listed by client and API through every
+> page of results, for all people and not only the owner. The client's grant
+> is deleted before the consents, so that nobody can agree again in between.
+
+> **O1, second sentence, becomes:** An MCP client signs a person in through
+> the owner's app, by its client ID, or as a client the owner named by address
+> (N1).
+
+## MCP clients that connect by address: decisions on the draft contract (services on the stub)
+
+Copied as written from the security review of the draft contract, 2026-12-24. Numbers in brackets are its sources, listed at the end. Where it differs from the two reviews above, this one holds.
+
+"Agreement" is a person's consent to a client for one API (Auth0's user grant). "Grant" is the client's own permission on an API (Auth0's client grant). "Take access away" is A7-named's order: the grant, then every agreement for this API, both read back.
+
+Four rules run through most of these:
+
+- **A client is unproven whenever its grant is made**, for whatever reason:
+  registered, taken on, accepted, given back, or granted on a new API.
+- **No old agreement survives a new grant.** Before the setup makes a grant
+  for a client on this API, it reads that nobody's agreement to that client
+  for this API is left, and deletes any it finds.
+- **"Must be accepted" is a mark of its own in the record**, beside the
+  client's state, with its reason: it failed `confirm-client`, or `--adopt`
+  held it back (S3). No change of state clears it. Only `--accept-client`
+  does, or a removal that has finished (S12). While it stands, no `apply`
+  makes the client a grant.
+- **Taking access away covers the old API too** while a run with `--new-api`
+  hasn't yet deleted it, for whatever reason the access is taken away. The
+  old API is deleted only at the end, so a run that fails would otherwise
+  leave the client its access there.
+
+### 1. client-check-fails-after-earlier-consent: upheld, with additions
+
+Auth0 doesn't show the consent page again until the agreement is revoked
+[1], so the finding is right. Deleting the owner's own agreement is within
+N5, which bars making, copying or skipping one.
+
+**S1. The first sign-in.**
+- Before anything else, `confirm-client` reads the client, its settings, its
+  grant and, for a client with a loopback address, the tenant's confirmation
+  setting. If any isn't as the record and Writes have it, it ends with code
+  `2`: an `apply` has to come first. This comes before "already proven", so
+  a client without a grant never gets code `0`. For a client that must be
+  accepted, stderr names `--accept-client` instead, since a plain `apply`
+  wouldn't help.
+- It then does as proposed: sees the `401`, says that it ends the owner's
+  sign-in through this client here, deletes the owner's agreement and reads
+  back that it's gone.
+- It finds that agreement by the owner's Auth0 user, the client and this
+  API together, and deletes it by its own ID. It never uses Auth0's
+  delete-by-user call, whose only parameter is the user [2], so it would
+  reach the owner's agreements to every other app.
+- The owner removes the connection in the client and makes it again. An
+  access token from before still works for up to an hour, so a client that
+  only reconnects may never go to Auth0.
+- **"The page showed another host" always fails the check**, whether or not
+  the owner agreed. N5 tells them not to agree to such a page, so there may
+  be no agreement to find.
+- For the other answers the setup reads the owner's agreements again, for up
+  to 60 seconds. With a new one there, "the page showed the right host"
+  passes and "no page was shown" fails. With none, neither is a result: the
+  owner hasn't signed in here through this client, and is asked again.
+- "Nothing is changed" when nobody answers becomes "nothing else is
+  changed".
+
+**S2. The second sign-in, for a loopback address (changes N6).** The same
+trap is here, and neither reviewer found it. Auth0 shows the confirmation
+only if the person saw no other screen in that sign-in. It names the
+consent and MFA screens as examples, and doesn't say whether its login page
+counts [3]. An owner who has to sign in again may therefore truthfully
+report no confirmation.
+- The owner makes the second sign-in right after the first, in the same
+  browser, again by removing and remaking the connection. The setup doesn't
+  delete the agreement in between.
+- The choices keep four cases apart: Auth0 asked for confirmation (passes);
+  a browser opened and went straight back to the client with no page to act
+  on (fails); another page came first, such as the sign-in page or Google's
+  account list, and no confirmation followed (no result); no browser opened,
+  as when the client used a token it still had (no result). After no result
+  the owner does it again.
+- If no result ever comes, the client stays unproven and the run ends with
+  code `5`. That isn't a failed check, and no access is taken away.
+
+### 2. failed-client-mark-can-be-lost: (a) and (c) upheld, (b) otherwise
+
+**S3.**
+- **(a) As proposed, and wider.** A failed check sets the "must be accepted"
+  mark. It holds whether the client is gone from Auth0, still there, or
+  registered again by another service.
+- **(b) With `--adopt`, the missing grant is the evidence.** A failed check
+  takes the grant away, so a named client that is in the tenant but has no
+  grant on this API may have failed. `--adopt` doesn't give it one, and sets
+  the mark, so that a later plain `apply` doesn't either. It writes that
+  record right after the owner's `yes`, before it takes in or changes
+  anything, so that a run that stops can't lose it. stdout says that the
+  client has no access, that a failed check lost with the folder may be why,
+  and that `--accept-client` gives it access. Both options may be given in
+  one run. This is the rule for a service `--adopt` finds closed. A named
+  client that still has its grant, or isn't in the tenant, is taken on or
+  registered as unproven, with the warning proposed.
+- **(c) As proposed.** Naming is the owner's statement of trust (N1), and
+  this takes two edits with an `apply` between. When a failed client's
+  record goes, stdout says that the failure is forgotten with it.
+
+A failed check also says something about the other services, since the
+client is one app for the whole tenant. On a failure, `confirm-client`
+names the other APIs that have a grant for it and says to check it there.
+It changes nothing there.
+
+### 3. accept-client-other-cases-undefined: upheld otherwise
+
+One procedure is right, and so is what is shown before the `yes`. Two parts
+of the proposal need changing.
+
+**S4. The short path clears this API first (changes N2's last sentence).**
+"Nothing is deleted" is safe only if another service's run took the change,
+since that run had already deleted everything. An administrator can also
+refresh a client's description in Auth0's dashboard [4]. Then the client
+matches today's description while this service's grant, and agreements given
+to the *old* description, still stand. The requirement says everyone is
+asked again.
+
+> There is nothing to accept, and nothing is done, if the client equals its
+> record and today's description, has every setting and its grant, and isn't
+> marked "must be accepted". Otherwise, if the client in Auth0 already
+> equals today's description and has every setting, the setup takes away
+> this service's access if any is left, then makes this service's record and
+> grant. It deletes nothing on another API.
+
+**S5. Settings it can't put right are refused first.** `--accept-client`
+ends with code `3` in step 3, before the question and with nothing changed,
+if the client:
+- registered itself;
+- isn't in strict mode, which Auth0 fixes when the app is made [5];
+- may return to a loopback address, by its registered or its new
+  description, while the tenant's
+  `skip_non_verifiable_callback_uri_confirmation_prompt` is on; or
+- has its own setting of that name on. The setup never changes either (N4),
+  so it would cut the client off everywhere and then couldn't grant it.
+
+stderr names the setting. For the first two the owner deletes the client in
+Auth0, and for the others turns the setting off there.
+
+In every other case where something differs, N2's four steps run in full,
+as proposed. A wrong setting, such as an added return address, can have let
+someone in just as a changed description can.
+
+### 4. preview-before-setting-is-on: upheld, with limits
+
+I found no document that settles it either. Neither the preview's nor the
+registration's listed errors mention the setting [6][7]. Turning it on for a
+moment is low risk: what lets strangers in is the *other* setting,
+`client_id_metadata_document_dynamic_registration_supported`.
+
+**S6.** The way out may be used only so:
+- only when Auth0's answer says that the setting is the reason. Any other
+  failure is code `2` or `1` as usual;
+- only after the run has read that both kinds of dynamic registration are
+  off, and has ruled out every other refusal;
+- only after the record of S8 is written, so that a killed run is cleaned up
+  by the next one;
+- never for domain level, which stays in step 4;
+- if the run is then refused, the setting is turned off again only if this
+  run turned it on and the tenant has no client registered by address. If
+  that fails, the code is `5` and stderr names the setting.
+
+"Nothing was changed" gets this one exception, and stderr says when it was
+used. If the try on a real tenant shows that the preview works with the
+setting off, the way out leaves the contract.
+
+### 5. loopback-access-has-no-way-back: upheld, with additions
+
+**S7.**
+- As proposed: once everything reads back as it should, a plain `apply`
+  makes the grant again. This never applies to a client marked "must be
+  accepted".
+- The record is set to unproven *before* the grant is deleted, so a run that
+  stops in between can't leave a proven client without access. The mark, if
+  there is one, stays.
+- While the confirmation is still off, later runs are refused with code `3`,
+  as drafted for a client with no grant yet. The owner's ways out are to
+  turn it on again or to stop naming the client. stderr gives both.
+
+### 6. half-done-first-client-blocks-runs: upheld, with additions
+
+**S8.**
+- The first record holds the address, which of the two tenant settings this
+  run is about to turn on, and the state "started". It has no Auth0 ID yet,
+  and holds the description only once one has been previewed and shown,
+  which under S6 comes later.
+- A started record is not an accepted description. The next run shows
+  today's description afresh. If the tenant then has the client, the rules
+  for one without a record apply.
+- If the owner has removed the name, the next `apply` finishes it as for any
+  dropped client (S12), which turns the settings off if the tenant has no
+  client registered by address.
+- When another service's run is refused, stderr names the two settings and
+  says to run the `apply` of the service that names a client. It adds that
+  if no service does, the owner can turn both off in Auth0, and where. That
+  covers a state folder lost at this point.
+
+### 7. unnamed-client-without-record: upheld, with one addition
+
+**S9.**
+- As proposed. The list shown before `yes` says of each such client that it
+  has access now, that the config doesn't name it, that its access will be
+  taken away, and whether the client itself will be deleted.
+- This covers only a client an administrator registered by address. Any
+  other unknown grant stays under F1, with `--adopt` too.
+- Right after the `yes`, before anything is taken in, each such client gets
+  a record with the state "being removed" (S12). Otherwise a run that stops
+  leaves a grant with no record, and the next plain `apply` would take it
+  for a stranger's and close the service.
+
+### 8. accept-unusable-description: upheld, with an ending for a later refusal
+
+**S10.**
+- Code `2` in step 3, as proposed. Auth0 can answer the preview with success
+  and still report the problem inside it [6]. So a description is usable
+  only if the answer has no `errors`, `validation.valid` is true and the
+  authentication method is `none`.
+- **A good preview doesn't promise a registration.** Users report documents
+  that previewed as valid and were then refused, and a reply on the forum
+  says the preview misses at least one check [8]. By then N2's first two
+  steps are done. So: if the registering itself fails, the run ends with
+  code `5`, the old record stays, and stdout names every API where the
+  client is now cut off. The old description is still the registered one, so
+  a later plain `apply` of each service gives the client its access back
+  under it, unproven, if it reads back as recorded and isn't marked "must be
+  accepted".
+- The question before the `yes` says that this can happen.
+
+### 9. named-client-marked-as-setups-app: upheld, with one exception
+
+**S11.** As proposed. "Isn't one of the apps the setup makes" must not take
+it out of two places: the count against the free plan's ten apps, and the
+read-back of its own settings (N3).
+
+### 10. dropped-client-left-behind: upheld, with one addition
+
+**S12.** The record goes last, as proposed. While it stands:
+- its state is "being removed", and it counts as a record for code `3`;
+- if the owner names the client again before the removal has finished, a
+  "must be accepted" mark in it still holds.
+
+### 11. self-registered-app-exit-code: upheld, except with a grant
+
+**S13.** Code `3` when found in step 3 and code `5` on reading back, as
+proposed. "It has no grant" has to be read, not assumed. If an app that
+registered itself has a grant on this service's API, or a default permission
+for third-party apps is found there, that is a way in for a stranger. F1
+then applies, in step 3 as well: the service is closed and the run ends with
+code `5`. A refusal with code `3` would leave it open.
+
+### What else the items need
+
+- **`writes.the client check`.** Its own command, the list whose first
+  choice is no result, asking a failing answer twice, the `401` first, and
+  recording a failure before acting on it are all approved. It needs no
+  Google credential: if it can't take the access away, it says so and the
+  next `apply` does, or closes the service.
+- **S14. `service.is-membership-service` has no default once a client is
+  named.** With an entry in `service.named-clients` and this key missing,
+  the run ends with code `2`. With no client named it may be left out and
+  counts as `false`. `init` writes the key commented out, so that the
+  starter file doesn't answer for the owner. It costs one line, and a
+  forgotten `true` would open the service that decides who gets in
+  everywhere.
+- **`reads.the named clients' descriptions`.** Carrying on when a registered
+  client's description can't be read is approved. Auth0 describes fetching
+  by itself only for clients that registered themselves [4], and the
+  read-back against the record would catch a change.
+- **`writes.the client records`.** It holds the address, what counts of the
+  description, the date, Auth0's ID, one state (started, unproven, proven or
+  being removed) and, apart from the state, the mark "must be accepted" with
+  its reason. It holds no token or credential. A client with the same
+  address but another Auth0 ID is not the recorded one: it is handled as one
+  gone from Auth0 and registered again.
+- **`writes.Auth0: the named clients`.** Registering a deleted client again
+  while its description is unchanged is approved, since the config still
+  names it. stdout says that it was gone, and that removing the name is how
+  to end its access. OpenID Connect always off is approved. The exception in
+  N3 stays unused, and a client that can't connect without it uses the
+  owner's app.
+- **`writes.a named client's access taken away`.** Taking it away when the
+  loopback confirmation is found off is approved. It is stricter than N4 and
+  in line with it.
+- **S15. `exit-codes.5`.**
+  - A client that is marked "must be accepted", is still named, and reads
+    back with no grant and no agreement doesn't fail an `apply`: code `0`,
+    with the client, the reason and `--accept-client` near the top of
+    stdout. With code `5` every later deployment would be blocked, and the
+    quick way out would be to accept a client that failed. For the same
+    reason, code `3` for a loopback client without a grant while the
+    confirmation is off doesn't apply to a marked one.
+  - A client that differs from its record or settings does fail every run
+    until it's put right or no longer named (N2, N3).
+  - Code `5`'s list gains: the owner's agreement couldn't be deleted (S1),
+    the registering failed after access was removed (S10), and the setting
+    couldn't be turned off again (S6).
+
+**Rules.** No condition changes, and refusing early is approved. Auth0
+documents an error when a strict third-party app starts a sign-in while a
+Rule is active [5]. The refusal holds for a Rule listed in
+`auth0.known-items` too, and stderr should say so, since that list otherwise
+allows it. For a Rule turned on later, no access is taken away: new sign-ins
+through the client fail, and a Rule nobody listed already closes the service
+(A11, F1). Auth0's page doesn't say what happens to refresh tokens already
+issued.
+
+### Earlier conditions this changes
+
+- **N2**, last sentence: S4. Also added: S10, for a registering that fails.
+- **N6**: S1 and S2 say when an answer is a result. "Any other answer fails
+  the check" holds only for those.
+- **N7**, first sentence: S14 adds that the settings must say it, one way or
+  the other, once a client is named.
+- **A5-admin**: one sentence, binding only in the later pass.
+
+### Sources
+
+1. [User consent and third-party applications](https://auth0.com/docs/get-started/applications/confidential-and-public-applications/user-consent-and-third-party-applications)
+2. [Delete a user's grants](https://auth0.com/docs/api/management/v2/grants/delete-grants-by-user-id), [get grants](https://auth0.com/docs/api/management/v2/grants/get-grants), [delete a grant by ID](https://auth0.com/docs/api/management/v2/grants/delete-grants-by-id)
+3. [Measures against app impersonation](https://auth0.com/docs/secure/security-guidance/measures-against-app-impersonation)
+4. [Register applications with CIMD](https://auth0.com/docs/get-started/auth0-overview/create-applications/register-applications-with-cimd)
+5. [Security controls for third-party applications](https://auth0.com/docs/get-started/applications/third-party-applications/security-controls). The reviewer below confirmed there that the security mode is fixed when the app is made
+6. [Preview a client ID metadata document](https://auth0.com/docs/api/management/v2/clients/post-clients-cimd-preview)
+7. [Register a client ID metadata document](https://auth0.com/docs/api/management/v2/clients/post-clients-cimd-register)
+8. [Forum thread on preview and registration](https://community.auth0.com/t/auth0-cimd-registration-appears-incompatible-with-the-current-chatgpt-client-id-metadata-document/203817), user reports and a forum reply, not documentation
+
+Not settled by any page, so to be tried on a real tenant with the owner:
+- whether the preview works while the setting is off (S6);
+- whether Auth0's login page counts as "another screen" (S2);
+- that deleting an agreement through the API ends its refresh tokens.
+
+
+## MCP clients that connect by address: decisions on the follow-up findings (services on the stub)
+
+Copied as written from the second security review of the draft contract, 2026-12-24. Line numbers are of the draft it read. "Marked" is short for "must be accepted". It decides seven findings of the follow-up review. Where it differs from S1 to S15, this one holds.
+
+### The follow-up findings
+
+#### 1. accept-mark-cleared-when-unspecified: upheld as drafted, one addition
+
+Clearing the mark after the read-back and before the grant is right. Auth0
+can refuse a registering after a good preview, and then the mark still
+stands.
+
+**Addition.** The mark, the accepted description, the client's ID and the
+state "unproven" have to change in one write. As two writes, a run killed
+between them leaves an unmarked record that still holds the old description,
+the one that failed. An administrator who puts the old description back, or
+a client that never changed, would then get a grant from a plain `apply`
+without the acceptance being on record.
+
+#### 2. held-client-still-fails-runs: upheld otherwise
+
+The direction is right: S15's first sentence wins over its second. A client
+with no grant gets no token for this API, whatever the API's access policy
+is [1][2]. But "ends no run with code `2`, `3` or `5`, whatever else about
+it differs" is too wide in some places and too narrow in others.
+
+**Too wide.** Read literally, it cancels:
+- the refusal to name a client for the membership service, or without
+  saying whether this is that service (N7, S14);
+- the refusals over the whole tenant. `QUESTIONS.md` says these stay, but
+  the contract doesn't;
+- the `2` and `3` that `--accept-client` gives for this same client (S5,
+  S10), and the `2` of `confirm-client` (S1).
+
+**Too narrow.** The exception holds only for a client with no access here.
+A client that `--adopt` holds back can still have an old agreement, when a
+failed check was cut short after it deleted the grant. If its description
+can't be read, line 411 ends the run with `2` in step 3, and step 4 never
+takes away what is left. No `apply` needs a marked client's description, so
+it should never stop one.
+
+**Rule.** For a marked client that is still named, nothing about its own
+description, settings, record or absence from Auth0 ends an `apply` with
+`2`, `3` or `5`. Access left here is taken away in step 4, and only failing
+to do that fails the run. Everything else keeps its code.
+
+**Rules in Auth0.** The refusal while a Rule is on exists because Auth0 then
+refuses sign-ins through a third-party app. A marked client signs nobody in,
+so a service whose named clients are all marked isn't refused for it. A Rule
+that isn't in `auth0.known-items` still closes the service (A11, F1).
+
+#### 3. held-client-gone-blocks-other-services: upheld as drafted, one clause
+
+This is a sound extension of A9: a client that no `apply` may register is no
+reason to keep a tenant-wide setting on. Turning both off happens only when
+no client registered by an administrator is left, so no service loses a
+working client.
+
+**One clause.** The "turn off" sentence needs the same `--accept-client`
+exception as the "turn on" sentence. Without it both hold in the run that
+accepts the client.
+
+#### 4. renamed-during-removal-undefined: upheld otherwise
+
+"Only an unproven or a proven record holds an accepted description" is
+right, and so are the states of the records `--adopt` writes. Two parts need
+changing.
+
+**Order.** The draft says the run "first takes away what access is left,
+then goes on as for a client without a record". But a client without a
+record is judged in step 3, and access is taken away in step 4. So a client
+named again whose settings or description changed is refused with `2` or `3`,
+and keeps its old access on every run. A7-named takes the access of a client
+that differs. The rule: codes `2` and `3` don't stop a run over that client
+while it still has access here. Step 4 takes the access away, and then the
+client is taken on in the same run, or the run ends with `5`. The next run,
+with no access left, gives `2` or `3` as usual.
+
+**The record mustn't be promoted.** Line 730 sets the record to "unproven"
+before the grant is deleted. For a started or a being-removed record that
+would turn a description nobody accepted into an accepted one. Such a record
+keeps its state.
+
+#### 5. gone-client-unreadable-description: upheld as drafted
+
+Code `2` in step 3. Both ways are equally safe, since a client that is gone
+has no access. Refusing before anything changes is the easier one to undo,
+and it matches a client that was never registered. If the client's site
+stays down, the owner's way out is to stop naming it. A marked client is the
+exception, as in finding 2.
+
+#### 6. marked-client-leftover-access-not-removed: upheld otherwise
+
+The rule is right, including no failure once the access reads back as gone,
+and closing the service if it can't be taken away.
+
+**One clash.** Lines 723 to 731 also cover a marked client: one that may
+return to a loopback address, still has a grant, and meets a tenant that
+doesn't ask for the confirmation. They say `5`; lines 732 to 735 say it
+doesn't fail the run. The rule for marked clients wins, and the record keeps
+its state.
+
+#### 7. new-api-loopback-which-grant: upheld otherwise, one addition
+
+A grant on either API counts, the access goes on both, and the run ends with
+`5`. That follows "taking access away covers the old API too".
+
+**Addition.** The same run must not make the client its grant on the new
+API. The draft doesn't say so. The confirmation setting is the tenant's and
+not one of the client's own settings, so the general rule about reading a
+client back before its grant doesn't cover it.
+
+### The items
+
+#### `writes.the client records`: approved with T1, T2 and T7
+
+- Not registering a marked client that is gone from Auth0: approved. It
+  follows from S3 (a).
+- The second finding: approved as changed above.
+- **A gap neither reader found.** "Started, written before the setup turns
+  on a tenant setting for the client or registers it" has no exception for a
+  client that already has a record. Take a recorded client that is gone from
+  Auth0 and is registered again, or whose preview needs the setting turned
+  on. Writing "started" over its record drops the accepted description. If
+  that run is killed, the next one treats the client as having no record and
+  takes on today's description, changed or not, without `--accept-client`.
+  That breaks the requirement `connects-by-address`: a change has no effect
+  until the owner accepts it. So only a client without a record, or one
+  handled as such, gets a started record. Any other record keeps its state,
+  description and mark, and only notes the settings.
+
+#### `writes.clients registered by address, with --adopt`: approved with T8
+
+It is what S3 (b) and S9 meant. Two things are added:
+- what the two records hold: the address, the client's ID, the date and the
+  reason, and no description, since the owner has accepted none;
+- that a client held back counts as marked from the moment step 3 finds it.
+  Its record is written only after the `yes`, so step 3 could otherwise
+  refuse the run with `3` over settings that differ, and never get there.
+
+### The texts
+
+**T1. Client records, lines 516 to 519 and 537 to 540.** Replace "started,
+written before the setup turns on a tenant setting for the client or
+registers it, with which of the two settings it is about to turn on;" with:
+
+> started, written for a client without a record before the setup turns on a
+> tenant setting for it or registers it, with which of the two settings it
+> is about to turn on;
+
+After "Only an unproven or a proven record holds an accepted description."
+add:
+
+> Before the setup turns on a setting for a client that has such a record,
+> or registers it again, the record notes the settings and otherwise stays
+> as it is, so that a run that stops can't lose what the owner accepted.
+
+After "...or a removal that has finished: when the record of a client that
+failed goes, stdout says that the failure is forgotten with it." add:
+
+> With `--accept-client`, one write ends the need and makes the record
+> unproven, with the accepted description and the client's ID.
+
+**T2. Client records, lines 534 to 537.** Replace the sentence "A client
+that must be accepted, is still named and has no grant and no agreement here
+ends no run with code `2`, `3` or `5`, whatever else about it differs, since
+it can reach nothing." with:
+
+> While a client that must be accepted is still named, nothing about its own
+> description, settings or record, or its being gone from Auth0, ends an
+> `apply` with code `2`, `3` or `5`, since it gets no access. What access it
+> still has here is taken away in step 4, and the run fails only if that
+> can't be done. Its record keeps its state. This changes nothing about what
+> is refused in the config, such as a client named for the membership
+> service, about what holds for every app in the tenant, such as one that
+> registered itself, or about a run given `--accept-client` for the client.
+
+**T3. The named clients' descriptions, lines 409 to 416.** Replace from "For
+a client this service has accepted no description of" to the end of the item
+with:
+
+> With `--accept-client`, the run ends with code `2` if that client's
+> description can't be read or used. So it does for a client this service
+> has accepted no description of, registered in Auth0 or not, and for one
+> that is gone from Auth0, unless the client must be accepted, or was named
+> again and still has access to lose, as the client records say. For any
+> other, a description that can't be read or used changes nothing, and
+> stdout says that the setup couldn't see whether it has changed, or what is
+> wrong with it.
+
+**T4. A named client's access taken away, lines 723 to 731.** After "...as
+Auth0: tenant settings says." and before "That run ends with code `5`" add:
+
+> A run with `--new-api` then makes it no grant on the new API either.
+
+Replace "In these two cases the record is set to unproven before the grant
+is deleted." with:
+
+> In these two cases a proven record is set to unproven before the grant is
+> deleted, and any other keeps its state. Neither case is for a client that
+> must be accepted, which the end of this item covers.
+
+**T5. Exit code `3`, the Rule.** Replace "a client is named and a Rule is
+on" with:
+
+> a client that needn't be accepted is named, or `--accept-client` is given,
+> and a Rule is on
+
+**T6. Auth0: tenant settings, lines 796 to 798.** Replace "or every one it
+still names must be accepted and is gone from Auth0," with:
+
+> or every one it still names must be accepted, is gone from Auth0 and isn't
+> given with `--accept-client`,
+
+**T7. Client records, lines 525 to 527, with exit codes `3` and `5`.**
+Replace "With one being removed whose client is named again, the next run
+first takes away what access is left, then goes on as for a client without a
+record." with:
+
+> With one being removed whose client is named again, the next run goes on
+> as for a client without a record, but the need to be accepted stays if
+> there is one. While such a client still has access here, codes `2` and `3`
+> don't refuse a run over it, unless `--accept-client` is given for it. Step
+> 4 takes that access away first. Then the client is taken on if one without
+> a record could be, and if not the run ends with code `5`.
+
+In exit code `3`, replace "a client this service has no accepted description
+of isn't as Writes has it and needn't be accepted;" with:
+
+> a client this service has no accepted description of isn't as Writes has
+> it, needn't be accepted, and wasn't named again with access still to lose,
+> as the client records say;
+
+In exit code `5`, after "or a client has access it should have lost," add:
+
+> or one named again during its removal lost what access it had left and
+> can't be taken on,
+
+**T8. Clients registered by address, with `--adopt`, lines 557 to 560.**
+Replace "The records of these two kinds, one started that must be accepted
+and one being removed, are written right after the `yes`," with:
+
+> The records of these two kinds, one started that must be accepted and one
+> being removed, hold the client's address, its ID in Auth0, the date and
+> the reason, and no description. A client held back counts as one that must
+> be accepted from the moment step 3 finds it. The records are written right
+> after the `yes`,
+
+### Its sources
+
+- On Auth0's pages, read today:
+  1. Third-party apps always need an explicit client grant, whatever the
+     API's policy:
+     [API access policies](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications).
+  2. The same rule, and that the security mode can't change after an app is
+     made:
+     [security controls](https://auth0.com/docs/get-started/applications/third-party-applications/security-controls).
+  3. The consent page doesn't come back until the consent is revoked:
+     [user consent](https://auth0.com/docs/get-started/applications/confidential-and-public-applications/user-consent-and-third-party-applications).
+  4. Registering an address an administrator already registered updates that
+     client, and gives `409` if the client registered itself. An
+     administrator can also refresh a description by hand:
+     [registering with CIMD](https://auth0.com/docs/get-started/auth0-overview/create-applications/register-applications-with-cimd),
+     [the call](https://auth0.com/docs/api/management/v2/clients/post-clients-cimd-register).
+  5. The app's own confirmation setting overrides the tenant's:
+     [app impersonation](https://auth0.com/docs/secure/security-guidance/measures-against-app-impersonation).
+
+## MCP clients that connect by address: `--adopt` and a client that no longer matches
+
+Copied as written from the last security answer on the draft contract, 2026-12-24.
+
+**Decision: upheld, with one replacement text.** Holding back is right for a
+client seen to be wrong. Code `2` is right only where nothing wrong was seen.
+
+- **Can't be read: code `2` stands.** The site being down says nothing about
+  the client, the run gives it nothing it didn't have, and the owner is there
+  to type `yes`. But a fault that Auth0 alone shows, such as a secret or a
+  client outside strict mode, needs no description to judge. It must win, or a
+  client could keep its access by taking its description down.
+- **Read, but can't be used: held back, not code `2`.** It was read, and it is
+  no longer what a client may be here. No outage looks like this, so the reason
+  for refusing doesn't apply. Auth0's preview separates the two: `errors` is
+  filled when the document couldn't be fetched, and `validation` is then left
+  out; `validation.valid` is `false` when it was fetched and failed
+  ([Auth0, preview endpoint](https://auth0.com/docs/api/management/v2/clients/post-clients-cimd-preview)).
+  The page doesn't say which one bad JSON gives. An answer with neither counts
+  as not read.
+
+**Text.** In `clients registered by address, with --adopt`, replace from "One
+that has its grant but isn't as Writes has it" to "as for any client without a
+record." with:
+
+> One that has its grant is held back instead if it isn't as Writes has it, no
+> longer equals its description of today, or has a description that can be read
+> but not used: it loses its access and must be accepted, and stdout says what
+> differs or what is wrong. The list shown before the `yes` says so too. If its
+> description can't be read, it is still held back for whatever Auth0 alone
+> shows to be wrong with it. If that shows nothing, the run ends with code `2`,
+> and stderr says that the owner can run it again later, or stop naming the
+> client, which takes its access away. A description can't be read when Auth0's
+> answer lists a retrieval error, or doesn't say whether the description is
+> valid.
+
+**No change needed elsewhere.** Reads and codes `2` and `3` already leave out a
+client that must be accepted, and one held back counts as that from step 3.
+With `--accept-client`, a description that can't be read or used still ends
+the run with code `2`, which is right.
+
+**Exit code `3`, "and isn't given with `--accept-client`" in two clauses:
+upheld.** The option still needs the owner's `yes`, and what it can't put right
+is still refused by its own clause.
+
+**Not tested:** what a live tenant answers for a 404 or for bad JSON. The
+builder should try both. If bad JSON comes back as `errors`, it ends with code
+`2`, which is acceptable.
+
+Copied as written from the second security review of the membership plan, 2026-12-24, the conditions on this package only. They bind once the setup installs the membership Action. 19 is replaced above.
+
+## The membership Action (for the pass that adds it)
+
+13. The setup turns off Auth0's verification-link email on signup, or the Action ignores its result. The setup owns the password rules, brute-force protection and each connection's scopes.
+18. The Discord connection maps email_verified from Discord's verified field and never defaults it to true. GitHub and Discord ask for the email scope.
+19. Dynamically registered clients always show consent.
+20. The admin app's sign-out return address is registered, so sign-out ends the Auth0 session.
+21. Cap verification messages per address if Auth0 offers it at no cost.
+27. (service-deployment-setup) The check from outside removes the accounts and clients it made, and its report holds no token or password.
+
+"GitHub sign-in left the plan on 2026-12-24 [...]. Condition 18 now concerns Discord only, and applies to GitHub again when it is added."
+
+**A5-admin.** On the stub nothing changes. For the later pass the spec
+thread's proposal is right: people the owner made admins may have only a
+Discord or a password sign-in, and the Action, not the connection, decides
+who gets a role. A5-admin's "The one connection it is enabled on is Google
+sign-in" becomes:
+
+> On a service with the stub, the one connection it is enabled on is Google
+> sign-in. On a service that uses the membership Action, it is enabled on
+> exactly the ways of signing in that service's settings offer, and on no
+> other connection. A way the settings stop offering is taken off in the
+> same run. It is enabled on password sign-in only once the password rules
+> and brute-force protection of condition 13 have been read back.
+
+The sentence after it, that all of this is read back on every run, stands.
+
+**Password reset mail.** Leaving it to the later pass is right, and nothing
+needs deciding now. Auth0 confirms that the callback domain is missing from
+these mails while open redirect protection is on [5]. For that pass: the
+fallback is fixed text or an address the setup writes, and open redirect
+protection is never turned off to get the domain back (N3).
