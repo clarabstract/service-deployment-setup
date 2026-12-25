@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-23",
+  "rated": "2026-12-24",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -1104,7 +1104,7 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "Recorded as the agent's own; adds the admin page's address, who Google sign-in is open to and new keys"
+          "why": "Recorded as the agent's own; now also lists other third-party apps, the app count, open connections and the named clients"
         },
         "uncertainty": {
           "value": "low",
@@ -1337,7 +1337,7 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Rewrite, third-party refusal, marking and account choice are decided; takeover without --adopt and tenant-wide keys are added"
+          "why": "Rewrite, opening only for named clients, marking and account choice are decided; takeover and tenant-wide keys are added"
         },
         "uncertainty": {
           "value": "low",
@@ -1763,25 +1763,25 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Adds the call that is made, the temporary app and API, the clean-up and the limit of four tokens"
+          "why": "The call rules are decided and untried strangers are read back (O3); the list of callers and how each is reported is added"
         },
         "uncertainty": {
-          "value": "low",
-          "why": "The call and its answers match the approved host contract, and the clean-up follows condition O2"
+          "value": "medium",
+          "why": "Several callers get an inferred result, not a tried one, and this item has drawn a miss for covering fewer callers than expected"
         },
         "impact": {
           "value": "high",
           "why": "The automatic proof that only intended callers get in"
         },
         "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
+          "value": "medium",
+          "why": "What the owner is told was checked is functionality, inside security's decisions"
         }
       },
       "specialist": null,
-      "level": "skip",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 4
+      "step": 3
     },
     "writes.the sign-in check": {
       "factors": {
@@ -1897,7 +1897,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: also code 2 when the owner's claims would be too large"
+          "why": "Added: the size check, and the confirm-client causes such as no grant yet or a service that doesn't answer"
         },
         "uncertainty": {
           "value": "low",
@@ -1922,25 +1922,25 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: the refusal over who Google sign-in is open to and the drafter's list of causes; dropping two refusals is decided"
+          "why": "Added: refusing while a Rule is on and counting every app, beside the earlier list; other named-client refusals are security's"
         },
         "uncertainty": {
-          "value": "low",
-          "why": "The Google sign-in refusal follows security decisions and changes nothing when it fires"
+          "value": "medium",
+          "why": "A first run that fails after turning the tenant settings on could leave every later run refused"
         },
         "impact": {
           "value": "medium",
           "why": "A new tenant's first run can be refused until the owner changes Auth0 by hand"
         },
         "leverage": {
-          "value": "high",
-          "why": "What stops a run and what the owner must then do is usability"
+          "value": "medium",
+          "why": "Mostly security's refusals; whether a run can get stuck is the owner's concern"
         }
       },
       "specialist": null,
       "level": "maybe",
       "route": "reviewer",
-      "step": 4
+      "step": 3
     },
     "exit-codes.4": {
       "factors": {
@@ -1974,25 +1974,25 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-23",
-          "why": "Closing rules and multi-resource policies are decided; the list of read-back failures, admin UI leftovers included, is spelled out"
+          "why": "Read-back failures are decided for named clients too; which checks and states give code 5 is spelled out by the drafter"
         },
         "uncertainty": {
-          "value": "low",
-          "why": "The list mirrors the items it names and the security conditions, A7-admin among them"
+          "value": "medium",
+          "why": "Not said whether a plain apply ends with 0 or 5 while a client that failed its check is still named"
         },
         "impact": {
-          "value": "high",
-          "why": "A missed failure would leave an unsafe service marked good"
+          "value": "medium",
+          "why": "Code 5 keeps a new revision from starting and says not to rely on the service"
         },
         "leverage": {
           "value": "low",
           "why": "Security's area, and security decides alone"
         }
       },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
     },
     "exit-codes.6": {
       "factors": {
@@ -2198,6 +2198,308 @@
       "level": "maybe",
       "route": "reviewer",
       "step": 4
+    },
+    "arguments-and-options.confirm-client": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed what is seen by hand and what failure does; making it a separate command is the drafter's"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "A clear reason is given: it needs the setup's Auth0 credential, which the sign-in check never gets"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A new command and an extra manual step for every client the owner names"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Which commands the owner runs, and when, is usability"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.<address>": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Only that one client is checked at a time, given by its address, is added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Follows from the check being by hand, once for each client"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Owner-facing, but routine"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.--accept-client <address>": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed that only an option naming the client takes a change; the typed yes and its other two uses are the drafter's"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Steps are given only for a changed description, not for wrong settings or a failed check, nor what is shown before the yes then"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "It can cut the client off at other services and lets a failed client back in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Access to the service is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "reads.service.named-clients": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed naming and its refusals; the key, the exact address form with its length limit and the fallback are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added limits only refuse more, though no source is given for the length limit"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A limit on an address form is easy to relax"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "The key is owner-facing; who may be named is already decided"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.service.is-membership-service": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed that the settings say so and no client is then named; the key and its default of false are added"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "A default of false lets an owner who forgets it name clients for the membership service, and no other default was weighed"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "No membership service exists yet, but later it holds who may get in everywhere"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Access is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "reads.the named clients' descriptions": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Added: code 2 for a new client whose description can't be used, and carrying on when a recorded one can't be read"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "A preview before Auth0's setting is on is unverified, and an unusable description on an accepted change has no stated end"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "If the preview fails with the setting off, no first client can be named"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Pinning a description is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.the client records": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed that the description is recorded; what else the record holds and when it goes are added"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "A failed mark is lost with the folder or a renaming, and a record removed early can leave a client behind"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A failed client can get access again, or one of ten app slots stays used"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Access is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.Auth0: the named clients": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed the settings and grant order; re-registering a client gone from Auth0 and the way out are added"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Re-registering by itself undoes a deletion made by hand in Auth0, including of a client that failed its check"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Decides who gets a client back without the owner's yes, though the config still names it"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Access is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.a named client's changed description": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed the order, the cut-off and code 5 and left the wait to the contract; only the 60 seconds is added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Security asked for a stated time, and running out fails safe"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A number that is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.a named client's access taken away": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed the order and triggers; a failed check also ending everyone's agreement is added"
+        },
+        "uncertainty": {
+          "value": "medium",
+          "why": "Says the accept option brings the grant back even when the loopback confirmation is off, which the setup never changes"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A client can stay cut off with the stated way back not working"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Access is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "maybe",
+      "route": "specialist:security",
+      "step": 3
+    },
+    "writes.what stdout says of the named clients": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "why": "The listed fields, marks, warning, proof state and advice are the recorded decision",
+          "specialist": "security",
+          "date": "2026-12-24"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Decided by security"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The owner relies on it before agreeing to a client"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the client check": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed what the owner looks at and the loss of the grant; how it is asked, recorded and undone is added"
+        },
+        "uncertainty": {
+          "value": "high",
+          "why": "Auth0 shows its agreement page once, so an owner who had already agreed can only give an answer that fails the check"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A truthful answer can cut everyone off from the client until the owner accepts it again"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Access is security's area, and security decides alone"
+        }
+      },
+      "specialist": "security",
+      "level": "review",
+      "route": "specialist:security",
+      "step": 2
     }
   }
 }
