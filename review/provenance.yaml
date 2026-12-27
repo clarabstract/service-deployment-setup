@@ -270,8 +270,11 @@ reads.the service's description:
   origin: own
   added: >
     the admin UI follows the description's adminUi and nothing in the
-    config; code 2 for an adminUi that is neither null nor /admin/, or
-    for a missing setting
+    config; code 2 for an adminUi that is neither null nor /admin/,
+    for a missing setting or one the setup doesn't know, for a
+    connection count that isn't a whole number of at least 1, for
+    another audiencePath than /mcp, and for a schema with the name
+    the setup keeps for its own
 reads.the service's files:
   # The decision is the files rule. The drafter's: nothing compiled or run, what npm always
   # publishes, the start script and engines.node.
@@ -384,7 +387,7 @@ reads.what the project is charged for:
 reads.the database's connection limit:
   origin: specialist
   specialist: security
-  decision: "what the service's copies can hold, with the setup's own, stays under the database's limit, or the run stops; the count of 23, when it is read and code 4 are the drafter's"
+  decision: "what the service's copies can hold, with the setup's own, stays under the database's limit, or the run stops; the sum for two copies and two of the setup's own, when it is read and code 4 are the drafter's"
   why: "with no pooler in between, a full database would refuse the service's calls"
   checked:
     - spec/cli.md
@@ -697,13 +700,11 @@ writes.what stdout says of the named clients:
   # account is security's.
   origin: own
   added: >
-    80 requests at a time and 60 seconds for each, and that a
-    service that still asks for a second, direct database address
-    gets the one address in both settings
+    80 requests at a time and 60 seconds for each
+  title: A service's calls are cut off after 60 seconds
   gets: >
-    The services you have keep deploying with no edit for the new
-    single database address, and one stuck call can't run up the
-    bill for more than a minute.
+    One stuck call can't run up the bill for more than a minute, and
+    there is nothing to set for each service.
   costs: >
     A call longer than 60 seconds is cut off, with no setting to
     allow more. Past 80 calls at once, more wait or are turned away.

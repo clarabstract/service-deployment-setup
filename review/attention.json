@@ -840,11 +840,11 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: the admin UI follows the description and nothing in the config, and code 2 for a bad adminUi or missing setting"
+          "why": "Added: the admin UI follows the description and nothing in the config, and code 2 for a bad adminUi, connection count or missing setting"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The shapes come from the approved host contract, and the one optional setting follows from there being one database address"
+          "why": "The shapes, the connection count included, come from the approved host contract"
         },
         "impact": {
           "value": "low",
@@ -1079,19 +1079,19 @@
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-26",
-          "why": "Security decided the limit must hold; the count, when it is read and code 4 are the drafter's"
+          "why": "Security decided the limit must hold; the sum, when it is read and code 4 are the drafter's"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The count is broken down part by part and rests on the host contract's ceiling"
+          "why": "The host contract says one instance's figure covers start to stop, so twice that plus the setup's two follows"
         },
         "impact": {
           "value": "medium",
-          "why": "Too low a count would let a full database fail calls; the number is easy to change"
+          "why": "Too low a sum would let a full database fail calls; it is easy to change"
         },
         "leverage": {
           "value": "low",
-          "why": "Security decided this item, and the added count is arithmetic"
+          "why": "Security decided this item, and the added sum is arithmetic"
         }
       },
       "specialist": null,
@@ -1705,23 +1705,23 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "HTTP/1.1, no extra settings, the size and one instance were agreed; the request count and time limits and one address in two settings are added"
+          "why": "You accepted this, the request count and time limits included; the change since only removes the second address setting"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added limits are ordinary values, and the rest was agreed"
+          "why": "The approved host contract has one database address, so dropping the second setting is the only reading"
         },
         "impact": {
-          "value": "medium",
-          "why": "Decides what load and which services the setup can host, and can be changed later"
+          "value": "low",
+          "why": "Nothing new to get wrong: the rest reads as accepted, and the removal follows the host contract"
         },
         "leverage": {
-          "value": "high",
-          "why": "How much a hosted service can handle is functionality"
+          "value": "low",
+          "why": "No choice is left open by removing a setting the host no longer reads"
         }
       },
       "specialist": null,
-      "level": "maybe",
+      "level": "skip",
       "route": "reviewer",
       "step": 4
     },
