@@ -2,15 +2,15 @@
 # service-deployment-setup
 
 Puts one service built on the runtime online from its own code: its
-address, its sign-in, its database and its hosting, each on a free
-plan, then checks from outside who can get in.
+address, its sign-in, its database and its hosting. It says what that
+adds to the monthly bill, and checks from outside who can get in.
 
 ## Usage
 
     service-deployment-setup init <config>
     service-deployment-setup apply <config> [--image <ref>]
         [--new-api] [--remake <credential>]... [--adopt]
-        [--accept-client <address>]...
+        [--accept-client <address>]... [--check-other-api]
     service-deployment-setup confirm-sign-in <config>
     service-deployment-setup confirm-client <config> <address>
 
@@ -30,7 +30,8 @@ Hook or Action runs, as Google Cloud: closing the service says.
    put together the service's image, unless `--image` gives one.
 2. Work out the address and the audience.
 3. Read Auth0, Google Cloud, Neon and the named clients'
-   descriptions, and refuse what Exit codes `2` and `3` list.
+   descriptions, refuse what Exit codes `2` and `3` list, and say what
+   the run would add to the monthly bill.
 4. Set up Auth0, and read it back.
 5. Set up the database, run the service's migrations, make the key
    table and the service's login, grant its rights and read them
@@ -68,6 +69,14 @@ The owner sees to these, which the setup doesn't do:
   nothing else on its billing account uses Cloud Run, Secret Manager
   or Artifact Registry. The free allowances are shared by the whole
   billing account, and the setup counts and caps one project.
+- The billing account is in US dollars or a currency worth about as
+  much. The spend cap is 5 of that currency, so in one worth far less,
+  such as the yen, it would stop every service within minutes of use.
+- Runs for two services aren't made at the same time, and the setup
+  doesn't stop them. They share the image repository, the spend cap
+  and the Auth0 tenant, and a run doesn't notice another service's. If
+  two run at once, one may undo what the other just wrote in Auth0,
+  and that service then refuses its callers until its next `apply`.
 - A custom domain is verified for the owner's Google account before
   the first run. During that run the setup prints the DNS records the
   domain needs, and the owner adds them.
@@ -90,11 +99,12 @@ The owner sees to these, which the setup doesn't do:
 | `confirm-client` | one of the four | none | The check of one client the owner named, on the real tenant, made once for each. The owner connects the client and says which pages Auth0 showed, as Writes says. Of the environment it uses only `AUTH0_CLIENT_ID` and `AUTH0_CLIENT_SECRET` | @spec(framework-runtime:requirements.deploy.connects-by-address) @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `<address>` | with `confirm-client` | none | The client to check, written as in `service.named-clients` | @spec(framework-runtime:requirements.deploy.connects-by-address) |
-| `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project` and `google.region`. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in both of the login's addresses, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
-| `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its account, its ID and, where the vendor records it, when it was made, and what it didn't find and would make new, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other. Every setting the setup sets is written again on what was taken in and read back, so nothing found there is kept because it was there before, and every check runs. It makes all three credentials again, as `--remake database --remake script` would, so the owner has to fetch the script's new one. What becomes of clients registered by address is under Writes. What `state-dir` already records isn't taken in twice. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project`, in `google.region` or in Google's `us` location. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. One in `service-images` is under this service's name, or the run ends the same way. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in the login's address, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its account, its ID and, where the vendor records it, when it was made, and what it didn't find and would make new, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other. Every setting the setup sets is written again on what was taken in and read back, so nothing found there is kept because it was there before, and every check runs. It makes both credentials again, as `--remake database --remake script` would, so the owner has to fetch the script's new one. What becomes of clients registered by address is under Writes. What `state-dir` already records isn't taken in twice. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--accept-client <address>` | no | none | The owner's yes to a named client as it is now: to a description that has changed, to a client whose settings in Auth0 aren't as Writes has them, or to one that must be accepted, as the client records say. May be given once for each client, and together with `--adopt`. Before anything is changed, the run shows the client's record, or that there is none, the client as it is in Auth0, its description of today, each setting that differs, the names of the other APIs in the tenant where this cuts the client off, and that Auth0 can still refuse the new description after that. It takes nothing until the owner types `yes`; any other answer ends the run with code `3`. Everyone who had agreed to the client is then asked again, and `confirm-client` is needed again. There is nothing to accept, nothing is done, and stdout says so, if the client equals its record and its description of today, has every setting and its grant, and needn't be accepted. An address that isn't in `service.named-clients` is refused with code `2`, and a client this can't put right with code `3`, before the question, as Writes says | @spec(framework-runtime:requirements.deploy.connects-by-address) |
-| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and if the region changed the old Cloud Run service and image repository (unless that one holds an image that isn't the setup's), are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again, and so is `confirm-client` for each named client | @spec(framework-runtime:requirements.deploy.audience-is-address) |
+| `--check-other-api` | no | off | Has the check from outside call the service with a token for another API also when it has passed before and nothing it depends on has changed, as Writes says | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and if the region changed the old Cloud Run service, are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again, and so is `confirm-client` for each named client | @spec(framework-runtime:requirements.deploy.audience-is-address) |
 
 ## Environment
 
@@ -114,12 +124,14 @@ code gets any of them.
 
 ## Reads
 
-Dotted names are keys of the config file. A key is required unless
-its line gives a default. An unknown key is refused. An ID in wire
-form is 26 characters from `0-9` and `a-z` without `i`, `l`, `o` and
-`u`, the first of them `0` to `7`. `service.name`, `google.project`,
-`neon.organization` and `auth0.domain` can't change after the first
-run, as code `3` says.
+Dotted names are keys of the config file. A key is required unless its
+line gives a default. An unknown key is refused. So is
+`google.spend-cap`, which earlier versions of the setup had, and
+stderr then says that the cap is fixed now and the line can go. An ID
+in wire form is 26 characters from `0-9` and `a-z` without `i`, `l`,
+`o` and `u`, the first of them `0` to `7`. `service.name`,
+`google.project`, `neon.organization` and `auth0.domain` can't change
+after the first run, as code `3` says.
 
 - `service.folder`: path of the service's code, relative to the
   config file, with its dependencies installed.
@@ -183,12 +195,6 @@ run, as code `3` says.
   `aws-us-east-2` or `aws-us-east-1`, in the same order. An existing
   one stays where it is.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
-- `google.spend-cap`: the monthly spend cap, a number above 0 in the
-  billing account's currency. Default: `1`, meant for a currency
-  worth about as much as a US dollar. In one worth far less, such as
-  the yen, 1 would stop every service within minutes of use, so the
-  owner sets about a dollar's worth.
-  @spec(framework-runtime:requirements.deploy.stays-free)
 - `neon.organization`: the ID of the Neon organisation the project is
   made in. Refused unless Neon's API says it is on the free plan.
   @spec(framework-runtime:requirements.deploy.stays-free)
@@ -271,10 +277,11 @@ run, as code `3` says.
   throws, if any of the description is missing, if `audiencePath`
   isn't `/mcp`, if `adminUi` is neither `null` nor gives the
   `signInReturnPath` `/admin/`, if one of the settings under Google
-  Cloud: the Cloud Run service isn't there, if the service requires a
-  setting besides them, or if it names the schema
-  `service_deployment_setup`. The service has its admin UI on when
-  `adminUi` isn't `null`, and nothing in the config says so again.
+  Cloud: the Cloud Run service isn't there, `directDatabaseUrl` aside,
+  if the service requires a setting besides them, or if it names the
+  schema `service_deployment_setup`. The service has its admin UI on
+  when `adminUi` isn't `null`, and nothing in the config says so
+  again.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the service's files`: for the image, unless `--image` is given.
   From `service.folder`, the files npm would publish. Nothing is
@@ -346,11 +353,11 @@ run, as code `3` says.
   64-bit Intel Linux, by a digest fixed in the setup, which also holds
   its settings, its date and the digests and sizes of its layers. The
   layers are fetched from Docker Hub, without a login, in step 6 and
-  only if the service's image repository doesn't hold them yet. If
-  Docker Hub doesn't answer, the run ends with code `1`. A newer base
-  comes only with a new version of the setup, so the first run after
-  an update can start a revision although nothing of the owner's
-  changed. stdout gives the date the base was made.
+  only if the image repository doesn't hold them yet. If Docker Hub
+  doesn't answer, the run ends with code `1`. A newer base comes only
+  with a new version of the setup, so the first run after an update
+  can start a revision although nothing of the owner's changed. stdout
+  gives the date the base was made.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the migration files`: every `.sql` file directly in the folder
   `migrations` of `service.folder`, read as data, in the byte order of
@@ -424,15 +431,47 @@ run, as code `3` says.
   `SECURITY DEFINER` function in the database that no extension owns.
   Code `5` says what fails the run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `the service account's roles`: on every `apply`, read back from the
-  Google Cloud project. Code `5` if it has any role there.
+- `the service account's roles`: on every `apply`, read back from
+  Google Cloud before a revision is started: its roles on the project
+  and its access to the image repository and to each secret in the
+  project; and once one serves, which account the service runs as.
+  Code `5` if it has any role on the project or any access to the
+  repository, can read a secret other than its own database address
+  and, until it is deleted, the pooled one an earlier version of the
+  setup stored for this service, or if the service runs as another
+  account, such as the Compute Engine default one.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
-- `the login's two addresses`: from Secret Manager, on every `apply`,
-  to try whether they still work. They are held in memory only, with
-  no second copy anywhere. The setup connects to them as `verify-full`
-  says and closes the connections before the run ends. Of an error
-  while trying one, it keeps only the error's code. Only a child
-  process that needs one gets it.
+- `the image repository's access list`: on every `apply`, in step 6,
+  before anything is uploaded. The setup gives nobody access there,
+  since Cloud Run fetches images by the access Google gives its own
+  agent on the project. If the list has any member, `allUsers` and
+  `allAuthenticatedUsers` included, nothing is uploaded, no revision
+  is started and the run ends with code `5`. stderr names the member.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `what the project is charged for`: on every `apply`, in step 3: what
+  every Artifact Registry repository in the project stores, as Google
+  reports it, and how many active versions the project's secrets have.
+  Each counts as nothing where its API isn't on yet. If either can't
+  be read, the run ends with code `1` before anything is changed.
+  @spec(framework-runtime:requirements.deploy.stays-free)
+- `the database's connection limit`: on every `apply`, in step 5,
+  before a migration runs, from the database itself: how many
+  connections it takes, less those it keeps for its superuser. That
+  has to be more than 23: 10 for each instance, the most that
+  service-surfaces-host's contract lets a service hold, for two
+  instances while a new revision takes over, one for the new one's
+  startup check, and two for the setup. Otherwise the run ends with
+  code `4` and no migration runs.
+  @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the login's address`: from Secret Manager, on every `apply`, to try
+  whether it still works and to see that it is the direct address of
+  the project's endpoint, as Neon gives it, with no `-pooler` in the
+  host name. After the setup has stored one, it reads it back the same
+  way, and code `5` if it isn't. It is held in memory only, with no
+  second copy anywhere. The setup connects to it as `verify-full` says
+  and closes the connection before the run ends. Of an error while
+  trying it, it keeps only the error's code. Only a child process that
+  needs it gets it.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the script's credential`: from Secret Manager, on every `apply`,
   for the check from outside. It is held in memory only, with no
@@ -447,30 +486,31 @@ run, as code `3` says.
   client that must be accepted, with the reason and `--accept-client`.
   Then the address and audience, the audience being the MCP address a
   client is given, and the admin page's address while it is on; the
-  owner's app's client ID; where the owner finds the script's
-  credential, and the scopes the script's app has; each first-party
-  app in the Auth0 tenant, and each third-party app there that this
-  config doesn't name; how many of the ten apps of Auth0's free plan
-  the tenant has; for the named clients, what the item on them below
-  says; each item in `auth0.known-items`; each app Google sign-in is
-  open to, with its name, its ID and whether it is this service's,
-  marked as made by the setup or listed in the config, and any other
-  Google connection the tenant has; each connection that is open to
-  every third-party app; what was made or changed, each tenant
-  setting, new keys for its Google sign-in and a closed or reopened
-  service included; the image and its size, and, unless `--image` is
-  given, what went into it: one line for the service and one for each
-  package that isn't a downloaded one, with its files and folders at
-  the top level and the number of files in each folder, then one line
-  with the number of downloaded packages; each check and how it ended,
-  with the list of callers the check from outside gives; with
-  `--adopt`, if the service is open and there is no sign-in record,
-  that an earlier failed sign-in result may have been lost with the
-  folder, that a stranger may still get in until `confirm-sign-in`
-  passes, and that the owner should run it now; the address the check
-  from outside called; and the warning for each http address in
-  `owner.redirect-urls`. It never holds a credential, a token, an
-  authorization code or a PKCE verifier.
+  client ID to paste into a chat client, which is the owner's app's,
+  only once that app's grant on this service's API has been read back;
+  where the owner finds the script's credential, and the scopes the
+  script's app has; each first-party app in the Auth0 tenant, and each
+  third-party app there that this config doesn't name; how many of the
+  ten apps of Auth0's free plan the tenant has; for the named clients,
+  what the item on them below says; each item in `auth0.known-items`;
+  each app Google sign-in is open to, with its name, its ID and
+  whether it is this service's, marked as made by the setup or listed
+  in the config, and any other Google connection the tenant has; each
+  connection that is open to every third-party app; what was made or
+  changed, each tenant setting, new keys for its Google sign-in and a
+  closed or reopened service included; the image and its size, and,
+  unless `--image` is given, what went into it: one line for the
+  service and one for each package that isn't a downloaded one, with
+  its files and folders at the top level and the number of files in
+  each folder, then one line with the number of downloaded packages;
+  each check and how it ended, with the list of callers the check from
+  outside gives; with `--adopt`, if the service is open and there is
+  no sign-in record, that an earlier failed sign-in result may have
+  been lost with the folder, that a stranger may still get in until
+  `confirm-sign-in` passes, and that the owner should run it now; the
+  address the check from outside called; and the warning for each http
+  address in `owner.redirect-urls`. It never holds a credential, a
+  token, an authorization code or a PKCE verifier.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
   @spec(framework-runtime:requirements.deploy.connects-by-address)
 - `stderr`: for a person. What the run is doing, while it runs, so
@@ -479,18 +519,38 @@ run, as code `3` says.
   holds a credential, a token, an authorization code, a PKCE verifier
   or the text of an SQL statement that sets a password.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `what a run costs`: by `apply`, in stdout, at the end of step 3 and
+  so before the changes of step 4 on: what the run would add to the
+  owner's monthly bill at Google, or take off it, and what the total
+  would then be, in US dollars, also when either is nothing. It counts
+  what is charged for whether or not a service is used, for every
+  service in the project, as it will be when the run has ended: the
+  images stored past 0.5 GB, at 10 cents a GB, and the active versions
+  of secrets past six, at 6 cents each. These prices are Google's list
+  prices as fixed in the setup, and stdout gives their date. Auth0 and
+  Neon add nothing, being on their free plans. Beside the total,
+  stdout says what use can add to it: up to the spend cap, and what
+  that cap doesn't stop, as Google Cloud: the spend cap says. The run
+  then goes on by itself, unless it would add more than 5 dollars a
+  month. Then it asks, and goes on only once the owner types `yes`.
+  Any other answer, or no more input, ends the run with code `3`.
+  Google gives its free amounts once for all projects on the billing
+  account, and the setup counts only this one. So if another project
+  there uses them too, the bill is higher than stdout says.
+  @spec(framework-runtime:requirements.deploy.stays-free)
 - `<config>`: by `init` only.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `state-dir`: the OpenTofu state and its backup, a lock while a run
   is using it, the config of the last `apply` that passed every check
   it could make without calling the service, which an `apply` that
   finds a way in for a stranger takes away before it closes the
-  service, the sign-in record, the failed sign-in record and the
-  client records. Of a config taken away so, the addresses of the
-  clients it names stay until an `apply` writes that config again.
-  They count only for what the client records say of the last `apply`,
-  never for `confirm-sign-in` or `confirm-client`. No credential is in
-  any of them, nor in a plan file, encrypted or not.
+  service, the last pass of the call with a token for another API, the
+  sign-in record, the failed sign-in record and the client records. Of
+  a config taken away so, the addresses of the clients it names stay
+  until an `apply` writes that config again. They count only for what
+  the client records say of the last `apply`, never for
+  `confirm-sign-in` or `confirm-client`. No credential is in any of
+  them, nor in a plan file, encrypted or not.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the sign-in record`: by `confirm-sign-in`, in `state-dir`, only
   when every part of the check passed. It holds the date and what it
@@ -901,8 +961,8 @@ run, as code `3` says.
   endpoint that scales to zero, and the role that owns the tables. No
   run deletes or replaces it. That role's password is fetched for the
   run and used only for the migrations and the setup's own SQL. The
-  setup's own connections check the server's certificate and name too,
-  as `verify-full` does.
+  setup's own connections use the endpoint's direct address, and check
+  the server's certificate and name too, as `verify-full` does.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Neon: the service's login`: made with SQL, with a password the
   setup makes. It owns nothing, is in no other role, and has no
@@ -951,23 +1011,33 @@ run, as code `3` says.
   refuses to start, which is code `4`, and stderr names the table as
   the reason. The setup has no way to bring an older table up to date.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `Google Cloud: the credentials`: three in Secret Manager, the
-  service's login's pooled address, its direct address and the
-  script's credential. Both addresses are of the one Neon endpoint.
-  Each is a Postgres URL that the setup writes itself, not Neon's own
-  text: one host, and `sslmode=verify-full` as its only query
-  parameter. Each is made on the first run and kept by later ones. It
-  is made again only if it is missing or no longer works, or
+- `Google Cloud: the credentials`: two in Secret Manager, the address
+  of the service's login and the script's credential. The address is
+  the direct one of the project's one Neon endpoint, which goes round
+  Neon's pooler. It is a Postgres URL that the setup writes itself,
+  not Neon's own text: one host, and `sslmode=verify-full` as its only
+  query parameter. Each is made on the first run and kept by later
+  ones. It is made again only if it is missing or no longer works, or
   `--remake` names it or `--adopt` is given. It no longer works when
-  Neon refuses the login's password or Auth0 refuses the script's
-  secret. Any other failure to try it, such as a vendor that doesn't
-  answer, ends the run and remakes nothing. Then the old one stops
-  working at once, with every database session of the login ended too,
-  by restarting the endpoint if need be, and the old version is
-  destroyed before the new one is added, so each has one active
-  version at most. A run that would take the project past six active
-  versions, the free allowance, is refused, so a project holds two
-  services.
+  Neon refuses the login's password, the address isn't the endpoint's
+  direct one, or Auth0 refuses the script's secret. Any other failure
+  to try it, such as a vendor that doesn't answer, ends the run and
+  remakes nothing. Then the old one stops working at once, with every
+  database session of the login ended too, by restarting the endpoint
+  if need be, and the old version is destroyed before the new one is
+  added, so each has one active version at most. Google gives six
+  active versions free, so a project's first three services stay
+  within them, and what a further one costs is said and not refused.
+  The direct address that an earlier version of the setup stored is
+  kept as the login's address. The pooled address it stored beside
+  that has the same login and password, so no new password is made for
+  it. Any run deletes it once the revision that serves doesn't read
+  it, and stdout then says that earlier revisions can no longer start.
+  It names `--image` as the way back only if an earlier image of this
+  service will still be there when the run has ended. Otherwise it
+  says that there is no way back until a later run with another image
+  has passed every check. Until the pooled address is deleted, stdout
+  says that it is still stored and which revision reads it.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `Google Cloud: the image`: put together on the owner's computer,
   with no Docker and no build service: the base image, the service's
@@ -976,67 +1046,72 @@ run, as code `3` says.
   service's folder. The folders keep their places relative to one
   another, and links stay links, so every module finds the same copy
   of a package as it does from `service.folder`. The setup puts no
-  credential into it. It is uploaded to an Artifact Registry
-  repository for this service alone, `<service.name>-images`, in
-  `google.region`, which is private and has Google's paid
-  vulnerability scanning off. Nothing of it stays on the owner's disk.
-  File modes, owners, times and order are fixed by the setup, and so
-  is the version of npm's rule for what is published. No layer holds a
-  file that another removes. The image's settings, labels, history and
-  manifest are the same fixed text for every service, apart from the
-  service's folder, the file of the `start` script and the digests and
-  sizes. A file's path in the image starts below the nearest folder
-  that holds the service, all its packages and the links to them. So
-  the names of the folders between that one and a package are in the
-  image, and that folder's own name and what is above it aren't. The
-  setup puts the user's name, the computer's name, the environment,
-  the config and the time of the run in none of these. What is inside
-  the files is copied as it is. So the same files give the same image
-  on any computer, and a run with nothing changed uploads nothing and
-  starts no revision.
+  credential into it. It is uploaded under the name `<service.name>`
+  to the one Artifact Registry repository that all services in the
+  project share, `service-images`, in Google's `us` location, from
+  which every region the setup allows fetches it at no charge. That
+  repository is private, has Google's paid vulnerability scanning off,
+  and keeps a layer that several images share once. Nothing of the
+  image stays on the owner's disk. File modes, owners, times and order
+  are fixed by the setup, and so is the version of npm's rule for what
+  is published. No layer holds a file that another removes. The
+  image's settings, labels, history and manifest are the same fixed
+  text for every service, apart from the service's folder, the file of
+  the `start` script and the digests and sizes. A file's path in the
+  image starts below the nearest folder that holds the service, all
+  its packages and the links to them. So the names of the folders
+  between that one and a package are in the image, and that folder's
+  own name and what is above it aren't. The setup puts the user's
+  name, the computer's name, the environment, the config and the time
+  of the run in none of these. What is inside the files is copied as
+  it is. So the same files give the same image on any computer, and a
+  run with nothing changed uploads nothing and starts no revision.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
   @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: older images`: the setup marks each image it uploads
-  as its own, and deletes only those. It keeps two: the one the
-  service runs now, and the one of the last run with another image
-  that passed every check, code `6` included, so that one can be run
-  again with `--image`. The mark and which image last passed are kept
-  in the image repository, so `--adopt` finds them there. The others
-  are deleted before an upload and once a run has passed every check.
-  The repository is made on every run, with `--image` too, and an
-  image from another place is neither marked nor kept. When
-  `google.region` changes, the old region's repository is deleted
-  last, once every check has passed, unless it holds an image that
-  isn't the setup's, and no earlier image can be run again. The images
-  Artifact Registry holds for anything else are never deleted, but
-  they count: a run is refused, with code `3` and the sizes, if what
-  every repository in the project stores, as Google reports it
-  (nothing where Artifact Registry isn't on yet), plus what this run
-  would add, less what it would delete first, passes 0.5 GB. Google
-  gives that allowance once for all projects on the billing account,
-  and the setup counts only this one. So images in another project on
-  the same account can cost money without a word from the setup.
+  as its own, and deletes only those, and only under this service's
+  name. It never uploads, marks or deletes anything under another
+  service's. It keeps two: the one the service runs now, and the one
+  of the last run with another image that passed every check, code `6`
+  included, so that one can be run again with `--image`. The mark and
+  which image last passed are kept in the image repository, so
+  `--adopt` finds them there. The others are deleted before an upload
+  and once a run has passed every check. The repository is made on any
+  run that finds none, with `--image` too. One that is already there
+  is used without `--adopt`, since another service's run may have made
+  it: its settings are written as above, and no run deletes it. An
+  image from another place is neither marked nor kept. The repository
+  `<service.name>-images`, which an earlier version of the setup made
+  for this service alone, is deleted last, once every check has
+  passed, unless it holds an image that isn't the setup's or the one
+  the service runs now. No image in it can be run again after that.
+  The images Artifact Registry holds for anything else are never
+  deleted, but they count in what a run costs.
   @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: the service's account`: an identity for this service
-  alone, with no role on the project. It may read the two database
-  addresses and nothing else, so not the script's credential.
+  alone, never the Compute Engine default one, with no role on the
+  project and no access to the image repository. It may read the
+  login's address and nothing else, so not the script's credential.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
-- `Google Cloud: the Cloud Run service`: the image by digest, in
-  production mode, open to unauthenticated requests, because the
-  service checks tokens itself. No instance when idle and one at most,
-  with 1 vCPU and 512 MiB, paid for only during requests, 80 requests
-  at a time and 60 seconds for each. It gets these settings, each in
-  the variable the description gives for it: `databaseUrl`, the pooled
-  address; `directDatabaseUrl`, the direct one; `publicAddress`, the
-  address; `trustedIssuers`, a JSON list of one `TrustedIssuer` of
+- `Google Cloud: the Cloud Run service`: the image by the digest of
+  what this run uploaded, found there already or was given with
+  `--image`, run as the service's account, in production mode, open to
+  unauthenticated requests, because the service checks tokens itself.
+  No instance when idle and one at most, with 1 vCPU and 512 MiB, paid
+  for only during requests, 80 requests at a time and 60 seconds for
+  each. It gets these settings, each in the variable the description
+  gives for it: `databaseUrl`, the login's address;
+  `directDatabaseUrl`, the same one again, only for a service whose
+  description asks for it; `publicAddress`, the address;
+  `trustedIssuers`, a JSON list of one `TrustedIssuer` of
   jwt-tenant-auth's contract, with the issuer, its keys' address and
   the namespace; and, only while the admin UI is on, `signInApp`, a
   JSON object of `issuer`, the same string as there, and `clientId`,
   the admin UI's app's. It gets no port setting, so the service
   answers HTTP/1.1 on the port Cloud Run gives it, and a client that
-  needs HTTP/2, such as native gRPC, can't call it. The two database
-  addresses are read from Secret Manager and the others are plain
-  values. With a custom domain, a Cloud Run domain mapping too.
+  needs HTTP/2, such as native gRPC, can't call it. The login's
+  address is read from Secret Manager and the others are plain values.
+  With a custom domain, a Cloud Run domain mapping too.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Google Cloud: closing the service`: the Cloud Run service is set to
   take no traffic from the internet, and the run ends with code `5`,
@@ -1105,23 +1180,26 @@ run, as code `3` says.
   because a check couldn't run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Google Cloud: the spend cap`: one monthly cap on Cloud Run for the
-  project, of `google.spend-cap`, shared by every service in it.
-  Google compares it with estimated list prices, without credits or
-  the free allowance, so the default trips well before that allowance
-  is used up. Anyone can trip it with traffic, and then no service in
-  the project answers until the next month. The setup never raises a
-  cap or lifts one that has tripped, so after the first run the owner
-  raises it in Google's console and `google.spend-cap` with it, and
-  nothing it makes has a billing or budget permission. An equal or
-  lower cap is left as it is, and a higher one is refused. The setup
-  can't see that a cap has tripped. When the service doesn't answer,
-  stderr says that may be why, and where in the console to look. No
-  account, function or trigger that can unlink billing is made. What
-  can still be charged for: use between passing the cap and Google
-  acting on it; network traffic out past the free 1 GiB, which Google
-  doesn't say the cap counts; and reads of the two database addresses,
-  one each every time an instance starts, past the free 10,000 a
-  month.
+  project, shared by every service in it, of 5 in the billing
+  account's currency. A run sets it when there is none or it is lower.
+  It never sets a higher one, and leaves one that the owner has set
+  higher, which stdout then says. Google lets nobody change a cap
+  while it is stopping use, so a lower one that has tripped stays as
+  it is until the first run in a later month, and stdout says that
+  too. Google compares the cap with estimated list prices, without
+  credits or the free allowance, so it can trip while all the use was
+  still free. Anyone can trip it with traffic, and then no service in
+  the project answers until the next month. The setup never lifts a
+  cap that has tripped, and nothing it makes has a billing or budget
+  permission. The setup can't see that a cap has tripped, except when
+  Google refuses to change it. When the service doesn't answer, stderr
+  says that may be why, and where in the console to look. No account,
+  function or trigger that can unlink billing is made. What can still
+  be charged for: use between passing the cap and Google acting on it,
+  for which Google states no limit; network traffic out past the free
+  1 GiB, which Google doesn't say the cap counts; and reads of the
+  login's address, one for each setting that holds it every time an
+  instance starts, past the free 10,000 a month.
   @spec(framework-runtime:requirements.deploy.stays-free)
 - `Google Cloud: the log exclusion`: Cloud Run's request logs aren't
   stored in the project, so a flood of requests can't use up the
@@ -1144,20 +1222,41 @@ run, as code `3` says.
   one the API doesn't have), and registering a client. A scope counts
   as refused when Auth0 gives no token, or one without that scope, and
   any token it gives holds no scope beyond the app's grant, or the
-  check fails. For these it makes a temporary app and API in Auth0. It
-  deletes everything the check made, a registered client too, however
-  the check ends. The `401` to the call with no token has a body of 1
-  KiB at most, or the check fails. It uses at most four of the 1,000
-  machine tokens a month of Auth0's free plan. A check that can't run,
-  as when those are used up, has failed. stdout ends the check with
-  one line for each of these callers, saying what they got and how
-  that is known: the owner, the script, a stranger who signs up, one
-  who uses a social account, one whose account gives the owner's email
-  address, one who registers a client, one whose client shows a
-  description the owner didn't name, another app in the Auth0 tenant,
-  another Google account, and a password account made with the owner's
-  email address. The script, the other app and the registering are
-  tried in this run. The owner and the other Google account are as
+  check fails. The app with no grant is the setup's own Management API
+  app (`AUTH0_CLIENT_ID`). Its refusal counts only if that app's
+  credential got the setup's Management API token from Auth0 in the
+  same run, or the check couldn't run. The setup never makes a grant
+  on a service's API for that app. A token Auth0 gives it for the
+  service is a stranger let in, and is sent nowhere. The call with a
+  token for another API is made when `state-dir` holds no pass of it
+  for this service's issuer, audience and token-check hash, when
+  `apply` is run with `--check-other-api`, or with `--image`, since
+  the setup can't see what is in that image. Every other refusal is
+  tried on every `apply`. For that call alone it makes a temporary app
+  and API in Auth0. The token-check hash is one SHA-256 over npm's
+  records of what it installed that the image is made from, and every
+  file of jwt-tenant-auth and service-surfaces-host as they go into
+  the image, each by its path and content, sorted by path. A pass is
+  recorded in `state-dir` with its date, the issuer, the audience and
+  that hash, though not with `--image`. A call that failed or couldn't
+  run records nothing. The setup sends the service no token but the
+  script's and the temporary app's. It deletes everything the check
+  made, a registered client too, however the check ends. The `401` to
+  the call with no token has a body of 1 KiB at most, or the check
+  fails. It uses at most four of the 1,000 machine tokens a month of
+  Auth0's free plan. A check that can't run, as when those are used
+  up, has failed. stdout ends the check with one line for each of
+  these callers, saying what they got and how that is known: the
+  owner, the script, a stranger who signs up, one who uses a social
+  account, one whose account gives the owner's email address, one who
+  registers a client, one whose client shows a description the owner
+  didn't name, another app in the Auth0 tenant, another Google
+  account, and a password account made with the owner's email address.
+  The script, the app with no grant and the registering are tried in
+  this run. The token for another API is tried in this run, or stdout
+  says that it wasn't, gives the date it last passed, and names
+  `--check-other-api`. A run that skips it for a recorded pass hasn't
+  failed. The owner and the other Google account are as
   `confirm-sign-in` last found them, or not tried yet. The rest follow
   from the settings read back, and stdout says that they weren't
   tried. For a client nobody named that is on purpose, because Auth0
@@ -1341,8 +1440,8 @@ client this service has an accepted description of, and
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step, and so may a named client, with `confirm-client`. A named client that must be accepted may be without access, which stdout says near its top. `confirm-client`: the client is proven, or was already, and then nobody is asked anything. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a client is named and `service.is-membership-service` isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a spend cap or a plan isn't as it has to be; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; a secret or image would go past a free allowance (Artifact Registry's is 0.5 GB, of which only this project's images are counted); the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
-| `4` | A migration failed, a schema the description names isn't there after the migrations, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app or the admin UI's app has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its app, its grant or what the stub was told of them is still there, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role on the project. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting or a plan isn't as it has to be; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; the run would add more than 5 US dollars a month to the bill, as What a run costs says, and the owner didn't type `yes`; the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back, the image repository all services share aside; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `4` | A migration failed, a schema the description names isn't there after the migrations, the database takes too few connections, as Reads says, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app or the admin UI's app has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its app, its grant or what the stub was told of them is still there, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role or access that Reads says it can't have, the service runs as another account, the image repository's access list has a member, or the login's address isn't the direct one. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
