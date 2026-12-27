@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-24",
+  "rated": "2026-12-26",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -110,13 +110,13 @@
     "arguments-and-options.--image <ref>": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "The reviewer kept the option for outside images; optional, the default, earlier images and code 2 are added"
+          "why": "The option for outside images was agreed; optional, the default, earlier images, the allowed places and code 2 are added"
         },
         "uncertainty": {
           "value": "medium",
-          "why": "Offers running an earlier image with today's migrations and description, and gives no way to look up that image's digest later"
+          "why": "Offers running an earlier image with today's migrations and description, and still gives no way to find that image's digest later"
         },
         "impact": {
           "value": "medium",
@@ -170,7 +170,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "Security agreed to the remakes and a missing database is refused; clients registered by address are only pointed to, under Writes"
+          "why": "Remaking both credentials follows from taking a service back, and clients registered by address are pointed to under Writes"
         },
         "impact": {
           "value": "low",
@@ -191,7 +191,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: what a region change deletes; the owner's choice of a new API is the plan's, and confirming clients again follows security's rule on new grants"
+          "why": "Added: confirming named clients again; choosing a new API is the plan's"
         },
         "uncertainty": {
           "value": "low",
@@ -521,31 +521,6 @@
       "route": "reviewer",
       "step": 4
     },
-    "reads.google.spend-cap": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision on the amount is recorded; the quote on the cap entry accepts a cap, not a figure"
-        },
-        "uncertainty": {
-          "value": "medium",
-          "why": "The default of 1 has no source and trips well before the free allowance is used up"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "Takes every service in the project offline for the rest of the month; the amount is a config value"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "Trading availability against cost is a product decision"
-        }
-      },
-      "specialist": null,
-      "level": "review",
-      "route": "reviewer",
-      "step": 3
-    },
     "reads.neon.organization": {
       "factors": {
         "decided": {
@@ -869,7 +844,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "adminUi's two shapes come from the approved host contract"
+          "why": "The shapes come from the approved host contract, and the one optional setting follows from there being one database address"
         },
         "impact": {
           "value": "low",
@@ -1024,7 +999,7 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
+          "date": "2026-12-26",
           "why": "Restates the recorded read-back"
         },
         "uncertainty": {
@@ -1032,8 +1007,8 @@
           "why": "Decided by security"
         },
         "impact": {
-          "value": "medium",
-          "why": "A role on the project could reach the spend cap"
+          "value": "high",
+          "why": "A broad identity reaches other services"
         },
         "leverage": {
           "value": "low",
@@ -1045,22 +1020,101 @@
       "route": "reviewer",
       "step": 1
     },
-    "reads.the login's two addresses": {
+    "reads.the image repository's access list": {
       "factors": {
         "decided": {
           "value": "partly",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Adds closing the connections before the run ends, and giving an address only to a child that needs it"
+          "date": "2026-12-26",
+          "why": "The read-back and the failure are security's; where in the run it happens is added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The additions are stricter, and the child rule is the one security set for the script's credential"
+          "why": "Checking before anything is uploaded is the natural place, and the outcome is stated"
         },
         "impact": {
           "value": "medium",
-          "why": "The addresses hold the service's database password"
+          "why": "An extra member could read or replace images"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.what the project is charged for": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Added: what is read to work out the cost, and code 1 before any change when it can't be read"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "It reads the two things that are charged while idle, and an unreadable one stops the run safely"
+        },
+        "impact": {
+          "value": "low",
+          "why": "What is counted is easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Behind the cost the owner is told, but mechanics"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the database's connection limit": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided the limit must hold; the count, when it is read and code 4 are the drafter's"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The count is broken down part by part and rests on the host contract's ceiling"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Too low a count would let a full database fail calls; the number is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided this item, and the added count is arithmetic"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the login's address": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided the one address and its handling; closing the connection and which child gets it are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The additions are stricter than what was decided"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "The address holds the service's database password"
         },
         "leverage": {
           "value": "low",
@@ -1104,7 +1158,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The lines on clients to accept, other third-party apps, open connections and the image are security's; the rest, the app count included, is added"
+          "why": "Some lines are security's or the plan's; the rest, the app count included, is added"
         },
         "uncertainty": {
           "value": "low",
@@ -1149,6 +1203,31 @@
       "route": "reviewer",
       "step": 4
     },
+    "writes.what a run costs": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "That a run says the added and total cost and stops past 5 dollars is the plan's; what is counted, fixed prices and the typed yes are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Counting only idle charges and only this project is stated openly, with what use can add beside it"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A wrong total misleads about money, though the cap still limits use and the figures are easy to change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What the owner is told about cost and when a run stops to ask is functionality and usability"
+        }
+      },
+      "specialist": null,
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
     "writes.<config>": {
       "factors": {
         "decided": {
@@ -1179,11 +1258,11 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: which files it holds; taking the last apply away (F1-R6) and keeping the named clients' addresses are security's"
+          "why": "Added: which files it holds; what a way in takes away and the kept client addresses are security's"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The files are listed, the kept addresses match security's text, and no credential in state follows C2 and C3"
+          "why": "The files are listed, the recorded pass included, and none holds a credential"
         },
         "impact": {
           "value": "medium",
@@ -1191,7 +1270,7 @@
         },
         "leverage": {
           "value": "low",
-          "why": "Which files hold the state is mechanics, and keeping credentials out is security's"
+          "why": "Which files hold the state is mechanics"
         }
       },
       "specialist": null,
@@ -1468,11 +1547,11 @@
         "decided": {
           "value": "no",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Recorded as the agent's own"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The plan gives the project and the owning role, and conditions C1 and D3 cover the password and endpoint"
+          "why": "The plan gives the project and the owning role, and using the direct address is settled"
         },
         "impact": {
           "value": "high",
@@ -1573,14 +1652,12 @@
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "told",
-          "quote": "thats all fine (to: three secrets per service, so the free plans fit two services)",
-          "date": "2026-12-22",
-          "why": "Adds how the addresses are written, what counts as no longer working, remaking on --adopt, and ending open sessions"
+          "origin": "own",
+          "why": "Added: how the address is written, when a credential is remade and how, and that further secrets are charged; the old pooled one is security's"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Only a refused credential, a missing one, --remake or --adopt triggers a remake, and security agreed to the last"
+          "why": "Each added case has a stated outcome, and charging follows the plan's cost rule"
         },
         "impact": {
           "value": "medium",
@@ -1588,7 +1665,7 @@
         },
         "leverage": {
           "value": "low",
-          "why": "The address form follows the host contract; the rest is mechanics"
+          "why": "Mostly credential mechanics; the cost side is under what a run costs"
         }
       },
       "specialist": null,
@@ -1602,8 +1679,8 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-10",
-          "why": "Restates the recorded decision, naming the secrets it may read"
+          "date": "2026-12-26",
+          "why": "Restates the recorded decision, naming the one secret it may read"
         },
         "uncertainty": {
           "value": "low",
@@ -1627,28 +1704,26 @@
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "told",
-          "quote": "oh right i remember re http2 yes thats all fine (to: leave HTTP/2, and so native gRPC, off until there is a gRPC client)",
-          "date": "2026-12-22",
-          "why": "Only HTTP/2 was settled; the size and request limits, the fixed list of settings and nothing more are added"
+          "origin": "own",
+          "why": "HTTP/1.1, no extra settings, the size and one instance were agreed; the request count and time limits and one address in two settings are added"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "No way to give a service a setting of its own, with no reason stated; the limits on size, requests and time have no source"
+          "value": "low",
+          "why": "The added limits are ordinary values, and the rest was agreed"
         },
         "impact": {
           "value": "medium",
-          "why": "Changeable later, but decides which services the setup can put online"
+          "why": "Decides what load and which services the setup can host, and can be changed later"
         },
         "leverage": {
           "value": "high",
-          "why": "What a hosted service can be given, and how much it can handle, is functionality"
+          "why": "How much a hosted service can handle is functionality"
         }
       },
       "specialist": null,
-      "level": "review",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 3
+      "step": 4
     },
     "writes.Google Cloud: closing the service": {
       "factors": {
@@ -1681,18 +1756,16 @@
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "told",
-          "quote": "thats all fine (to: accept the spend cap alone, though it is not instant and may not cover network traffic)",
-          "date": "2026-12-22",
-          "why": "The cap alone was accepted; raising it by hand at Google, refusing a higher one and the message about a tripped cap are added"
+          "origin": "own",
+          "why": "The cap and its never being raised are settled; no setting, the billing currency, a higher cap left and a tripped one are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Never raising a cap is in the plan and D8, and the manual route is now stated"
+          "why": "The fixed amount is the plan's, and the cases of a higher and a tripped cap each have a stated outcome"
         },
         "impact": {
           "value": "medium",
-          "why": "Raising the cap takes two manual changes, and a tripped cap shows only as a possible cause"
+          "why": "A tripped cap takes every service offline, and the amount is in the account's currency with no setting"
         },
         "leverage": {
           "value": "high",
@@ -1762,12 +1835,12 @@
           "value": "partly",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "The call rules are decided and untried strangers are read back (O3); the list of callers and how each is reported is added"
+          "date": "2026-12-26",
+          "why": "Security decided the calls and when the occasional one is made; the list of callers and how each is reported is added"
         },
         "uncertainty": {
           "value": "medium",
-          "why": "Several callers get an inferred result, not a tried one, and this item has drawn a miss for covering fewer callers than expected"
+          "why": "Several callers get an inferred or earlier result, and this item has drawn a miss for covering fewer callers than expected"
         },
         "impact": {
           "value": "high",
@@ -1922,7 +1995,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: how apps are counted against the free plan, beside the earlier list; the refusals over named clients and Rules are security's"
+          "why": "Added: how apps are counted against the free plan; the cost refusal is the plan's and the named client ones security's"
         },
         "uncertainty": {
           "value": "medium",
@@ -1945,9 +2018,9 @@
     "exit-codes.4": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "Added: a database taking too few connections counts here"
         },
         "uncertainty": {
           "value": "low",
@@ -1972,12 +2045,13 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "date": "2026-12-23",
-          "why": "a check that couldn't run leaves the service running, one that found a way in closes it (F1), stray app addresses, origins and grant types included; T2 to T7 and S15 for named clients"
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided what fails a check and what closes the service, the Google Cloud read-backs included"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "Not said whether a plain apply ends with 0 or 5 while a client that failed its check is still named"
+          "value": "low",
+          "why": "A client that must be accepted and has no access is now said not to fail the run"
         },
         "impact": {
           "value": "medium",
@@ -2150,13 +2224,13 @@
     "writes.Google Cloud: the image": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "Recorded as the agent's own; the reviewer agreed where and how it is built, the image's details are added"
+          "why": "Where and how it is built was agreed; the image details, the shared repository's name and location are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The details follow from the agreed build and keep an unchanged rerun unchanged"
+          "why": "One shared private repository and a location that serves every allowed region follow from the choices around it"
         },
         "impact": {
           "value": "medium",
@@ -2178,19 +2252,19 @@
           "value": "partly",
           "origin": "built-on",
           "on": "finding:image-allowance-measure-unstated",
-          "why": "The 0.5 GB refusal is decided; the mark, deletion timing, region cleanup and the other-project billing note are added"
+          "why": "Added: two kept, only the setup's deleted, the mark, deletion timing and removing the earlier per-service repository"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added rules carry out the agreed ones and say what is lost and which images are not counted"
+          "why": "The added rules carry out the agreed ones and say which images can no longer be run"
         },
         "impact": {
           "value": "medium",
-          "why": "Deleted images cannot be brought back, and other projects can cause charges; both can be changed or rebuilt later"
+          "why": "Deleted images cannot be brought back, though they can be built again from code"
         },
         "leverage": {
           "value": "high",
-          "why": "When images are deleted and what can cost money are things the owner gets, so functionality"
+          "why": "Which releases the owner can still go back to is functionality"
         }
       },
       "specialist": null,
@@ -2273,6 +2347,33 @@
       "level": "skip",
       "route": "reviewer",
       "step": 1
+    },
+    "arguments-and-options.--check-other-api": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided there is an option that repeats the call; the name is the drafter's"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "One switch for one call, stated the same way under the check itself"
+        },
+        "impact": {
+          "value": "low",
+          "why": "An option name is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area, and security decides alone"
+        }
+      },
+      "specialist": null,
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "reads.service.named-clients": {
       "factors": {
