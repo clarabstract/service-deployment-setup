@@ -86,7 +86,9 @@ The owner sees to these, which the setup doesn't do:
   the owner's Google account and the second one `confirm-sign-in`
   asks for: it is published, or both are listed as test users.
 - An image given with `--image` fits the description, the schema and
-  the migrations in `service.folder`.
+  the migrations in `service.folder`. One made before the service had
+  one database address doesn't: it needs a second, which it no longer
+  gets, so it doesn't start and the run ends with code `4`.
 - OpenTofu 1.11 or later is on the `PATH` as `tofu`.
 
 ## Arguments and options
@@ -274,14 +276,14 @@ after the first run, as code `3` says.
   describes it. The setup trusts nothing in it to be right. Nothing
   here is asked of the owner. The run ends with code `2` if the entry
   can't be imported or has no such export, if `describeDeployment`
-  throws, if any of the description is missing, if `audiencePath`
-  isn't `/mcp`, if `adminUi` is neither `null` nor gives the
-  `signInReturnPath` `/admin/`, if one of the settings under Google
-  Cloud: the Cloud Run service isn't there, `directDatabaseUrl` aside,
-  if the service requires a setting besides them, or if it names the
-  schema `service_deployment_setup`. The service has its admin UI on
-  when `adminUi` isn't `null`, and nothing in the config says so
-  again.
+  throws, if any of the description is missing, if
+  `maxDatabaseConnections` isn't a whole number of at least 1, if
+  `audiencePath` isn't `/mcp`, if `adminUi` is neither `null` nor
+  gives the `signInReturnPath` `/admin/`, if one of the settings under
+  Google Cloud: the Cloud Run service isn't there, if the service
+  requires a setting besides them, or if it names the schema
+  `service_deployment_setup`. The service has its admin UI on when
+  `adminUi` isn't `null`, and nothing in the config says so again.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the service's files`: for the image, unless `--image` is given.
   From `service.folder`, the files npm would publish. Nothing is
@@ -457,11 +459,11 @@ after the first run, as code `3` says.
 - `the database's connection limit`: on every `apply`, in step 5,
   before a migration runs, from the database itself: how many
   connections it takes, less those it keeps for its superuser. That
-  has to be more than 23: 10 for each instance, the most that
-  service-surfaces-host's contract lets a service hold, for two
-  instances while a new revision takes over, one for the new one's
-  startup check, and two for the setup. Otherwise the run ends with
-  code `4` and no migration runs.
+  has to be more than twice the description's
+  `maxDatabaseConnections`, the most that one instance holds, plus two
+  for the setup: there are two instances while a new revision takes
+  over. At 10 for each instance that is more than 22. Otherwise the
+  run ends with code `4` and no migration runs.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the login's address`: from Secret Manager, on every `apply`, to try
   whether it still works and to see that it is the direct address of
@@ -1032,12 +1034,12 @@ after the first run, as code `3` says.
   kept as the login's address. The pooled address it stored beside
   that has the same login and password, so no new password is made for
   it. Any run deletes it once the revision that serves doesn't read
-  it, and stdout then says that earlier revisions can no longer start.
-  It names `--image` as the way back only if an earlier image of this
-  service will still be there when the run has ended. Otherwise it
-  says that there is no way back until a later run with another image
-  has passed every check. Until the pooled address is deleted, stdout
-  says that it is still stored and which revision reads it.
+  it, and stdout then says that no earlier revision can start any
+  more, nor any image made before the service had one address, with
+  `--image` either, and that there is no way back until a later run
+  with another image has passed every check. Until the pooled address
+  is deleted, stdout says that it is still stored and which revision
+  reads it.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `Google Cloud: the image`: put together on the owner's computer,
   with no Docker and no build service: the base image, the service's
@@ -1100,10 +1102,8 @@ after the first run, as code `3` says.
   No instance when idle and one at most, with 1 vCPU and 512 MiB, paid
   for only during requests, 80 requests at a time and 60 seconds for
   each. It gets these settings, each in the variable the description
-  gives for it: `databaseUrl`, the login's address;
-  `directDatabaseUrl`, the same one again, only for a service whose
-  description asks for it; `publicAddress`, the address;
-  `trustedIssuers`, a JSON list of one `TrustedIssuer` of
+  gives for it: `databaseUrl`, the login's address; `publicAddress`,
+  the address; `trustedIssuers`, a JSON list of one `TrustedIssuer` of
   jwt-tenant-auth's contract, with the issuer, its keys' address and
   the namespace; and, only while the admin UI is on, `signInApp`, a
   JSON object of `issuer`, the same string as there, and `clientId`,

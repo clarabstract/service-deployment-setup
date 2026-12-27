@@ -38,49 +38,22 @@ export {
  * runner's `ServiceDefinition`, and what only the host needs. Nothing
  * in it depends on where the service runs.
  *
- * @spec(partly: "framework-runtime:requirements.graphql.registered-documents-only")
  * @spec(partly: "framework-runtime:requirements.admin.generated-from-contract")
- * Running and refusing documents is graphql-surface's. What the
- * admin UI serves is admin-ui-surface's, and the page is
+ * What the admin UI serves is admin-ui-surface's, and the page is
  * graphql-admin-ui's.
  */
 export interface HostedServiceDefinition extends ServiceDefinition {
   /**
-   * The documents the GraphQL surface runs, by the ID a request gives
-   * to name one. The same documents go to the runner's `documents`,
-   * so `startService` checks each one as `execute` would before any
-   * port opens, whether or not GraphQL is on. One the runner would
-   * refuse stops it with a `ServiceDefinitionError` that lists
-   * `document_refused`, naming the document, rather than failing on
-   * every call.
-   *
-   * While the admin UI is on, GraphQL has one more document for each
-   * operation: exactly what admin-ui-surface's `adminDocuments`
-   * gives. Their IDs start with `admin-ui:`, and a document here
-   * whose ID does too stops `startService` with an
-   * `AdminUiSetupError`. While it is off, none of them is there and
-   * no ID is kept.
-   *
-   * Outside development mode these are the only ones it runs: a
-   * request that sends a document's text instead, introspection
-   * included, is refused as bad input. So in production, with no
-   * `documents` and the admin UI off, a service answers no operation
-   * over GraphQL, though it starts, and its other surfaces serve
-   * every operation all the same. In development mode a request may
-   * also send any text.
-   *
-   * How a request names a document is the GraphQL surface's.
-   * Default: none.
-   */
-  readonly documents?: { readonly [id: string]: string };
-  /**
    * `false` switches a surface off for this service. Default: every
    * surface is on. At least one has to stay on.
    *
-   * The addresses of a surface that is off are answered like any
-   * other path nothing serves. With `mcp` off the login discovery
-   * document isn't served either. The audience stays the same, so
-   * that tokens issued before the switch still work.
+   * At the addresses of a surface that is off, a caller gets the 404
+   * of any path nothing serves. A request without a valid token is
+   * refused there exactly as if the surface were on. With `mcp` off
+   * the login discovery document isn't served: its path then needs a
+   * token like any other, so anyone can tell that MCP is off, as
+   * `RunningService` says. The audience stays the same, so that
+   * tokens issued before the switch still work.
    */
   readonly surfaces?: { readonly [S in Surface]?: boolean };
   /**
@@ -91,8 +64,10 @@ export interface HostedServiceDefinition extends ServiceDefinition {
    * It isn't one of the `surfaces`, so it doesn't count as the one
    * that has to stay on. Its page comes with this package, and there
    * is nothing else to give for it here. In production it needs
-   * `ServiceSettings.signInApp`. While it is off, its addresses are
-   * answered like any other path nothing serves.
+   * `ServiceSettings.signInApp`. While it is off, all its addresses
+   * need a token, and are then answered as those of a surface that is
+   * off. So anyone can tell whether the admin UI is on, as
+   * `RunningService` says.
    */
   readonly adminUi?: boolean;
   /**
@@ -107,9 +82,9 @@ export interface HostedServiceDefinition extends ServiceDefinition {
   /**
    * The service descriptor that `buf generate` wrote from the
    * protobuf contract generated from this schema. Needed while the
-   * Connect surface is on, and ignored while it is off. Its type name
-   * can't be `api` while REST is on, or `admin` while the admin UI is
-   * on, because their paths would be the same.
+   * Connect surface is on, and ignored, its name included, while it
+   * is off. Its type name can't be `api` or `admin`, even with REST
+   * or the admin UI off, because those paths are theirs.
    */
   readonly connectService?: DescService;
 }
@@ -136,40 +111,36 @@ export interface HostedService extends HostedServiceDefinition {
  */
 export interface ServiceSettings {
   /**
-   * A `postgres://` or `postgresql://` URL, which mean the same, for
-   * the pool that every operation uses, at most 10 connections, with
-   * the service's own login: one that owns no tables. It may go
-   * through a pooler.
-   */
-  readonly databaseUrl: string;
-  /**
-   * A URL in the same form, for the same login and the same database,
-   * that goes round any pooler. The startup check runs on one
-   * connection to it, which is used for nothing else and is closed
-   * before any port opens. Always needed. Where there is no pooler,
-   * give the same URL as `databaseUrl`.
+   * The service's one database address: a `postgres://` or
+   * `postgresql://` URL, which mean the same, with the service's own
+   * login, one that owns no tables. One pool of at most 10
+   * connections to it runs the startup check and every operation.
    *
-   * In production mode, this URL and `databaseUrl` both have to say
-   * `sslmode=verify-full`, so that the server's certificate is
-   * checked against Node's bundled certificate authorities, unless
-   * the host is a loopback IP address. A hosting provider's own URL
-   * often says less, such as `sslmode=require`. It is then refused,
-   * so a setup has to change that part.
+   * It has to reach Postgres itself and not a connection pooler such
+   * as PgBouncer. Nothing here can tell the two apart, so whoever
+   * sets it sees to that.
+   *
+   * In production mode it has to say `sslmode=verify-full`, so that
+   * the server's certificate is checked against Node's bundled
+   * certificate authorities, unless the host is a loopback IP
+   * address. A hosting provider's own URL often says less, such as
+   * `sslmode=require`. It is then refused, so a setup has to change
+   * that part.
    *
    * In production, the service doesn't start against a remote
    * database if Node trusts any authority beyond its bundled list,
    * however that was added.
    *
-   * The host parses each of the two URLs once and gives the driver
-   * the parsed settings, never the text. In every mode a URL is
-   * refused if `sslmode` appears other than exactly once, if it names
-   * more than one host (in the authority or in a `host` or `hostaddr`
+   * The host parses the URL once and gives the driver the parsed
+   * settings, never the text. In every mode a URL is refused if
+   * `sslmode` appears other than exactly once, if it names more than
+   * one host (in the authority or in a `host` or `hostaddr`
    * parameter), or if it has a query parameter other than `sslmode`,
    * `channel_binding` and `application_name`, so `sslrootcert` is
    * refused too. The loopback exception goes by the one host the
    * driver connects to.
    */
-  readonly directDatabaseUrl: string;
+  readonly databaseUrl: string;
   /**
    * Where callers reach the service, such as
    * `https://wishlist.example.org`: an https origin, with no path but
@@ -195,7 +166,10 @@ export interface ServiceSettings {
   readonly publicAddress: string;
   /**
    * The issuers whose tokens are accepted, at least one, under the
-   * rules of jwt-tenant-auth's `TokenCheckSettings`.
+   * rules of jwt-tenant-auth's `TokenCheckSettings`. While `mcp` is
+   * on, the login discovery document that lists them, as the bytes of
+   * the body sent, has to be at most 2048 bytes, in every mode. More
+   * or longer issuers than that are refused.
    */
   readonly trustedIssuers: readonly TrustedIssuer[];
   /**
@@ -206,7 +180,9 @@ export interface ServiceSettings {
    *
    * While the admin UI is on, the service doesn't start in production
    * without it, and one that breaks a rule stops it in every mode.
-   * Ignored, and not checked, while the admin UI is off.
+   * So does one whose sign-in details, as the bytes of the body sent,
+   * are over 2048 bytes. Ignored, and not checked, while the admin UI
+   * is off.
    */
   readonly signInApp?: SignInApp;
   /**
@@ -226,7 +202,7 @@ export interface ServiceSettings {
    */
   readonly http2Port?: number;
   /**
-   * The most bytes a surface will take of one request's body, whether
+   * The most bytes the service takes of one request's body, whether
    * or not the request says how long it is. A whole number, at least
    * 1. Default: 1048576 (1 MiB).
    *
@@ -247,10 +223,7 @@ export interface ServiceSettings {
   /**
    * Exactly `development` or `test` names that mode. Anything else,
    * another case or no value included, is production. One mode goes
-   * to the token check, to every surface and to the admin UI. Only in
-   * development mode does GraphQL run documents other than the ones
-   * `HostedServiceDefinition.documents` says it has; test mode is as
-   * strict as production there.
+   * to the token check, to every surface and to the admin UI.
    *
    * In development and test mode the service listens on `127.0.0.1`
    * only, and in production mode on every address. Since both ports
@@ -282,7 +255,6 @@ export interface ServiceSettings {
  * | Variable | Setting | Value |
  * | --- | --- | --- |
  * | `DATABASE_URL` | `databaseUrl` | as is |
- * | `DIRECT_DATABASE_URL` | `directDatabaseUrl` | as is |
  * | `PUBLIC_ADDRESS` | `publicAddress` | as is |
  * | `TRUSTED_ISSUERS` | `trustedIssuers` | a JSON list |
  * | `HTTP1_PORT` | `http1Port` | digits |
@@ -291,7 +263,7 @@ export interface ServiceSettings {
  * | `REQUEST_TIMEOUT_SECONDS` | `requestTimeoutSeconds` | digits |
  * | `SIGN_IN_APP` | `signInApp` | a JSON object |
  *
- * The first four are required. `SIGN_IN_APP` is needed too by a
+ * The first three are required. `SIGN_IN_APP` is needed too by a
  * service whose admin UI is on, but this function isn't told the
  * service, so it is `startService` that refuses without it. It looks
  * like this:
@@ -342,7 +314,7 @@ export interface SettingDescription {
   readonly required: boolean;
   /**
    * Whether its value holds a credential, and so belongs in a secret
-   * store: true for the two database URLs and false for the rest.
+   * store: true for the database URL and false for the rest.
    */
   readonly secret: boolean;
 }
@@ -406,6 +378,13 @@ export interface DeploymentDescription {
    * runner. They aren't checked here.
    */
   readonly schemas: readonly string[];
+  /**
+   * The most database connections one copy of the service holds at
+   * once, from its start to its stop: 10. So a setup can see to it
+   * that this times the most copies it allows, plus the login that
+   * runs the migrations, stays under the database's own limit.
+   */
+  readonly maxDatabaseConnections: number;
   /**
    * Every setting `settingsFromEnvironment` reads, in the order of
    * its table. `PORT` isn't listed, since the platform sets it and a
@@ -488,7 +467,7 @@ export declare class ServiceConfigurationError extends Error {
  * 1. The settings and the host's part of the definition are checked,
  *    types included, because they may come from JSON.
  * 2. The runner checks the definition and the handlers, and then the
- *    database, on one connection to `directDatabaseUrl`. This happens
+ *    database, on the pool the handlers will use. This happens
  *    whichever surfaces are off.
  * 3. Each surface that is on is set up, and then the admin UI if it
  *    is on.
@@ -519,29 +498,32 @@ export declare class ServiceConfigurationError extends Error {
  *
  * @throws {ServiceConfigurationError} (by rejecting) A setting breaks
  *   a rule that `ServiceSettings` gives, such as no
- *   `directDatabaseUrl` or no port, an issuer breaks a rule of the
+ *   `databaseUrl` or no port, an issuer breaks a rule of the
  *   token check's, or `surfaces`, `adminUi` or `connectService`
  *   breaks a rule that `HostedServiceDefinition` gives. So does a
  *   production service whose admin UI is on and that has no
  *   `signInApp`. That problem's `name` is `signInApp`, and so it is
  *   in every mode for one that isn't an object. For one that breaks a
- *   rule it is `signInApp.issuer` or `signInApp.clientId`.
+ *   rule it is `signInApp.issuer` or `signInApp.clientId`. For
+ *   sign-in details over 2048 bytes it is `signInApp`, and for a
+ *   login discovery document over 2048 bytes, `trustedIssuers`,
+ *   whichever setting made it long. Both are measured in step 1, with
+ *   the service's `name` as given.
  * @throws {ServiceDefinitionError} (by rejecting) The runner's own
  *   error, unchanged: such as operations and handlers that don't
  *   match one to one, with every mismatch named, or `schemas` it
  *   can't use.
  * @throws {StartupCheckError} (by rejecting) The runner's own error,
  *   unchanged: it couldn't vouch for the database, such as when
- *   `directDatabaseUrl` can't be reached, or leads to another
- *   database than `databaseUrl`.
+ *   `databaseUrl` can't be reached, the database is full, or it
+ *   gives no connection within 10 seconds.
  * @throws {TenantWallError} (by rejecting) pg-tenant-guard's own
  *   error, unchanged: a table the wall isn't really on, or a login
  *   that it doesn't hold, named with the reason. This package doesn't
  *   export the class, so tell it by its `name`, `TenantWallError`.
  * @throws {AdminUiSetupError} (by rejecting) admin-ui-surface's own
  *   error, unchanged, when the admin UI is on and can't be set up for
- *   this service, such as when the ID of one of its `documents`
- *   starts with `admin-ui:`. It comes from step 3, so never before
+ *   this service. It comes from step 3, so never before
  *   the database has passed, and is never about `signInApp`. This
  *   package doesn't export the class, so tell it by its `name`,
  *   `AdminUiSetupError`.
@@ -573,9 +555,11 @@ export declare function startService(
  * nothing from the request and no error's message, because either can
  * hold a token or a stored value.
  *
- * Only the failures the host catches, including an error that
- * escaped everything else (see `startService`): the runner and the
- * surfaces log their own.
+ * It is the one form for every surface's failures and the host's
+ * own, including an error that escaped everything else (see
+ * `startService`). Only an operation's failure, which the runner
+ * describes, and a token check's have forms of their own, as
+ * `RunningService` says.
  *
  * @spec(partly: "framework-runtime:requirements.errors.no-internals")
  */
@@ -600,6 +584,43 @@ export interface RequestFailureRecord {
  * the same surfaces with the same token check and the same database
  * pool.
  *
+ * **The token check.** The host checks a request's token once, from
+ * its headers, before it looks at which surface the request is for.
+ * Only the requests under "Served without a token" skip that. No
+ * surface checks a token itself. The host hands it one of three
+ * things: the caller, a valid token's tenants when none is chosen
+ * yet, or a refusal.
+ *
+ * - With a caller, the surface answers.
+ * - With no tenant chosen, MCP and the admin UI's description may
+ *   say which tenants there are, and run nothing. Every other
+ *   surface refuses the request as bad input.
+ * - With a refusal, nothing runs and no body is taken. The answer is
+ *   written in the form that "The form of a refusal" gives for the
+ *   path.
+ *
+ * The admin UI's page files and sign-in details are the one case
+ * where a surface gets a request with none of the three. For a
+ * request under "Served without a token" on the admin UI's paths, the
+ * host runs no token check and calls a separate entry of
+ * admin-ui-surface. That entry is given no caller, token, token check
+ * or description of the service, and can give only the page's files
+ * and the sign-in details. It never reads a body. Asked for anything
+ * else, it answers an internal error. A token sent with such a
+ * request is not checked, not read and not passed on, so the answer
+ * is the same with a good token, a bad one or none. The entry that
+ * gives the description takes one of the three, like every surface's.
+ * No other surface has a second entry.
+ *
+ * The caller is worked out anew for each request, and on HTTP/2 for
+ * each call. It is frozen, and never kept for a connection or an MCP
+ * session. For a tool call that names its tenant, MCP is given a
+ * function that takes the tenant's ID, in the form jwt-tenant-auth
+ * gives, and returns the caller there or a refusal. It is bound to
+ * the request's own token, already checked. It never shows the token
+ * or its claims, and once the request has ended it gives no caller.
+ * A `Tenant-Id` header that names another tenant is bad input.
+ *
  * **Which surface answers.** A request goes to a surface by its path:
  *
  * | Surface | Path |
@@ -617,12 +638,46 @@ export interface RequestFailureRecord {
  * and `//graphql` are served by nothing. Whatever the method, the
  * surface answers, in its own form.
  *
+ * **The form of a refusal.** A refusal of someone without a valid
+ * token never shows whether the path, the surface or the operation
+ * exists, nor whether a surface or the admin UI is off: status,
+ * headers and body are the same either way. Only what is served
+ * without a token shows something, by being there. The login
+ * discovery document is served only while `mcp` is on, and the admin
+ * UI's page and sign-in details only while the admin UI is on, which
+ * also means `graphql` is on. A stranger can tell those two things
+ * about a service's surfaces and nothing else.
+ *
+ * So the form of every refusal by the token check goes by these fixed
+ * rules, the same for every service, and the first that fits applies:
+ *
+ * | Path | Form |
+ * | --- | --- |
+ * | `/graphql`, `/mcp`, `/jsonrpc` | that surface's |
+ * | starts with `/api/` | REST's |
+ * | `/admin`, or starts with `/admin/` | the admin UI's |
+ * | any other `/<one part>/<one part>` | Connect's |
+ * | anything else | the host's, below |
+ *
+ * A part is one or more characters other than `/`. The table holds
+ * even for a path that is routed to a surface, such as `/<type
+ * name>/a/b`, which gets the host's form.
+ *
+ * Within a form, the answer depends only on the kind of refusal, the
+ * request's method and headers and the public address, never on the
+ * rest of the path or on what the service has. Each surface's package
+ * writes its own form from those alone, with no service set up. The
+ * host has it do so at these paths whether that surface is on or off.
+ * A surface that is off gets no request and runs nothing. There, a
+ * valid token with no tenant chosen is refused as bad input and no
+ * tenants are listed.
+ *
  * **The admin UI.** While it is on, `/admin` and every path that
  * starts with `/admin/`, compared in the same way, go to
  * admin-ui-surface, whose `AdminUiSurface` says how each is answered.
- * It is given the service's one token check, audience, mode and
- * logger, the settings' `signInApp`, and the page's built files as
- * graphql-admin-ui ships them. What is said below of the surfaces
+ * It is given the service's audience, mode and logger, the settings'
+ * `signInApp`, and the page's built files as graphql-admin-ui ships
+ * them. It is given no token check. What is said here of the surfaces
  * holds for it too.
  *
  * **The login discovery document.** While `mcp` is on, GET and HEAD
@@ -643,19 +698,45 @@ export interface RequestFailureRecord {
  * ```
  *
  * The servers are the trusted issuers, as written and in the
- * settings' order. The MCP surface is given the document's full
- * address, at the public address, for its challenges. Nothing in it
- * ever comes from the request.
+ * settings' order. The body sent is this JSON in UTF-8, in this
+ * order, with no space between its parts. The MCP surface is given
+ * the document's full address, at the public address, for its
+ * challenges. Nothing in it ever comes from the request.
  *
- * **Served without a token.** Only that document and, while the admin
- * UI is on, its page's files with where and how to sign in. There is
- * no open health check, and the OpenAPI document and the admin UI's
- * description of the service need a token. The page's files are the
- * one answer without a token that isn't small. The 64 MiB rule below
- * bounds them, not the 1 KiB one.
+ * **Served without a token.** Only GET and HEAD of these, which the
+ * host knows by itself. No surface can add to them:
  *
- * **Everything else.** For any other path, and any other method on
- * the discovery document's, the host checks the token itself:
+ * - The login discovery document, while `mcp` is on.
+ * - While the admin UI is on, `/admin/sign-in.json`, which says where
+ *   and how to sign in, and the exact path of each of the page's
+ *   built files.
+ * - While the admin UI is on, `/admin` and every path that starts
+ *   with `/admin/` and has no `.` after its last `/`. This is one
+ *   fixed rule of the host's, the same for every service, and no
+ *   setting, surface or page file changes it. The host applies it
+ *   itself, to the path as sent, before it routes. Each such path
+ *   gets the page's `index.html`: the same bytes and headers whatever
+ *   the path, with nothing of the request in them, whether or not the
+ *   page knows the address. No such path reaches the file system or
+ *   picks between files. So a person can reload the page wherever
+ *   they are in it, and the answer never shows which addresses the
+ *   page has. A path under `/admin/` that needs a token always has a
+ *   `.` after its last `/`, as `/admin/description.json` does, so
+ *   none fits the rule.
+ *
+ * There is no open health check, and the OpenAPI document and the
+ * admin UI's description of the service need a token. How much of the
+ * page's files strangers can fetch is bounded by admin-ui-surface:
+ * one counter for each copy of the service, which counts every answer
+ * that sends a page file without a token, `index.html` at any address
+ * included. A browser that already has a file may be told instead
+ * that it hasn't changed, which sends no file and isn't counted. The
+ * host adds no counter of its own and serves no page file itself.
+ * Nothing else answered without a token has a body over 2 KiB.
+ *
+ * **The host's own answers.** A caller who asks for a path nothing
+ * serves, or for the discovery document's with another method, gets
+ * a 404. The rest of this table is the host's form of a refusal:
  *
  * | Token check | Answer |
  * | --- | --- |
@@ -677,9 +758,12 @@ export interface RequestFailureRecord {
  *
  * **Before the token is checked.** Nothing of a request but its line
  * and headers is parsed or kept, and no `100 Continue` is sent, until
- * a surface has accepted the token. The host itself never reads a
- * body. An answer the host gives to a request that still has a body
- * to send doesn't wait for it: on HTTP/1.1 the connection then closes
+ * the host has accepted the token. After that it takes no more of a
+ * body than `maxRequestBodyBytes`, on every surface, and the surface
+ * refuses a longer one in its own form.
+ *
+ * An answer the host gives to a request that still has a body to
+ * send doesn't wait for it: on HTTP/1.1 the connection then closes
  * and anything sent behind the request is never run, and on HTTP/2
  * only that call ends. A client that is still sending may see the
  * connection close before it can read the answer. HTTP/1.1 requests
@@ -713,21 +797,14 @@ export interface RequestFailureRecord {
  *   answer is written, without waiting for the rest of the request.
  *   When the client doesn't take the answer, the call is reset 5
  *   seconds after the token was refused. The login discovery document
- *   is held to the same, and so are the admin UI's sign-in details.
- * - The admin UI's page files have longer, since a slow line may
- *   need it, on both protocols: 60 seconds from when the answer
- *   began. One not fully taken by then is cut off: on HTTP/2 its
- *   call is reset, and on HTTP/1.1 its connection closes.
- * - One process sends at most 64 MiB of page file bodies in any of
- *   the 10-minute spans that follow one another from its start. A
- *   file counts whole when its answer begins. Once a span's 64 MiB
- *   are reached, each further GET of a page file is answered 503,
- *   with no body and `Retry-After: 600`, until the next span, and
- *   the first such refusal in a span is logged at `warn` by a fixed
- *   code. Sign-in details, the description and every surface aren't
- *   counted and go on. So what strangers can make one process send
- *   in page files is bounded whatever the page's size, at about
- *   9 GiB a day, and so is what unread answers hold in memory.
+ *   is held to the same, and so are the admin UI's sign-in details
+ *   and its page files of at most 1 KiB.
+ * - The admin UI's page files over 1 KiB have longer, since a slow
+ *   line may need it, on both protocols: 60 seconds from when the
+ *   answer began. One not fully taken by then is cut off: on HTTP/2
+ *   its call is reset, and on HTTP/1.1 its connection closes.
+ *   On HTTP/1.1 a smaller one's connection closes too if it isn't
+ *   fully taken by then.
  * - On HTTP/2, one over a limit has its call reset, and the
  *   connection's other calls go on. One connection has at most 100
  *   calls open, and one more is refused in a way that says it can be
@@ -739,6 +816,15 @@ export interface RequestFailureRecord {
  *   closed its side, the service closes it a second later. One whose
  *   client resets more than 1000 calls in a burst, or then more than
  *   33 a second, is closed.
+ *
+ * **A full database.** A call waits at most 10 seconds for a database
+ * connection, whether the database doesn't answer or all 10 of the
+ * pool's are busy, and no longer once the database refuses it. It
+ * then fails as an internal error, in its surface's form, and its
+ * operation never runs. It is logged as an operation's failure is.
+ * The startup check waits no longer than that for its connection
+ * either, and `startService` then rejects. Nobody without a valid
+ * token can make the service ask for a database connection.
  *
  * **Failures.** When a surface fails without answering, the caller
  * gets a 500 with `{"message": "Unexpected error."}`, and one that
@@ -761,11 +847,14 @@ export interface RequestFailureRecord {
  * dropped. A line a dependency writes straight to the console isn't
  * seen, and so isn't cleaned.
  *
- * Leaves to the surfaces: checking the token on their own paths
- * before they read a body, with the token check the host gives them,
- * refusing in their own form, the MCP challenges, holding a body to
- * `maxRequestBodyBytes`, keeping the body of their own 401 within
- * 1 KiB, and answering operations and their failures.
+ * Leaves to the surfaces: writing each its own form of a refusal, the
+ * MCP challenges, stopping decompression at `maxRequestBodyBytes`,
+ * keeping the body of their own 401 within 1 KiB, running GraphQL
+ * documents, and answering operations and their failures. GraphQL
+ * runs any document a caller with a valid token sends, in every mode,
+ * introspection included, so the host registers none and keeps no
+ * document IDs. The runner holds every document to its limits before
+ * it runs, and without a valid token none is parsed.
  *
  * @spec(partly: "framework-runtime:requirements.author.schema-and-handlers")
  * @spec(partly: "framework-runtime:requirements.auth.valid-token")
@@ -773,7 +862,7 @@ export interface RequestFailureRecord {
  * @spec(partly: "framework-runtime:requirements.limits.request-body")
  * @spec(partly: "framework-runtime:requirements.errors.no-internals")
  * @spec(partly: "framework-runtime:requirements.mcp.login-discovery")
- * @spec(partly: "framework-runtime:requirements.graphql.registered-documents-only")
+ * @spec(partly: "framework-runtime:requirements.graphql.any-document-with-a-token")
  * @spec(partly: "framework-runtime:requirements.admin.generated-from-contract")
  */
 export interface RunningService {
