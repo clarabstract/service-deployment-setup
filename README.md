@@ -9,7 +9,8 @@
 > before version 0.5.0, which gives people their access in another way: one
 > membership Action, two shared apps, script keys, Discord and passwords, the
 > runtime's own tables and the move of a service off an earlier version have
-> only run against fakes of the vendors. A mistake here can put a service
+> only run against fakes of the vendors. Two AI models have reviewed 0.5.0, and
+> nobody has reviewed the fixes in 0.5.1. A mistake here can put a service
 > online that lets a stranger in. Details in
 > [AI-DECLARATION.md](AI-DECLARATION.md).
 
@@ -290,6 +291,10 @@ move until step 6 below. Do them in this order:
 
 A token that the stub wrote works for up to an hour more. An image made before the
 move can't be started any more, with `--image` either.
+
+If the move changes the region too, the service in the old region is closed to the
+internet before the new one's entry goes in, and deleted once every check has passed.
+A run that stops in between leaves it closed.
 
 ## What a real run has shown
 
