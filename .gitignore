@@ -10,3 +10,4 @@ dist/
 .tmp/
 .terraform/
 !review/verdicts.yaml
+!review/rated-contract.json
