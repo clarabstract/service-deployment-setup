@@ -192,7 +192,7 @@ export async function look(options: LookOptions): Promise<Look> {
     withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => lookAtGoogle(options, saved, oldRegions, reasons)),
     withCredential('NEON_API_KEY', () => lookAtNeon(options, saved.neon, reasons)),
   ]);
-  if ((skipsConfirmation(settings) || inAuth0.tenant.chatApp?.skip_non_verifiable_callback_uri_confirmation_prompt === true) && !clients.losesAccessForConfirmation) {
+  if ((skipsConfirmation(settings) || inAuth0.tenant.chatApp?.skip_non_verifiable_callback_uri_confirmation_prompt === true) && !clients.losesLoopbackAccess) {
     reasons.push(
       skipsConfirmation(settings) ? `${CONFIRMATION_IS_OFF}. Turn the confirmation on again in Auth0.`
         : `Auth0 is set not to ask for a confirmation when ${CHAT_APP.who} returns to a loopback address (its skip_non_verifiable_callback_uri_confirmation_prompt is on). Turn the confirmation on again in Auth0.`,

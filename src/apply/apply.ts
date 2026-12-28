@@ -250,7 +250,7 @@ class ApplyRun {
       }
       if (!this.#newOneServes) error = await this.#putKeyTableBack(error);
       const more: string[] = [];
-      const stillTaken = this.#keysToGo.filter(({ region }) => !this.#newOneServes || region !== config.google.region);
+      const stillTaken = this.#keysToGo;
       if (stillTaken.length > 0) {
         more.push(
           `This run ended before it could take out ${stillTaken.map(({ issuer, region }) => `${keyTitle(issuer)} (${region})`).join(', ')}. The service still takes what is signed with it. ` +
@@ -430,6 +430,12 @@ class ApplyRun {
     report.afterFirst(seen.clients.mustBeAcceptedAfterThis);
     report.signIn(isProven);
     report.line(cost);
+    // Step 3 refused the run otherwise.
+    const offersPassword = config.service.signInWays.includes('password');
+    if (config.auth0.mail !== undefined && (offersPassword || isMembership)) {
+      report.line(`Check: the Auth0 tenant's mail provider is the server the config gives, and sends as ${config.auth0.mail.fromAddress}: passed`);
+    }
+    if (offersPassword) report.line('Check: Auth0 blocks guessed passwords and suspicious addresses, sign-ups included, and sends no verification mail of its own: passed');
 
     // Step 4.
     const step = new Auth0Step({

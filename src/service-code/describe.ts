@@ -32,7 +32,7 @@ export interface ServiceDescription {
   readonly maxDatabaseConnections: number;
   /** Whether the service has its admin UI on. */
   readonly adminUi: boolean;
-  /** The environment variable each setting is read from. `signInApp` is there exactly while the admin UI is on. */
+  /** The environment variable each setting is read from. `signInApp` is there exactly while the admin UI is on, and `fixedCallerIssuers` whenever the service has it. */
   readonly variables: Readonly<Record<NeededSetting, string>> & { readonly signInApp?: string; readonly fixedCallerIssuers?: string };
 }
 
@@ -112,7 +112,8 @@ export function checkDescription(value: unknown, { setsFixedCallers }: DescribeO
   else {
     for (const entry of description['settings'] as Record<string, unknown>[]) {
       const setting = entry?.['setting'];
-      if (needed.includes(setting as GivenSetting)) {
+      // Taken note of without a key to give too, since the revision that serves may still have one.
+      if (needed.includes(setting as GivenSetting) || (setting === CALLERS_SETTING && entry['required'] !== true)) {
         const variable = entry['variable'];
         if (typeof variable !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) continue;
         // https://docs.cloud.google.com/run/docs/configuring/services/environment-variables

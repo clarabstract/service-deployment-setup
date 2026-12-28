@@ -126,7 +126,8 @@ export class Auth0Step {
     goOn();
     await this.#install();
     if (!description.adminUi) await this.#closeAdminPage();
-    if (!this.#o.isMoving) await this.#openWays();
+    // What a moving service offers besides Google waits until its entry is in.
+    await this.#openWays(this.#o.isMoving ? ['google'] : this.#ways);
     goOn();
     await clients.connect();
     return {
@@ -427,14 +428,14 @@ export class Auth0Step {
   }
 
   /** Turns on what this service offers. Only once its entry says so, or another service's run would find a way that nobody offers. */
-  async #openWays(): Promise<void> {
+  async #openWays(ways: readonly SignInWay[]): Promise<void> {
     const { auth0, report } = this.#o;
-    if (this.#ways.includes('password') && !(await auth0.connections()).some((one) => isConnectionOf('password', one))) {
+    if (ways.includes('password') && !(await auth0.connections()).some((one) => isConnectionOf('password', one))) {
       await auth0.createConnection(CONNECTION_OF.password);
       report.line("Made the Auth0 tenant's own database connection, for signing in with a password.");
     }
     for (const connection of await readConnections(auth0)) {
-      if (!this.#ways.some((way) => isConnectionOf(way, connection))) continue;
+      if (!ways.some((way) => isConnectionOf(way, connection))) continue;
       for (const line of await setOpen(auth0, connection, this.#apps, true)) report.line(line);
     }
   }
@@ -453,7 +454,7 @@ export class Auth0Step {
   /** The end of a move, once the new revision serves: the Action's entry, and then the ways besides Google. */
   async finishMove(): Promise<void> {
     await this.#writeSettings((before) => this.#wanted(before, true));
-    await this.#openWays();
+    await this.#openWays(this.#ways);
     this.#o.report.line(`Added the service to the membership Action's settings.`);
   }
 

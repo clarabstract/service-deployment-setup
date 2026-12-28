@@ -8,7 +8,7 @@ import { ADMIN_APP, CHAT_APP, adminPage, adminReturnProblems, appProblems, chatR
 import { hasAgreements } from './client-access.ts';
 import { WRITTEN_WAYS, appsOnGoogle, isConnectionOf, isGoogleSignIn, readConnections, wayOptionProblems, type WrittenWay } from './connections.ts';
 import { ACTION_TRIGGER, actionProblems, formWith, isAsSent, readSettings, waysOf, type ActionPackage, type ActionSettings } from './membership-action.ts';
-import { CONFIRMATION_IS_OFF, clientProblems, registeredItself, returnsToLoopback, skipsConfirmation } from './named-clients.ts';
+import { CONFIRMATION_IS_OFF, clientProblems, registeredItself, skipsConfirmation } from './named-clients.ts';
 
 export interface Installed {
   readonly config: Config;
@@ -105,6 +105,7 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     if (settings.client_id_metadata_document_dynamic_registration_supported === true) differences.push('Auth0 takes unknown clients by their descriptions');
     if (settings.flags?.enable_dynamic_client_registration === true) differences.push('dynamic client registration is on');
     if (settings.default_audience) differences.push('the tenant has a default audience');
+    if (skipsConfirmation(settings)) differences.push(`${CONFIRMATION_IS_OFF}. Turn the confirmation on again in Auth0`);
     expect("the tenant's resource parameter profile", settings.resource_parameter_profile, 'compatibility');
   });
 
@@ -218,7 +219,6 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
         continue;
       }
       differences.push(...clientProblems(client, at, description).map((problem) => `the client ${at}: ${problem}`));
-      if (settings !== undefined && skipsConfirmation(settings) && returnsToLoopback(client.callbacks)) differences.push(`the client ${at} may return to a loopback address, and ${CONFIRMATION_IS_OFF}`);
     }
     for (const { address: at, clientId } of named.without) {
       if (await hasAgreements(auth0, clientId, installed.audiences)) waysIn.push(`the client ${at} has lost its access, and people's agreements to it for this service are still there`);

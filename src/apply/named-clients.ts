@@ -151,9 +151,10 @@ export class NamedClients {
   get badInput(): readonly string[] {
     return this.#input;
   }
-  /** Whether one that may return to a loopback address loses its access because Auth0 asks for no confirmation. */
-  get losesAccessForConfirmation(): boolean {
-    return this.#plans.some((plan) => plan.action === 'cut off' && plan.problems?.some((problem) => problem.includes(CONFIRMATION_IS_OFF)) === true);
+  /** Whether one that may return to a loopback address loses access it still has. That comes before a refusal over Auth0 asking for no confirmation. */
+  get losesLoopbackAccess(): boolean {
+    return this.#plans.some(({ action, client }) =>
+      client !== undefined && (action === 'cut off' || action === 'hold' || action === 'remove') && returnsToLoopback(client.callbacks) && this.#hadAccessHere(client.client_id));
   }
   get refusals(): readonly string[] {
     return this.#refusals;
