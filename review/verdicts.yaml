@@ -1,0 +1,23 @@
+# The reviewer's last verdict on each item, kept by commit-records.mjs from
+# review/answers.yaml, where they are taken out once they're applied.
+verdicts:
+  - note: reads.the packages the service needs
+    verdict: accept
+  - note: arguments-and-options.confirm-client
+    verdict: accept
+    verdict-of: 0fY1B2OiSDSC1VMn
+  - note: arguments-and-options.--image <ref>
+    verdict: accept
+    verdict-of: 6nwp3V14D7GHEK6v
+  - note: arguments-and-options.--new-api
+    verdict: accept
+    verdict-of: vwKi5Al5y6__xDjj
+  - note: writes.what a run costs
+    verdict: accept
+    verdict-of: j_fVyp-9LL-1dHNu
+  - note: "writes.Google Cloud: older images"
+    verdict: accept
+    verdict-of: JNji-DvMD7sP7Z3V
+  - note: "writes.Google Cloud: the spend cap"
+    verdict: accept
+    verdict-of: iedz47xSdCCBQy7j

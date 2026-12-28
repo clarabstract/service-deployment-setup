@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-26",
+  "rated": "2026-12-27",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -756,85 +756,6 @@
       "route": "reviewer",
       "step": 4
     },
-    "reads.owner.redirect-urls": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-23",
-          "why": "Adds only that at least one address is needed; loopback and localhost terms are security's decision, exact addresses condition A5"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "A sign-in needs somewhere to return to"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A required config value, easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
-    "reads.script.user-id": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Form comes from jwt-tenant-auth's contract, and init makes the value"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Fixed by init before anything exists"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine, outside the reviewer's specialties"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
-    "reads.script.access": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Security approved the key, its default and both scopes for the owner's app as drafted"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Decided by security"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "Sets what the script's credential can do; one config value to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1
-    },
     "reads.the service's description": {
       "factors": {
         "decided": {
@@ -880,58 +801,6 @@
         "leverage": {
           "value": "medium",
           "why": "Close to the reviewer on Postgres, but the added part only enforces decided rules"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
-    "reads.the key table's SQL": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "The pinned copy and the ban on the other copy are the recorded decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Decided by security"
-        },
-        "impact": {
-          "value": "high",
-          "why": "It runs as the role that owns the tables"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1
-    },
-    "reads.contracts.auth0-membership-stub.cli": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Added: code 2 when the owner's claims would be over the stub's size limit"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The limit is the stub contract's own, and checking it before any change avoids a failed login"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A refusal that changes nothing and only applies with very many roles"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Reading another contract is mechanics"
         }
       },
       "specialist": null,
@@ -1125,33 +994,6 @@
       "level": "skip",
       "route": "reviewer",
       "step": 4
-    },
-    "reads.the script's credential": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Restates the recorded decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Decided by security"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A run holds a live credential in memory"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1
     },
     "writes.stdout": {
       "factors": {
@@ -1357,58 +1199,6 @@
       "route": "reviewer",
       "step": 4
     },
-    "writes.Auth0: the owner's app": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Added: 10 seconds of grace for a replaced refresh token; the reviewer agreed to a grace period, not the number"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "It is the most security accepts, and what goes unnoticed within it is stated"
-        },
-        "impact": {
-          "value": "low",
-          "why": "One setting that can be changed later"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security set the ceiling, and the year and connection are its decision"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
-    "writes.Auth0: the admin UI's app": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-23",
-          "why": "Security decided the app settings and the state query on return from sign-out; the reviewer had already accepted the extra click back"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The extra click is accepted, and the unregistered query is sourced to Auth0 and tried by confirm-sign-in"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "The owner's sign-in on the admin page; an extra click is annoying but harms nothing"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decides alone and covers the whole item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1
-    },
     "writes.Auth0: Google sign-in": {
       "factors": {
         "decided": {
@@ -1436,31 +1226,6 @@
       "route": "reviewer",
       "step": 4
     },
-    "writes.Auth0: the script's app": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as the agent's own, though security settles the grant type and the connections"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "One grant type and no connection, as conditions and the Google sign-in decision say"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A wrong grant type widens the script's access"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
     "writes.Auth0: the grants": {
       "factors": {
         "decided": {
@@ -1477,33 +1242,6 @@
         "impact": {
           "value": "high",
           "why": "An extra grant lets another app get tokens"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area, and security decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1
-    },
-    "writes.Auth0: the membership stub": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-23",
-          "why": "Telling the stub only after reading the app back, and neither while off, is condition A7-admin"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Decided by security"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A wrong install lets a stranger in, or nobody"
         },
         "leverage": {
           "value": "low",
@@ -1620,33 +1358,6 @@
       "level": "skip",
       "route": "reviewer",
       "step": 4
-    },
-    "writes.Neon: the key table": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Adds never altering a table that is already there, and that the setup cannot bring an older one up to date"
-        },
-        "uncertainty": {
-          "value": "medium",
-          "why": "The limit is now stated, but not who updates an older table, or whether a migration file may"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "Fails safe, but could block every deploy after a runner upgrade"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Upgrade design touches architecture, but it only matters once the table changes"
-        }
-      },
-      "specialist": null,
-      "level": "maybe",
-      "route": "reviewer",
-      "step": 3
     },
     "writes.Google Cloud: the credentials": {
       "factors": {

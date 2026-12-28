@@ -9,3 +9,4 @@ dist/
 .data/
 .tmp/
 .terraform/
+!review/verdicts.yaml

@@ -21,8 +21,7 @@ arguments-and-options.confirm-client:
   # What is seen by hand, and that a failure takes the grant away, is security's N6 of 2026-12-24.
   origin: own
   added: >
-    a command of its own, because taking a failed client's access away needs
-    the setup's Auth0 credential, which confirm-sign-in never gets
+    a command of its own, because taking a failed client's access away needs the setup's Auth0 credential, which confirm-sign-in never gets
 arguments-and-options.<config>:
   origin: own
 arguments-and-options.<address>:
@@ -37,27 +36,18 @@ arguments-and-options.--image <ref>:
   # service's name is security's.
   origin: own
   added: >
-    that it also runs an earlier image of this service, not only
-    one made elsewhere, and that an image in Google's us location
-    is taken too
+    that it also runs an earlier image of this service, not only one made elsewhere, and that an image in Google's us location is taken too
   gets: >
-    A bad release can be undone in one run, without touching the
-    code: the image before it is still stored.
+    A bad release can be undone in one run, without touching the code: the image before it is still stored.
   costs: >
-    It can't undo a release whose database change the old code can't
-    handle. You also need the old image's digest, its long ID: it is
-    in what the earlier run printed, or else in Google's console.
+    It can't undo a release whose database change the old code can't handle. You also need the old image's digest, its long ID: it is in what the earlier run printed, or else in Google's console.
   alternative:
     text: >
-      The option takes only images made elsewhere. To go back,
-      you check out the earlier code and run apply again.
+      The option takes only images made elsewhere. To go back, you check out the earlier code and run apply again.
     gets: >
       No ID to look up.
     costs: >
-      The run is refused if the bad release added a migration,
-      because an applied migration file is then missing. You
-      would have to put that file back first, while the bad
-      release keeps serving.
+      The run is refused if the bad release added a migration, because an applied migration file is then missing. You would have to put that file back first, while the bad release keeps serving.
 arguments-and-options.--remake <credential>:
   origin: specialist
   specialist: security
@@ -99,21 +89,16 @@ arguments-and-options.--new-api:
   added: >
     that confirm-client is needed again for each named client
   gets: >
-    After a move, each chat client you named shows as unchecked
-    until you have seen it sign in at the new address. Until then it
-    can still be used.
+    After a move, each chat client you named shows as unchecked until you have seen it sign in at the new address. Until then it can still be used.
   costs: >
-    Each time a service moves to another region or domain, everyone
-    signs in again, and you also spend a few minutes (a guess) at a
-    browser for each named client.
+    Each time a service moves to another region or domain, everyone signs in again, and you also spend a few minutes (a guess) at a browser for each named client.
   alternative:
     text: >
       The check made at the old address goes on counting.
     gets: >
       Nothing to repeat after a move.
     costs: >
-      The setup would call a client checked when nobody has seen
-      it sign in at the new address.
+      The setup would call a client checked when nobody has seen it sign in at the new address.
 environment.AUTH0_CLIENT_ID:
   origin: own
 environment.AUTH0_CLIENT_SECRET:
@@ -163,8 +148,7 @@ reads.service.named-clients:
   # That the owner names clients one by one, what naming means, and the refusal of a client that needs a secret or key are security's N1 of 2026-12-24.
   origin: own
   added: >
-    the key's name, the exact form of an address, and the way out for a
-    client that can't be named or whose port Auth0 refuses
+    the key's name, the exact form of an address, and the way out for a client that can't be named or whose port Auth0 refuses
 reads.service.is-membership-service:
   origin: specialist
   specialist: security
@@ -245,36 +229,10 @@ reads.owner.user-id:
   origin: own
 reads.owner.household-id:
   origin: own
-reads.owner.redirect-urls:
-  # Clara, 2026-12-23: "Yes" to "Fix `localhost` now? I would." The exact terms are the
-  # drafter's, approved by security.
-  origin: specialist
-  specialist: security
-  decision: "http is allowed on a loopback address or on localhost, in lower case, with an exact port and listed by the owner; no other name, .localhost ones included; port 8976 is refused on 127.0.0.1 and localhost; init writes none; apply warns for each, and for localhost also about both loopback addresses and how a browser looks the name up (T5, addendum of 2026-12-23)"
-  why: "some apps return to nothing else, such as Claude Code; localhost adds little to the accepted loopback risk, apply says what it adds, and listing the address is the owner's opt-in"
-  checked:
-    - spec/cli.md
-    - spec/conventions/security-conditions.md
-  date: 2026-12-23
-reads.script.user-id:
-  origin: own
-reads.script.access:
-  origin: specialist
-  specialist: security
-  decision: "approved as drafted: the script gets read unless the owner asks for more, and the owner's app gets both scopes"
-  why: "read is the least it needs by default, and roles, not scopes, decide what an operation lets a caller do"
-  checked:
-    - spec/cli.md
-  date: 2026-12-22
 reads.the service's description:
   origin: own
   added: >
-    the admin UI follows the description's adminUi and nothing in the
-    config; code 2 for an adminUi that is neither null nor /admin/,
-    for a missing setting or one the setup doesn't know, for a
-    connection count that isn't a whole number of at least 1, for
-    another audiencePath than /mcp, and for a schema with the name
-    the setup keeps for its own
+    the admin UI follows the description's adminUi and nothing in the config; code 2 for an adminUi that is neither null nor /admin/, for a missing setting or one the setup doesn't know, for a connection count that isn't a whole number of at least 1, for another audiencePath than /mcp, and for a schema with the name the setup keeps for its own
 reads.the service's files:
   # The decision is the files rule. The drafter's: nothing compiled or run, what npm always
   # publishes, the start script and engines.node.
@@ -320,20 +278,6 @@ reads.the migration files:
   checked:
     - spec/cli.md
   date: 2026-12-22
-reads.the key table's SQL:
-  origin: specialist
-  specialist: security
-  decision: "the SQL comes from the setup's own pinned copy of the runner, never from the service's copy loaded beside credentials (K1, amended)"
-  why: "it runs as the role that owns the tables, and a mismatch with the service's copy fails closed at startup"
-  checked:
-    - spec/cli.md
-    - spec/contracts/graphql-command-runner/api.d.ts
-  date: 2026-12-22
-reads.contracts.auth0-membership-stub.cli:
-  origin: own
-  added: >
-    code 2 when the owner's claims with every declared role would be
-    over the size the stub allows
 reads.Auth0 settings:
   origin: specialist
   specialist: security
@@ -382,8 +326,7 @@ reads.the image repository's access list:
 reads.what the project is charged for:
   origin: own
   added: >
-    what is read to work out the cost, and code 1 before anything is
-    changed when it can't be read
+    what is read to work out the cost, and code 1 before anything is changed when it can't be read
 reads.the database's connection limit:
   origin: specialist
   specialist: security
@@ -403,22 +346,13 @@ reads.the login's address:
     - spec/cli.md
     - spec/conventions/less-machinery-conditions.md
   date: 2026-12-26
-reads.the script's credential:
-  origin: specialist
-  specialist: security
-  decision: "read on each run into memory only, no second copy, and given only to a child process that needs it (V7, amended)"
-  why: "a second copy would be one more place to leak it from"
-  checked:
-    - spec/cli.md
-  date: 2026-12-22
 writes.stdout:
   # From the security decision: the list of what went into the image, one line for the
   # service and each package that isn't a downloaded one. Also security's, of 2026-12-24: the
   # clients that must be accepted (S15), other third-party apps (A2) and open connections (A9).
   origin: own
   added: >
-    the rest, the count of Auth0's ten apps included. That the client ID
-    is printed only for a service its app may get tokens for is the plan's
+    the rest, the count of Auth0's ten apps included. That the client ID is printed only for a service its app may get tokens for is the plan's
 writes.stderr:
   # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
   # "Say that `apply` shows progress while it runs" with the real try. That covers only that;
@@ -429,26 +363,18 @@ writes.what a run costs:
   # dollars a month, is the plan's.
   origin: own
   added: >
-    which charges are counted (stored images and secrets, not
-    use), fixed list prices with their date, that the owner types
-    yes in the same run to go on past 5 dollars, and that only
-    this project is counted
+    which charges are counted (stored images and secrets, not use), fixed list prices with their date, that the owner types yes in the same run to go on past 5 dollars, and that only this project is counted
   gets: >
-    Before anything changes, you see what the run adds to your
-    monthly bill, and the new total. It asks only past 5 dollars:
-    about 50 GB of images, or 80 more secrets.
+    Before anything changes, you see what the run adds to your monthly bill, and the new total. It asks only past 5 dollars: about 50 GB of images, or 80 more secrets.
   costs: >
-    It looks at one run at a time, so several runs can take the
-    total past 5 without asking. The total also leaves out use:
-    about 5 a month more for all services, or a bit over.
+    It looks at one run at a time, so several runs can take the total past 5 without asking. The total also leaves out use: about 5 a month more for all services, or a bit over.
   alternative:
     text: >
       Each run asks Google for today's prices.
     gets: >
       The figure follows a price change by itself.
     costs: >
-      One more Google service for each run to depend on, and
-      more to build, for prices of 6 and 10 cents.
+      One more Google service for each run to depend on, and more to build, for prices of 6 and 10 cents.
 writes.<config>:
   origin: own
 writes.state-dir:
@@ -493,26 +419,6 @@ writes.the client records:
   date: 2026-12-24
 "writes.Auth0: the API":
   origin: own
-"writes.Auth0: the owner's app":
-  origin: own
-  added: >
-    a replaced refresh token still works for 10 seconds, the most
-    security accepts, so that a lost answer doesn't end the sign-in.
-    Clara agreed on 2026-12-23 with the finding that asked for a
-    period of grace, not with the number. Security decided the rest:
-    the year, Google sign-in as the one connection, and the loopback
-    address only while the stub is unproven (T4)
-"writes.Auth0: the admin UI's app":
-  origin: specialist
-  specialist: security
-  decision: "A5-admin, A7-admin and A13-admin: no refresh token, no multi-resource policy, no allowed web origin or origin for CORS, one exact return address, and removed in a fixed order when the admin UI is turned off; the page may come back from signing out with an unregistered state in the query"
-  why: "any looser app would let a sign-in elsewhere get every role; Auth0 documents that the query isn't compared, and it gives nothing a direct link doesn't"
-  checked:
-    - spec/cli.md
-    - spec/contracts/admin-ui-surface/api.d.ts
-    - spec/contracts/auth0-membership-stub/cli.md
-    - spec/conventions/security-conditions.md
-  date: 2026-12-23
 "writes.Auth0: the named clients":
   origin: specialist
   specialist: security
@@ -558,23 +464,11 @@ writes.what stdout says of the named clients:
     - spec/contracts/auth0-membership-stub/cli.md
     - spec/conventions/security-conditions.md
   date: 2026-12-23
-"writes.Auth0: the script's app":
-  origin: own
 "writes.Auth0: the grants":
   origin: specialist
   specialist: security
   decision: "A1 of 2026-12-24 and A7-admin: the admin UI's app and each client named for this service get both scopes, by name, for users only; no default permission; none for a client that must be accepted (S3)"
   why: "roles, not scopes, decide what the page's sign-in may do"
-  checked:
-    - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
-    - spec/conventions/security-conditions.md
-  date: 2026-12-23
-"writes.Auth0: the membership stub":
-  origin: specialist
-  specialist: security
-  decision: "A7-admin: the login Action alone is told the admin UI's app and the roles, once that app's settings are read back, and neither while the admin UI is off"
-  why: "the stub takes the two as a pair, and the service drops a role it doesn't declare"
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -602,15 +496,6 @@ writes.what stdout says of the named clients:
     - spec/cli.md
     - spec/contracts/graphql-command-runner/api.d.ts
   date: 2026-12-22
-"writes.Neon: the key table":
-  origin: specialist
-  specialist: security
-  decision: "it is made as the table owner with search_path set to the first named schema (K1, amended)"
-  why: "the runner creates it in the first schema of the session's search_path"
-  checked:
-    - spec/cli.md
-    - spec/contracts/graphql-command-runner/api.d.ts
-  date: 2026-12-22
 "writes.Neon: the service's migrations":
   origin: specialist
   specialist: security
@@ -627,13 +512,7 @@ writes.what stdout says of the named clients:
   # security's.
   origin: own
   added: >
-    how the address is written (one host, full certificate
-    checking), what counts as a credential that no longer works,
-    that any other failure remakes nothing, that --adopt makes
-    both again, that remaking ends the login's open sessions, that
-    the old version is destroyed before the new one is added, and
-    that a fourth service's secrets are charged for and not
-    refused
+    how the address is written (one host, full certificate checking), what counts as a credential that no longer works, that any other failure remakes nothing, that --adopt makes both again, that remaking ends the login's open sessions, that the old version is destroyed before the new one is added, and that a fourth service's secrets are charged for and not refused
 "writes.Google Cloud: the image":
   # Clara, 2026-12-23: "yes", approving six listed points on the image.
   # Point 1: put together on the owner's PC from the service's folder and installed packages,
@@ -644,8 +523,7 @@ writes.what stdout says of the named clients:
   # paths that start below the folder holding the service, its packages and links.
   origin: own
   added: >
-    besides what is above: the shared repository's name, and that it is
-    in Google's us location, whatever region a service runs in
+    besides what is above: the shared repository's name, and that it is in Google's us location, whatever region a service runs in
 "writes.Google Cloud: older images":
   # Clara, 2026-12-23: "yes", approving six listed points on the image.
   # Point 4: two images are kept, the running one and the last that passed every check.
@@ -664,26 +542,18 @@ writes.what stdout says of the named clients:
   origin: built-on
   on: finding:image-allowance-measure-unstated
   added: >
-    keeping two images and deleting only the setup's own, the
-    mark, when deleting happens, that a repository found there is
-    used without --adopt, and that the one an earlier version made
-    for this service alone is deleted once every check has passed
+    keeping two images and deleting only the setup's own, the mark, when deleting happens, that a repository found there is used without --adopt, and that the one an earlier version made for this service alone is deleted once every check has passed
   gets: >
-    Stored images stay at two for each service, so they cost
-    nothing or a few cents a month, and you never clean up.
+    Stored images stay at two for each service, so they cost nothing or a few cents a month, and you never clean up.
   costs: >
-    You can go back one release and no further. On the first run
-    after this change you can't go back at all, because the earlier
-    images are deleted, until another release has passed its checks.
+    You can go back one release and no further. On the first run after this change you can't go back at all, because the earlier images are deleted, until another release has passed its checks.
   alternative:
     text: >
       Keep the last five images of each service.
     gets: >
       You can go back up to four releases.
     costs: >
-      10 cents a month for each GB past the free 0.5 GB, which
-      all services share. How many GB that is depends on the
-      services, and isn't known.
+      10 cents a month for each GB past the free 0.5 GB, which all services share. How many GB that is depends on the services, and isn't known.
 "writes.Google Cloud: the service's account":
   origin: specialist
   specialist: security
@@ -703,22 +573,16 @@ writes.what stdout says of the named clients:
     80 requests at a time and 60 seconds for each
   title: A service's calls are cut off after 60 seconds
   gets: >
-    One stuck call can't run up the bill for more than a minute, and
-    there is nothing to set for each service.
+    One stuck call can't run up the bill for more than a minute, and there is nothing to set for each service.
   costs: >
-    A call longer than 60 seconds is cut off, with no setting to
-    allow more. Past 80 calls at once, more wait or are turned away.
-    No service is known to need more today.
+    A call longer than 60 seconds is cut off, with no setting to allow more. Past 80 calls at once, more wait or are turned away. No service is known to need more today.
   alternative:
     text: >
       Each service says its own time limit and number of calls.
     gets: >
-      A service with a slow job, such as a big import, can be
-      hosted.
+      A service with a slow job, such as a big import, can be hosted.
     costs: >
-      Two more settings to get right for each service, and a
-      longer call uses up more of the 5 a month that all
-      services share.
+      Two more settings to get right for each service, and a longer call uses up more of the 5 a month that all services share.
 "writes.Google Cloud: closing the service":
   origin: told
   quote: "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)"
@@ -739,28 +603,18 @@ writes.what stdout says of the named clients:
   # it isn't instant and may not cover network traffic.
   origin: own
   added: >
-    that it is 5 of the billing account's own currency with no
-    setting for it, that a cap the owner set higher is left and
-    reported, and that a lower one that has tripped is raised by a
-    run in a later month
+    that it is 5 of the billing account's own currency with no setting for it, that a cap the owner set higher is left and reported, and that a lower one that has tripped is raised by a run in a later month
   gets: >
-    Heavy use or an attack is stopped at about 5 a month for all
-    services together. It isn't a hard limit: Google acts late, and
-    may not count network traffic. You choose no amount.
+    Heavy use or an attack is stopped at about 5 a month for all services together. It isn't a hard limit: Google acts late, and may not count network traffic. You choose no amount.
   costs: >
-    Once it is reached, every service is offline until next month.
-    Anyone sending enough traffic can cause that, even while the use
-    is still free. To allow more, you raise it in Google's console
-    beforehand.
+    Once it is reached, every service is offline until next month. Anyone sending enough traffic can cause that, even while the use is still free. To allow more, you raise it in Google's console beforehand.
   alternative:
     text: >
       The amount is a setting in each service's config.
     gets: >
       You allow more by changing one line.
     costs: >
-      All services share one cap, so the highest amount in any config
-      would apply to all of them, and a typing mistake could allow a
-      much larger bill.
+      All services share one cap, so the highest amount in any config would apply to all of them, and a typing mistake could allow a much larger bill.
 "writes.Google Cloud: the log exclusion":
   origin: specialist
   specialist: security
@@ -832,12 +686,7 @@ exit-codes.0:
 exit-codes.2:
   origin: own
   added: >
-    that confirm-client refuses an address the config doesn't name. Security's
-    are the client not as it should be (S1), the membership service (N7, S14),
-    a description that can't be used (S10), the one exception to nothing
-    being changed (S6), and no apply having passed before confirm-client, or none that names the client;
-    also when the owner's claims with every role would be too large, and when confirm-sign-in
-    has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
+    that confirm-client refuses an address the config doesn't name. Security's are the client not as it should be (S1), the membership service (N7, S14), a description that can't be used (S10), the one exception to nothing being changed (S6), and no apply having passed before confirm-client, or none that names the client; also when the owner's claims with every role would be too large, and when confirm-sign-in has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
 exit-codes.3:
   # Security's, over named clients: A2, A9, N2, N4, S5, S7, S8, S13,
   # T5 and T7 of 2026-12-24, a Rule being on included, and that a Rule
@@ -850,26 +699,18 @@ exit-codes.3:
   # to, and the rest.
   origin: own
   added: >
-    that every app Auth0 reports is counted against the free
-    plan's ten before anything is made, hidden ones included, and
-    the refusals here that neither the plan nor security asked for
+    that every app Auth0 reports is counted against the free plan's ten before anything is made, hidden ones included, and the refusals here that neither the plan nor security asked for
   gets: >
-    A run that wouldn't fit in Auth0's free plan is refused before
-    it changes anything, not half way through.
+    A run that wouldn't fit in Auth0's free plan is refused before it changes anything, not half way through.
   costs: >
-    On a new Auth0 tenant the first run can be refused until you
-    close Google sign-in to Auth0's own Default App or list it. A
-    nearly full tenant may be refused one app early: whether hidden
-    apps count isn't known.
+    On a new Auth0 tenant the first run can be refused until you close Google sign-in to Auth0's own Default App or list it. A nearly full tenant may be refused one app early: whether hidden apps count isn't known.
   alternative:
     text: >
       Don't count, and let Auth0 refuse when it is full.
     gets: >
       Every place in the free plan can be used.
     costs: >
-      The run stops part way, with some of the sign-in setup
-      already changed, and stays so until you make room and run
-      it again.
+      The run stops part way, with some of the sign-in setup already changed, and stays so until you make room and run it again.
 exit-codes.4:
   origin: own
   added: >
