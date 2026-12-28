@@ -95,7 +95,6 @@ export class OpenTofu implements Infrastructure {
   async apply(run: RootRun): Promise<Change[]> {
     return this.#inFolder(run, async (step) => {
       const parallel = run.root === 'auth0' ? ['-parallelism=1'] : [];
-      if (run.root === 'auth0') await this.#keepCredentials(run.state, step);
       const saved = readSavedState(run.state);
       for (const address of (run.forget ?? []).filter((a) => saved.has(a))) await step(['state', 'rm', `-backup=${run.state}.backup`, address], [0]);
       const planned = await step(['plan', '-no-color', '-detailed-exitcode', '-out=plan', ...parallel], [0, 2]);
@@ -105,16 +104,6 @@ export class OpenTofu implements Infrastructure {
       await step(['apply', '-no-color', '-auto-approve', ...parallel, 'plan'], [0]);
       return changes;
     });
-  }
-
-  /**
-   * When making an app's credentials failed halfway, OpenTofu wants to delete them and make them again. To delete them the
-   * provider lists the app's credentials, for which the setup has no permission. Without the mark it updates them in place.
-   */
-  async #keepCredentials(state: string, step: (args: readonly string[], fine: readonly number[]) => Promise<unknown>): Promise<void> {
-    for (const address of readSavedState(state).tainted) {
-      if (address.startsWith('auth0_client_credentials.')) await step(['untaint', '-no-color', address], [0]);
-    }
   }
 
   async destroy(run: RootRun): Promise<void> {

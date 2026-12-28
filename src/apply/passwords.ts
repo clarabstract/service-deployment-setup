@@ -7,6 +7,3 @@ export function newPassword(bytes = 32): string {
     if (/[a-z]/.test(text) && /[A-Z]/.test(text) && /\d/.test(text) && !/(.)\1\1/.test(text) && !text.startsWith('-')) return text;
   }
 }
-
-/** The script's client secret, in 64 characters: Auth0 refuses one of fewer than 48. */
-export const newClientSecret = (): string => newPassword(48);

@@ -22,6 +22,12 @@ process.exitCode = await run(args, {
   baseImage: readBaseImage,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: Date.now,
+  readInput: async () => {
+    let input = '';
+    process.stdin.setEncoding('utf8');
+    for await (const chunk of process.stdin) input += chunk;
+    return input;
+  },
   stdout: (text) => void process.stdout.write(text),
   stderr: (text) => void process.stderr.write(text),
   ...terminal(process.stdin, process.stderr, stopping),

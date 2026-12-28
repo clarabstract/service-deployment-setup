@@ -1,4 +1,5 @@
 import type { Address } from '../address.ts';
+import type { ScriptKey, ScriptPublicKey } from '../config.ts';
 import { badInput } from '../setup-error.ts';
 import { runChild } from './child.ts';
 
@@ -10,10 +11,28 @@ export interface TokenCheckValues {
     readonly keysUrl: string;
     readonly claims: { readonly provider: 'auth0'; readonly namespace: string };
   }[];
+  readonly fixedCallerIssuers?: readonly FixedCaller[];
 }
 
-export const tokenCheckValues = (address: Address): TokenCheckValues => ({
+/** An issuer whose tokens all count as one caller, checked against one key. As `fixedCallerIssuers` takes it. */
+export interface FixedCaller {
+  readonly issuer: string;
+  readonly publicKey: ScriptPublicKey;
+  readonly caller: { readonly userId: string; readonly tenantId: string; readonly roles: readonly string[]; readonly scopes: readonly string[] };
+  readonly lastDay?: string;
+}
+
+/** What each script key counts as. Without the admin scope only the roles marked for chat would count. */
+export const scriptKeyCallers = (keys: readonly ScriptKey[], scopes: { readonly read: string; readonly write: string; readonly admin: string }): FixedCaller[] =>
+  keys.map(({ name, publicKey, userId, tenantId, roles, access, lastDay }) => ({
+    issuer: `https://script-keys.invalid/${name}`, publicKey,
+    caller: { userId, tenantId, roles, scopes: [scopes.read, ...(access === 'read-and-write' ? [scopes.write] : []), scopes.admin] },
+    ...(lastDay === undefined ? {} : { lastDay }),
+  }));
+
+export const tokenCheckValues = (address: Address, fixedCallers: readonly FixedCaller[] = []): TokenCheckValues => ({
   audience: address.audience,
+  ...(fixedCallers.length === 0 ? {} : { fixedCallerIssuers: fixedCallers }),
   trustedIssuers: [
     { issuer: address.issuer, keysUrl: address.keysUrl, claims: { provider: 'auth0', namespace: address.namespace } },
   ],

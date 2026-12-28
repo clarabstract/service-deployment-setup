@@ -18,6 +18,9 @@ export class SavedState {
   attributes(address: string): Attributes | undefined {
     return this.#resources.get(address);
   }
+  get addresses(): string[] {
+    return [...this.#resources.keys()];
+  }
   /** The `for_each` keys of a resource. */
   keys(resource: string): string[] {
     const keys: string[] = [];

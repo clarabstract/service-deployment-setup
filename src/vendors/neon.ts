@@ -58,6 +58,17 @@ export class Neon {
     return (await this.#api.find(`/projects/${encodeURIComponent(projectId)}`)) !== undefined;
   }
 
+  /** What the project stores, in bytes, or undefined when Neon doesn't say. */
+  async storedBytes(projectId: string): Promise<number | undefined> {
+    try {
+      const size: unknown = (await this.#api.get(`/projects/${encodeURIComponent(projectId)}`))['project']?.synthetic_storage_size;
+      return typeof size === 'number' && size >= 0 ? size : undefined;
+    } catch (error) {
+      if (error instanceof VendorError) return undefined;
+      throw error;
+    }
+  }
+
   /** Finds the database, its owner and its endpoint on the default branch. */
   async database(projectId: string, name: string): Promise<NeonDatabase> {
     const project = `/projects/${encodeURIComponent(projectId)}`;

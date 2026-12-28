@@ -1,48 +1,99 @@
+import { installHistorySql } from 'pg-record-history';
 import type { Sql, TransactionSql } from 'postgres';
+import { HISTORY_SCHEMA, RUNTIME_SCHEMA, type SharedTable } from '../service-code/runtime-schemas.ts';
 import { quoteIdentifier as id } from './sql-text.ts';
 
 type Db = Sql | TransactionSql;
 
 export const SETUP_SCHEMA = 'service_deployment_setup';
 export const KEY_TABLE = 'idempotency_key';
+export const RUN_TABLE = 'operation_run';
+/** What the runner names the tenant of a transaction by. */
+const TENANT_SETTING = 'app.tenant_id';
+
+export const historySql = (login: string): string => installHistorySql({ login, tenantSetting: TENANT_SETTING });
 /** The login's only settings of its own: the server ends a transaction held open, and a statement no request waits for. */
 export const LOGIN_SETTINGS: readonly string[] = ['idle_in_transaction_session_timeout=60s', 'statement_timeout=60s'];
 
 export interface RightsTarget {
   readonly login: string;
-  /** As the description names them. The key table is in the first. */
+  /** The service's own, as the description names them. */
   readonly schemas: readonly string[];
+  readonly sharedTables: readonly SharedTable[];
 }
 
 interface Relation {
   readonly oid: string;
   readonly schema: string;
   readonly name: string;
-  /** pg_class's relkind, except `tenant` and `key`, which are r or p. */
-  readonly kind: 'tenant' | 'key' | 'global' | 'invoker view' | 'tenant sequence' | 'nothing';
+  readonly kind: 'tenant' | 'key' | 'run' | 'shared' | 'global' | 'history' | 'history that grows' | 'invoker view' | 'tenant sequence' | 'nothing';
 }
 
-const RIGHTS: Readonly<Record<Relation['kind'], readonly string[]>> = {
+const RIGHTS: Readonly<Record<Exclude<Relation['kind'], 'shared'>, readonly string[]>> = {
   tenant: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   key: ['SELECT', 'INSERT', 'UPDATE'],
+  // The service can't read back who ran what.
+  run: ['INSERT'],
+  history: ['SELECT'],
+  'history that grows': ['SELECT', 'INSERT'],
   global: ['SELECT'],
   'invoker view': ['SELECT'],
   'tenant sequence': ['USAGE'],
   nothing: [],
 };
 
-/** Everything table-like in the named schemas, sorted into the kinds the contract grants by. */
+function rightsOn(relation: Relation, target: RightsTarget): readonly string[] {
+  if (relation.kind !== 'shared') return RIGHTS[relation.kind];
+  const list = target.sharedTables.find(({ name }) => name === relation.name)!;
+  return [
+    'SELECT',
+    ...(list.insert === 'everyone' || list.insert.length > 0 ? ['INSERT'] : []),
+    ...(list.update.length > 0 ? ['UPDATE'] : []),
+    ...(list.delete.length > 0 ? ['DELETE'] : []),
+  ];
+}
+
+/** A listed shared table that the login gets no right on, with why. */
+export class UnusableSharedTableError extends Error {}
+
+/**
+ * The table each name in `sharedTables` stands for, by its oid. It is the
+ * first thing of that name in the service's schemas, whatever its kind, since
+ * that is what the service's own statements would reach.
+ */
+async function findSharedTables(db: Db, target: RightsTarget): Promise<string[]> {
+  const schemas = target.schemas as string[];
+  const found = await db<{ name: string; oid: string | null; schema: string | null; kind: string | null; tenant: boolean }[]>`
+    select wanted.name, c.oid::text, c.nspname as schema, c.relkind as kind,
+      exists (select 1 from pg_catalog.pg_attribute a
+        where a.attrelid = c.oid and a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped) as tenant
+    from unnest(${target.sharedTables.map(({ name }) => name)}::text[]) wanted(name)
+    left join lateral (
+      select c.oid, n.nspname, c.relkind from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+      where c.relname = wanted.name and n.nspname = any(${schemas})
+      order by array_position(${schemas}::text[], n.nspname::text) limit 1
+    ) c on true`;
+  const problems = found.flatMap(({ name, oid, schema, kind, tenant }) => {
+    if (oid === null) return [`none of the service's schemas has the shared table ${name}`];
+    if (kind !== 'r') return [`${schema}.${name} isn't an ordinary table, and the service names it as a shared one`];
+    return tenant ? [`${schema}.${name} has a tenant_id, and the service names it as a shared table`] : [];
+  });
+  if (problems.length > 0) throw new UnusableSharedTableError(problems.join('; '));
+  return found.map(({ oid }) => oid!);
+}
+
+/** Everything table-like in the named schemas and the runtime's own, sorted into the kinds the contract grants by. */
 async function relations(db: Db, target: RightsTarget): Promise<Relation[]> {
+  const shared = await findSharedTables(db, target);
   return db<Relation[]>`
     with named as (
       select c.oid, n.nspname, c.relname, c.relkind, c.reloptions,
         exists (select 1 from pg_catalog.pg_attribute a
           where a.attrelid = c.oid and a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped) as has_tenant
       from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = any(${target.schemas as string[]}) and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+      where n.nspname = any(${[...target.schemas, RUNTIME_SCHEMA, HISTORY_SCHEMA]}) and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
     ), tenant as (
-      select oid from named where relkind in ('r', 'p') and has_tenant
-        and not (nspname = ${target.schemas[0]!} and relname = ${KEY_TABLE})
+      select oid from named where relkind in ('r', 'p') and has_tenant and nspname = any(${target.schemas as string[]})
     ), tenant_sequence as (
       -- Owned by a tenant table's column (serial, identity).
       select d.objid as oid from pg_catalog.pg_depend d join tenant t on t.oid = d.refobjid
@@ -56,7 +107,13 @@ async function relations(db: Db, target: RightsTarget): Promise<Relation[]> {
     )
     select oid::text, nspname as schema, relname as name,
       case
-        when relkind in ('r', 'p') and nspname = ${target.schemas[0]!} and relname = ${KEY_TABLE} then 'key'
+        when nspname = ${HISTORY_SCHEMA} then case
+          when relkind not in ('r', 'p') then 'nothing'
+          when relname in ('record_version', 'shared_record_version') then 'history that grows' else 'history' end
+        when nspname = ${RUNTIME_SCHEMA} then case
+          when relkind = 'r' and relname = ${KEY_TABLE} then 'key'
+          when relkind = 'r' and relname = ${RUN_TABLE} then 'run' else 'nothing' end
+        when oid::text = any(${shared}) then 'shared'
         when oid in (select oid from tenant) then 'tenant'
         when relkind in ('r', 'p') then 'global'
         when relkind = 'v' and coalesce((select o.option_value::boolean from pg_catalog.pg_options_to_table(reloptions) o
@@ -70,8 +127,8 @@ async function relations(db: Db, target: RightsTarget): Promise<Relation[]> {
 const qualified = (relation: Relation): string => `${id(relation.schema)}.${id(relation.name)}`;
 
 /**
- * Takes every right on the database and the named schemas from the login and
- * gives back what the contract lists, and revokes `TEMPORARY` from `PUBLIC`.
+ * Takes every right on the database, the named schemas and the runtime's own
+ * from the login, gives back what the contract lists, and revokes `TEMPORARY` from `PUBLIC`.
  * Run it in a transaction, so that a service that is answering never sees a
  * moment without its rights.
  */
@@ -83,7 +140,7 @@ export async function setLoginRights(tx: TransactionSql, target: RightsTarget): 
     `REVOKE TEMPORARY ON DATABASE ${id(database)} FROM PUBLIC`,
     `GRANT CONNECT ON DATABASE ${id(database)} TO ${login}`,
   ];
-  for (const schema of target.schemas) {
+  for (const schema of [...target.schemas, RUNTIME_SCHEMA, HISTORY_SCHEMA]) {
     statements.push(
       `REVOKE ALL ON ALL TABLES IN SCHEMA ${id(schema)} FROM ${login}`,
       `REVOKE ALL ON ALL SEQUENCES IN SCHEMA ${id(schema)} FROM ${login}`,
@@ -92,13 +149,17 @@ export async function setLoginRights(tx: TransactionSql, target: RightsTarget): 
       `GRANT USAGE ON SCHEMA ${id(schema)} TO ${login}`,
     );
   }
+  await tx.unsafe(statements.splice(0).join(';\n'));
   for (const relation of await relations(tx, target)) {
-    const rights = RIGHTS[relation.kind];
+    // The history's own SQL gives the rights there, below.
+    if (relation.schema === HISTORY_SCHEMA) continue;
+    const rights = rightsOn(relation, target);
     if (rights.length === 0) continue;
     const kind = relation.kind === 'tenant sequence' ? 'SEQUENCE' : 'TABLE';
     statements.push(`GRANT ${rights.join(', ')} ON ${kind} ${qualified(relation)} TO ${login}`);
   }
   await tx.unsafe(statements.join(';\n'));
+  await tx.unsafe(historySql(target.login));
 }
 
 interface Held {
@@ -113,7 +174,7 @@ interface Held {
 
 /** Every right the login has, by itself or through PUBLIC, on the database, the named schemas and all in them. */
 async function heldRights(db: Db, target: RightsTarget): Promise<Held[]> {
-  const schemas = [...target.schemas, SETUP_SCHEMA];
+  const schemas = [...target.schemas, SETUP_SCHEMA, RUNTIME_SCHEMA, HISTORY_SCHEMA];
   return db<Held[]>`
     with login as (select oid from pg_catalog.pg_roles where rolname = ${target.login}),
     namespace as (select * from pg_catalog.pg_namespace where nspname = any(${schemas})),
@@ -146,6 +207,43 @@ async function heldRights(db: Db, target: RightsTarget): Promise<Held[]> {
     from object o cross join lateral pg_catalog.aclexplode(o.acl) x
     where x.grantee = 0 or x.grantee = (select oid from login)
     order by o.object, x.privilege_type, x.grantee`;
+}
+
+/** What `installHistorySql` lets the login call. The rest there works for the tables' triggers alone. */
+const HISTORY_CALLS = [
+  'versions', 'version_at', 'find_version', 'is_shared', 'exact_json', 'digest_of', 'text_edit', 'edited_text', 'difference', 'with_difference',
+  'rebuild', 'add_version',
+];
+
+async function calledByHistory(db: Db): Promise<ReadonlySet<string>> {
+  const rows = await db<{ oid: string }[]>`
+    select p.oid::text from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = ${HISTORY_SCHEMA} and p.proname = any(${HISTORY_CALLS})`;
+  return new Set(rows.map(({ oid }) => oid));
+}
+
+/** What in the runtime's two schemas another role than the tables' owner owns. */
+export async function foreignOwners(db: Db): Promise<string[]> {
+  const rows = await db<{ object: string; owner: string }[]>`
+    with own as (select oid, nspname, nspowner from pg_catalog.pg_namespace where nspname = any(${[RUNTIME_SCHEMA, HISTORY_SCHEMA]}))
+    select object, pg_catalog.pg_get_userbyid(owner) as owner from (
+      select 'the schema ' || nspname as object, nspowner as owner from own
+      union all select n.nspname || '.' || c.relname, c.relowner from pg_catalog.pg_class c join own n on n.oid = c.relnamespace
+        where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+      union all select 'the function ' || n.nspname || '.' || p.proname, p.proowner from pg_catalog.pg_proc p join own n on n.oid = p.pronamespace
+      union all select 'the type ' || n.nspname || '.' || t.typname, t.typowner from pg_catalog.pg_type t join own n on n.oid = t.typnamespace
+        where t.typrelid = 0 and t.typelem = 0
+    ) o where owner <> (select oid from pg_catalog.pg_roles where rolname = current_user) order by 1`;
+  return rows.map(({ object, owner }) => `${object} belongs to ${owner}, and not to the role that owns the tables`);
+}
+
+/** Each of the runner's tables that sits in a schema of the service's, where the service would use it in place of the runtime's own. */
+export async function runtimeTablesElsewhere(db: Db, target: RightsTarget): Promise<string[]> {
+  const rows = await db<{ schema: string; name: string }[]>`
+    select n.nspname as schema, c.relname as name from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = any(${target.schemas as string[]}) and c.relname = any(${[KEY_TABLE, RUN_TABLE]}) and c.relkind in ('r', 'p', 'v', 'm', 'f')
+    order by array_position(${target.schemas as string[]}::text[], n.nspname::text), 2`;
+  return rows.map(({ schema, name }) => `${schema}.${name}`);
 }
 
 /** A right PUBLIC has by default on what a migration makes, and the login may keep. */
@@ -196,12 +294,14 @@ export async function loginProblems(db: Db, target: RightsTarget): Promise<strin
   for (const { object } of owned) problems.push(`the login owns ${object}`);
 
   const expected = new Map<string, Set<string>>();
-  for (const relation of await relations(db, target)) expected.set(relation.oid, new Set(RIGHTS[relation.kind]));
+  for (const relation of await relations(db, target)) expected.set(relation.oid, new Set(rightsOn(relation, target)));
   const held = await heldRights(db, target);
-  const named = new Set(target.schemas.map((schema) => `schema ${schema}`));
+  const named = new Set([...target.schemas, RUNTIME_SCHEMA, HISTORY_SCHEMA].map((schema) => `schema ${schema}`));
   const missing = new Map([...expected].map(([oid, rights]) => [oid, new Set(rights)]));
   let mayConnect = false;
   const mayUse = new Set<string>();
+  const historyFunctions = await calledByHistory(db);
+  const mayCall = new Set<string>();
   for (const right of held) {
     const shown = `${right.right} on ${right.object}${right.through === 'PUBLIC' ? ' through PUBLIC' : ''}`;
     let allowed: boolean;
@@ -219,16 +319,22 @@ export async function loginProblems(db: Db, target: RightsTarget): Promise<strin
         if (allowed && right.through === 'login') missing.get(right.oid)?.delete(right.right);
         break;
       default:
+        if (historyFunctions.has(right.oid) && right.catalog === 'pg_proc') {
+          allowed = right.right === 'EXECUTE' && right.through === 'login';
+          if (allowed) mayCall.add(right.oid);
+          break;
+        }
         allowed = right.through === 'PUBLIC' && PUBLIC_DEFAULTS[right.catalog] === right.right;
-        // Nothing in the setup's own schema, not even what PUBLIC has by default. Its tables' row types count as
+        // Nothing in the setup's own schema or the runtime's, not even what PUBLIC has by default. Its tables' row types count as
         // the tables, which PUBLIC has no right on.
-        if (right.object.startsWith(`function ${SETUP_SCHEMA}.`)) allowed = false;
+        if ([SETUP_SCHEMA, RUNTIME_SCHEMA, HISTORY_SCHEMA].some((schema) => right.object.startsWith(`function ${schema}.`))) allowed = false;
     }
     if (!allowed) problems.push(`the login has ${shown}`);
     else if (right.grantable) problems.push(`the login may grant ${shown} on`);
   }
   if (!mayConnect) problems.push('the login lacks CONNECT on the database');
   for (const schema of named) if (!mayUse.has(schema)) problems.push(`the login lacks USAGE on ${schema}`);
+  if ([...historyFunctions].some((oid) => !mayCall.has(oid))) problems.push('the login lacks EXECUTE on a function of the history');
   for (const rights of missing.values()) {
     if (rights.size > 0) {
       problems.push(`the login lacks ${[...rights].join(', ')} on something in the named schemas`);
@@ -250,7 +356,7 @@ export async function loginProblems(db: Db, target: RightsTarget): Promise<strin
   const open = await db<{ right: string; object: string }[]>`
     with other as (
       select oid, nspname, nspacl from pg_catalog.pg_namespace
-      where nspname !~ '^pg_' and nspname <> 'information_schema' and nspname <> all(${[...target.schemas, SETUP_SCHEMA]})
+      where nspname !~ '^pg_' and nspname <> 'information_schema' and nspname <> all(${[...target.schemas, SETUP_SCHEMA, RUNTIME_SCHEMA, HISTORY_SCHEMA]})
     ), object as (
       select 'pg_namespace'::regclass as catalog, oid, 'schema ' || nspname as object, nspacl as acl from other
       union all

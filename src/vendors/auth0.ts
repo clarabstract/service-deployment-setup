@@ -3,12 +3,15 @@ import { type Api, VendorError } from '../http.ts';
 /** Exactly what the setup calls, by itself and through OpenTofu's provider. `init` lists them. */
 export const MANAGEMENT_SCOPES = [
   'read:resource_servers', 'create:resource_servers', 'update:resource_servers', 'delete:resource_servers',
-  'read:clients', 'create:clients', 'update:clients', 'delete:clients', 'update:client_keys',
+  'read:clients', 'create:clients', 'update:clients', 'delete:clients',
   'read:client_grants', 'create:client_grants', 'update:client_grants', 'delete:client_grants',
   'read:grants', 'delete:grants',
   'read:actions', 'create:actions', 'update:actions', 'delete:actions',
   'read:connections', 'create:connections', 'update:connections', 'read:connections_options', 'update:connections_options',
   'read:tenant_settings', 'update:tenant_settings',
+  'read:forms', 'create:forms', 'update:forms', 'read:flows', 'create:flows', 'update:flows',
+  'read:branding', 'update:branding',
+  'read:email_provider', 'read:email_templates', 'read:attack_protection',
   'read:rules', 'read:hooks',
 ] as const;
 
@@ -71,6 +74,7 @@ export interface Auth0Api {
   readonly token_lifetime_for_web?: number;
   readonly enforce_policies?: boolean;
   readonly token_dialect?: string;
+  readonly allow_offline_access?: boolean;
   readonly skip_consent_for_verifiable_first_party_clients?: boolean;
   readonly subject_type_authorization?: { readonly user?: { readonly policy?: string }; readonly client?: { readonly policy?: string } };
 }
@@ -104,6 +108,22 @@ export interface Auth0Action {
   };
 }
 
+/** One of Auth0's forms or flows, with whatever else Auth0 says of it. */
+export type Auth0Document = Readonly<Record<string, unknown>> & { readonly id: string; readonly name?: string };
+
+/** What the setup asks of the tenant's mail provider. Never its credentials as a whole. */
+export interface MailProvider {
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly host: string | undefined;
+  readonly fromAddress: string | undefined;
+}
+
+export interface Branding {
+  readonly logo_url?: string | null;
+  readonly colors?: { readonly primary?: string | null; readonly page_background?: unknown };
+}
+
 export interface Auth0Binding {
   readonly id: string;
   readonly display_name?: string;
@@ -127,7 +147,8 @@ export interface Auth0ConnectionDetails {
 export interface TenantSettings {
   readonly default_audience?: string | null;
   readonly resource_parameter_profile?: string;
-  readonly flags?: { readonly enable_dynamic_client_registration?: boolean };
+  readonly friendly_name?: string | null;
+  readonly flags?: { readonly enable_dynamic_client_registration?: boolean; readonly revoke_refresh_token_grant?: boolean };
   /** Whether Auth0 knows a client by the address of its description. */
   readonly client_id_metadata_document_supported?: boolean;
   /** Whether it takes one nobody registered, too. */
@@ -165,6 +186,36 @@ export class Auth0Management {
   }
   async turnOnResourceParameter(): Promise<void> {
     await this.#api.request('PATCH', '/tenants/settings', { resource_parameter_profile: 'compatibility' });
+  }
+  async nameTenant(name: string): Promise<void> {
+    await this.#api.request('PATCH', '/tenants/settings', { friendly_name: name });
+  }
+  branding(): Promise<Branding> {
+    return this.#api.get<Branding>('/branding');
+  }
+  async changeBranding(body: Branding): Promise<void> {
+    await this.#api.request('PATCH', '/branding', body);
+  }
+  /** Undefined when the tenant has none of its own. */
+  async mailProvider(): Promise<MailProvider | undefined> {
+    const found = await this.#api.find('/emails/provider?fields=name,enabled,default_from_address,credentials&include_fields=true');
+    if (found === undefined) return undefined;
+    return {
+      name: String(found['name'] ?? ''), enabled: found['enabled'] === true,
+      host: found['credentials']?.smtp_host as string | undefined, fromAddress: found['default_from_address'] as string | undefined,
+    };
+  }
+  /** Whether Auth0 sends one of its own messages. One that was never set up isn't sent. */
+  async sendsMessage(template: string): Promise<boolean> {
+    return (await this.#api.find(`/email-templates/${id(template)}`))?.['enabled'] === true;
+  }
+  /** What is off, or doesn't cover what it should, of Auth0's protection of passwords. */
+  async passwordProtection(): Promise<{ readonly guessing: boolean; readonly throttling: boolean; readonly throttlesSignUps: boolean }> {
+    const [guessing, throttling] = await Promise.all([
+      this.#api.get('/attack-protection/brute-force-protection'), this.#api.get('/attack-protection/suspicious-ip-throttling'),
+    ]);
+    const blocks = (one: Record<string, any>): boolean => one['enabled'] === true && Array.isArray(one['shields']) && one['shields'].includes('block');
+    return { guessing: blocks(guessing), throttling: blocks(throttling), throttlesSignUps: Number(throttling['stage']?.['pre-user-registration']?.max_attempts) > 0 };
   }
   async setClientsByAddress(on: boolean): Promise<void> {
     await this.#api.request('PATCH', '/tenants/settings', { client_id_metadata_document_supported: on });
@@ -228,6 +279,9 @@ export class Auth0Management {
     }
     return [...found.values()];
   }
+  async setGrantScopes(grantId: string, scope: readonly string[]): Promise<void> {
+    await this.#api.request('PATCH', `/client-grants/${id(grantId)}`, { scope });
+  }
   createGrant(body: unknown): Promise<Auth0Grant> {
     return this.#api.request('POST', '/client-grants', body);
   }
@@ -254,6 +308,36 @@ export class Auth0Management {
   }
   action(actionId: string): Promise<Auth0Action | undefined> {
     return this.#api.find<Auth0Action>(`/actions/actions/${id(actionId)}`);
+  }
+  createAction(body: unknown): Promise<Auth0Action> {
+    return this.#api.request('POST', '/actions/actions', body);
+  }
+  /** What the body leaves out, such as the secrets, stays as it is. */
+  async changeAction(actionId: string, body: unknown): Promise<void> {
+    await this.#api.request('PATCH', `/actions/actions/${id(actionId)}`, body);
+  }
+  async deployAction(actionId: string): Promise<void> {
+    await this.#api.request('POST', `/actions/actions/${id(actionId)}/deploy`);
+  }
+  async deleteAction(actionId: string): Promise<void> {
+    await this.#delete(`/actions/actions/${id(actionId)}`);
+  }
+  /** Puts these in place of the trigger's bindings, in this order. */
+  async writeBindings(trigger: Trigger, bindings: readonly { readonly ref: { readonly type: 'binding_id' | 'action_id'; readonly value: string }; readonly display_name?: string }[]): Promise<void> {
+    await this.#api.request('PATCH', `/actions/triggers/${trigger}/bindings`, { bindings });
+  }
+  /** The names and IDs alone. */
+  documents(kind: 'forms' | 'flows'): Promise<Auth0Document[]> {
+    return this.#all<Auth0Document>(`/${kind}`, kind);
+  }
+  document(kind: 'forms' | 'flows', documentId: string): Promise<Auth0Document | undefined> {
+    return this.#api.find<Auth0Document>(`/${kind}/${id(documentId)}`);
+  }
+  createDocument(kind: 'forms' | 'flows', body: unknown): Promise<Auth0Document> {
+    return this.#api.request('POST', `/${kind}`, body);
+  }
+  async changeDocument(kind: 'forms' | 'flows', documentId: string, body: unknown): Promise<void> {
+    await this.#api.request('PATCH', `/${kind}/${id(documentId)}`, body);
   }
   bindings(trigger: Trigger): Promise<Auth0Binding[]> {
     return this.#all<Auth0Binding>(`/actions/triggers/${trigger}/bindings`, 'bindings', false);
@@ -291,8 +375,8 @@ export class Auth0Management {
   connection(connectionId: string): Promise<Auth0ConnectionDetails> {
     return this.#api.get<Auth0ConnectionDetails>(`/connections/${id(connectionId)}`);
   }
-  async createConnection(body: unknown): Promise<void> {
-    await this.#api.request('POST', '/connections', body);
+  createConnection(body: unknown): Promise<Auth0Connection> {
+    return this.#api.request('POST', '/connections', body);
   }
   /** Replaces all of a connection's options. */
   async writeConnectionOptions(connectionId: string, options: unknown): Promise<void> {

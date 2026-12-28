@@ -1,31 +1,32 @@
 import type { Address } from '../address.ts';
 import { isByAddress, type ExpectedClients } from '../apply/named-clients.ts';
-import { scriptScopes } from '../apply/wanted.ts';
-import type { Config } from '../config.ts';
+import { SIGN_IN_WAYS, type Config, type SignInWay } from '../config.ts';
 import type { Names } from '../names.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
-import { shownReason, type Auth0Action, type Auth0Client, type Auth0Management, type TenantSettings, type Trigger } from '../vendors/auth0.ts';
-import { appProblems, type WantedApp } from './apps.ts';
+import { shownReason, type Auth0Client, type Auth0Management, type TenantSettings } from '../vendors/auth0.ts';
+import { ADMIN_APP, CHAT_APP, adminPage, adminReturnProblems, appProblems, chatReturns, sharedApps, type SharedApp } from './apps.ts';
 import { hasAgreements } from './client-access.ts';
-import { appsOnGoogle, googleOptionProblems, isGoogleSignIn, readConnections } from './connections.ts';
+import { WRITTEN_WAYS, appsOnGoogle, isConnectionOf, isGoogleSignIn, readConnections, wayOptionProblems, type WrittenWay } from './connections.ts';
+import { ACTION_TRIGGER, actionProblems, formWith, isAsSent, readSettings, waysOf, type ActionPackage, type ActionSettings } from './membership-action.ts';
 import { CONFIRMATION_IS_OFF, clientProblems, registeredItself, returnsToLoopback, skipsConfirmation } from './named-clients.ts';
-import { STUB_ACTIONS, STUB_ADMIN_SECRETS, STUB_RUNTIME, type Stub } from './stub.ts';
 
 export interface Installed {
   readonly config: Config;
   readonly address: Address;
   readonly names: Names;
-  readonly scopes: ServiceDescription['scopes'];
-  readonly stub: Stub;
+  readonly description: Pick<ServiceDescription, 'scopes' | 'adminUi'>;
   /** The audience, and with --new-api the ones that go last. */
   readonly audiences: readonly string[];
-  readonly apps: {
-    readonly owner: WantedApp;
-    readonly script: WantedApp;
-    /** Undefined while the service has its admin UI off. Then neither the app nor a trace of it may be there. */
-    readonly admin: WantedApp | undefined;
-  };
-  readonly actionIds: Readonly<Record<Trigger, string>>;
+  readonly action: ActionPackage;
+  readonly actionId: string;
+  readonly formId: string;
+  readonly flowIds: Readonly<Record<string, string>>;
+  /** What the Action's settings have to say, this service's part and all the others'. */
+  readonly settings: ActionSettings;
+  /** Only for a run of the membership service that is about to give the Action its key. */
+  readonly mayLackTheKey: boolean;
+  /** What the shared apps have to be on for this service's sake. */
+  readonly ways: readonly SignInWay[];
   readonly clients: ExpectedClients;
 }
 
@@ -43,6 +44,10 @@ export interface ReadBack {
   readonly thirdPartyApps: readonly string[];
   /** Every app Auth0 counts, or undefined when they couldn't be read. */
   readonly appCount: number | undefined;
+  /** Where the chat and script app may return to, each marked when this config doesn't list it. */
+  readonly chatReturnAddresses: readonly string[];
+  /** The ways of signing in that the shared apps are on. */
+  readonly waysOn: readonly string[];
   /** The connections every third-party app may use. */
   readonly openToThirdParties: readonly string[];
   readonly appsOnGoogle: readonly string[];
@@ -58,7 +63,9 @@ const same = (a: readonly string[] | undefined, b: readonly string[]): boolean =
 
 /** Reads everything the contract's `Auth0 settings` names, and compares it with what the setup installs. */
 export async function readAuth0Back(auth0: Auth0Management, installed: Installed): Promise<ReadBack> {
-  const { config, address, names, scopes, stub, apps, actionIds, clients: named } = installed;
+  const { config, address, names, description, clients: named, settings: wantedSettings } = installed;
+  const { scopes, adminUi } = description;
+  const isMembership = config.service.isMembershipService;
   const differences: string[] = [...named.problems];
   const strangers: string[] = [];
   const waysIn: string[] = [];
@@ -67,6 +74,8 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
   const thirdPartyApps: string[] = [];
   let appCount: number | undefined;
   const openToThirdParties: string[] = [];
+  const chatReturnAddresses: string[] = [];
+  const waysOn: string[] = [];
   const openTo: string[] = [];
   const otherGoogleConnections: string[] = [];
   const known = new Map(config.auth0.knownItems.map((id) => [id, `${id} (not found among what runs now)`]));
@@ -103,43 +112,15 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     const api = (await auth0.apis()).find((found) => found.identifier === address.audience);
     if (api === undefined) return void differences.push(`there is no API ${address.audience}`);
     expect("the API's user access", api.subject_type_authorization?.user?.policy, 'require_client_grant');
-    expect("the API's client access", api.subject_type_authorization?.client?.policy, 'require_client_grant');
+    expect("the API's client access", api.subject_type_authorization?.client?.policy, isMembership ? 'deny_all' : 'require_client_grant');
     expect("the API's role setting, enforce_policies,", api.enforce_policies ?? false, false);
     expect("the API's token dialect", api.token_dialect, 'rfc9068_profile');
     expect("the API's signing algorithm", api.signing_alg, 'RS256');
     expect("the API's token lifetime", api.token_lifetime, 3600);
+    expect("the API's token lifetime for browsers", api.token_lifetime_for_web ?? 3600, 3600);
+    expect("the API's offline access", api.allow_offline_access ?? false, true);
     expect("the API's consent setting", api.skip_consent_for_verifiable_first_party_clients ?? false, config.auth0.allFirstPartyAppsAreMine);
-    if (!same(api.scopes?.map((scope) => scope.value), [scopes.read, scopes.write])) differences.push("the API's scopes aren't the service's two");
-  });
-
-  await part('the grants', async () => {
-    for (const audience of installed.audiences) {
-      const wanted = [
-        { ...apps.owner, subject: 'user', scopes: [scopes.read, scopes.write] },
-        ...(apps.admin === undefined ? [] : [{ ...apps.admin, subject: 'user', scopes: [scopes.read, scopes.write] }]),
-        { ...apps.script, subject: 'client', scopes: scriptScopes(config, scopes) },
-        ...named.connected.map(({ address: at, clientId }) => ({
-          who: `the client ${at}`, clientId, subject: 'user', scopes: [scopes.read, scopes.write],
-          // Until the old API goes, a client may still have its grant there, and a new one never gets one.
-          isOptional: audience !== address.audience,
-        })),
-      ];
-      const grants = await auth0.grants(audience);
-      for (const grant of grants) {
-        const ours = wanted.find((w) => grant.client_id === w.clientId && (grant.subject_type ?? 'client') === w.subject);
-        if (ours === undefined || grant.default_for) {
-          strangers.push(`the grant ${grant.id} on ${audience}, for ${grant.default_for ?? grant.client_id ?? 'an unnamed app'}`);
-          continue;
-        }
-        if (grant.allow_all_scopes === true || !same(grant.scope, ours.scopes)) differences.push(`${ours.who} has other scopes than it is given`);
-      }
-      for (const w of wanted) {
-        const matching = grants.filter((g) => g.client_id === w.clientId);
-        if ('isOptional' in w && matching.length > 1) differences.push(`${w.who} has ${matching.length} grants on ${audience}`);
-        if ('isOptional' in w && w.isOptional) continue;
-        if (!grants.some((g) => g.client_id === w.clientId && (g.subject_type ?? 'client') === w.subject)) differences.push(`${w.who} has no grant on ${audience}`);
-      }
-    }
+    if (!same(api.scopes?.map((scope) => scope.value), [scopes.read, scopes.write, scopes.admin])) differences.push("the API's scopes aren't the service's three");
   });
 
   let clients: Auth0Client[] | undefined;
@@ -155,8 +136,76 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
       }
       if (registeredItself(client)) differences.push(`the app ${shown}, registered itself. Delete it in Auth0`);
     }
-    if (apps.admin === undefined && clients.some((client) => client.name === names.adminApp)) {
-      differences.push(`the admin UI is off, and its app ${names.adminApp} is still there`);
+  });
+  const shared = (app: SharedApp): Auth0Client | undefined => {
+    const found = sharedApps(clients ?? [], app);
+    if (found.length > 1) differences.push(`Auth0 has ${found.length} apps marked as ${app.who}: ${found.map(({ client_id }) => client_id).join(' and ')}`);
+    return found[0];
+  };
+  const chat = shared(CHAT_APP);
+  const admin = shared(ADMIN_APP);
+
+  await part('the grants', async () => {
+    if (clients === undefined) return;
+    const all = [scopes.read, scopes.write, scopes.admin];
+    for (const audience of installed.audiences) {
+      const isOld = audience !== address.audience;
+      const wanted = [
+        ...(isMembership ? [] : [{ who: CHAT_APP.who, clientId: chat?.client_id, scopes: all, isOptional: isOld }]),
+        ...(adminUi ? [{ who: ADMIN_APP.who, clientId: admin?.client_id, scopes: all, isOptional: isOld }] : []),
+        // Until the old API goes, a client may still have its grant there, and a new one never gets one.
+        ...named.connected.map(({ address: at, clientId }) => ({ who: `the client ${at}`, clientId, scopes: [scopes.read, scopes.write], isOptional: isOld })),
+      ];
+      const grants = await auth0.grants(audience);
+      for (const grant of grants) {
+        const ours = wanted.find((w) => w.clientId !== undefined && grant.client_id === w.clientId && grant.subject_type === 'user');
+        if (ours === undefined || grant.default_for) {
+          waysIn.push(`the grant ${grant.id} on ${audience}, for ${grant.default_for ?? grant.client_id ?? 'an unnamed app'}, isn't one the setup gives`);
+        } else if (!isOld && (grant.allow_all_scopes === true || !same(grant.scope, ours.scopes))) differences.push(`${ours.who} has other scopes than it is given`);
+      }
+      for (const w of wanted) {
+        const count = grants.filter((g) => g.client_id === w.clientId && g.subject_type === 'user').length;
+        if (count > 1 || (count === 0 && !w.isOptional)) differences.push(`${w.who} has ${count === 0 ? 'no grant' : `${count} grants`} on ${audience}`);
+      }
+    }
+  });
+  await part("the grants on the membership service's API", async () => {
+    const { membershipAudience } = wantedSettings;
+    if (isMembership || clients === undefined || membershipAudience === '') return;
+    for (const grant of await auth0.grants(membershipAudience)) {
+      if (grant.default_for || grant.subject_type !== 'user' || admin === undefined || grant.client_id !== admin.client_id) {
+        differences.push(`the membership service's API has the grant ${grant.id}, for ${grant.default_for ?? grant.client_id ?? 'an unnamed app'}, which isn't the admin pages' app's`);
+      }
+    }
+  });
+
+  await part('the shared apps', async () => {
+    if (clients === undefined) return;
+    const judge = (app: SharedApp, client: Auth0Client): void => {
+      const problems = appProblems(app, client);
+      differences.push(...problems.differences);
+      waysIn.push(...problems.waysIn);
+    };
+    if (chat === undefined) {
+      if (!isMembership) differences.push(`${CHAT_APP.who} isn't there`);
+    } else {
+      judge(CHAT_APP, chat);
+      const returns = chatReturns(chat, config.auth0.chatReturnAddresses);
+      if (!isMembership) differences.push(...returns.missing.map((one) => `${CHAT_APP.who} may not return to ${one}`));
+      waysIn.push(...returns.waysIn.map((one) => `${CHAT_APP.who} may return to ${one}, which no config could list. Take it off in Auth0`));
+      chatReturnAddresses.push(...returns.addresses.map((one) => (one.isListed ? one.address : `${one.address}, which this config doesn't list`)));
+    }
+    if (admin === undefined) {
+      if (adminUi) differences.push(`${ADMIN_APP.who} isn't there`);
+      return;
+    }
+    judge(ADMIN_APP, admin);
+    const returns = adminReturnProblems(admin, await auth0.apis(), await auth0.grantsOf(admin.client_id));
+    differences.push(...returns.differences);
+    waysIn.push(...returns.waysIn);
+    const page = adminPage(address);
+    for (const [what, list] of [['after signing in', admin.callbacks], ['after signing out', admin.allowed_logout_urls]] as const) {
+      if ((list ?? []).includes(page) !== adminUi) differences.push(`${ADMIN_APP.who} may ${adminUi ? 'not ' : 'still '}return to ${page} ${what}`);
     }
   });
 
@@ -201,40 +250,65 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     }
     // Without the apps nothing here can be told, and that they couldn't be read already fails the run.
     if (clients === undefined) return;
-    for (const app of [apps.owner, apps.script, apps.admin]) {
+    // While a service moves, its entry isn't there, and its other ways wait too.
+    const offered = new Map<SignInWay, boolean>(SIGN_IN_WAYS.map((way) => [
+      way, way === 'google' || installed.ways.includes(way) || wantedSettings.services.some((entry) => entry.audience !== address.audience && waysOf(entry).includes(way)),
+    ]));
+    for (const app of [chat, admin]) {
       if (app === undefined) continue;
-      const problems = appProblems(app, clients, connections);
-      differences.push(...problems.differences);
-      waysIn.push(...problems.waysIn);
+      const { who } = app === chat ? CHAT_APP : ADMIN_APP;
+      for (const connection of connections.filter((one) => one.clients.includes(app.client_id))) {
+        const way = SIGN_IN_WAYS.find((one) => isConnectionOf(one, connection));
+        if (way === undefined || offered.get(way) !== true) {
+          differences.push(`${who} is on the connection ${connection.name}, ${connection.id}, which no service offers. The setup leaves it on: find out who turned it on, and close it for that app in Auth0`);
+        }
+      }
+      for (const way of installed.ways) {
+        if (!connections.some((one) => isConnectionOf(way, one) && one.clients.includes(app.client_id))) differences.push(`${who} isn't on the connection for ${way}`);
+      }
+    }
+    waysOn.push(...connections.filter((one) => [chat, admin].some((app) => app !== undefined && one.clients.includes(app.client_id))).map(({ name }) => name));
+    for (const way of Object.keys(WRITTEN_WAYS) as WrittenWay[]) {
+      if (way !== 'google' && !config.service.signInWays.includes(way)) continue;
+      const connection = connections.find((one) => isConnectionOf(way, one));
+      if (connection === undefined) differences.push(`the tenant has no ${WRITTEN_WAYS[way].title}`);
+      else differences.push(...wayOptionProblems(way, (await auth0.connection(connection.id)).options, WRITTEN_WAYS[way].clientId(config)));
     }
     otherGoogleConnections.push(...connections.filter((c) => !isGoogleSignIn(c) && /^google-/.test(c.strategy)).map((c) => `${c.name}, of the kind ${c.strategy}, ${c.id}`));
     const google = connections.find(isGoogleSignIn);
-    if (google === undefined) return void differences.push('the tenant has no Google sign-in');
+    if (google === undefined) return;
     for (const { shown, problem } of appsOnGoogle(google, clients, config, names.service)) {
       openTo.push(shown);
       if (problem !== undefined) differences.push(problem);
     }
-    const { options } = await auth0.connection(google.id);
-    differences.push(...googleOptionProblems(options, config.auth0.googleClientId));
   });
 
-  for (const trigger of ['post-login', 'credentials-exchange'] as const) {
+  for (const trigger of [ACTION_TRIGGER.id, 'credentials-exchange'] as const) {
     await part(`the Actions bound to ${trigger}`, async () => {
       let ours = 0;
       for (const { action } of await auth0.bindings(trigger)) {
-        if (action.id === actionIds[trigger]) ours++;
-        else if (Object.values(actionIds).includes(action.id)) differences.push(`the stub's other Action is bound to ${trigger}`);
+        if (action.id === installed.actionId) ours++;
         else running('the Action', action.id, action.name);
       }
-      if (ours !== 1) differences.push(`the stub's Action is bound to ${trigger} ${ours} times and not once`);
-    });
-    const name = trigger === 'post-login' ? names.postLogin : names.credentialsExchange;
-    await part(`the Action ${name}`, async () => {
-      const action = await auth0.action(actionIds[trigger]);
-      if (action === undefined) differences.push(`the Action ${name} isn't there`);
-      else differences.push(...stubProblems(action, trigger, stub, apps.admin !== undefined).map((problem) => `the Action ${name}: ${problem}`));
+      const right = trigger === ACTION_TRIGGER.id ? 1 : 0;
+      if (ours !== right) differences.push(`the membership Action is bound to ${trigger} ${ours} times and not ${right}`);
     });
   }
+  await part('the membership Action', async () => {
+    const action = await auth0.action(installed.actionId);
+    if (action === undefined) return void differences.push("the membership Action isn't there");
+    differences.push(...actionProblems(action, installed.action, installed.mayLackTheKey).map((problem) => `the membership Action: ${problem}`));
+    const settings = readSettings(action.code);
+    if (settings === undefined) return void differences.push("the membership Action's settings can't be read");
+    if (JSON.stringify(settings) !== JSON.stringify(wantedSettings)) differences.push("the membership Action's settings aren't as this run left them");
+  });
+  await part("the membership Action's form and flows", async () => {
+    const { form, flows } = installed.action;
+    if (!isAsSent(await auth0.document('forms', installed.formId), formWith(form, installed.flowIds))) differences.push("the membership Action's form isn't as the setup writes it");
+    for (const [marker, flow] of Object.entries(flows)) {
+      if (!isAsSent(await auth0.document('flows', installed.flowIds[marker]!), flow)) differences.push(`the membership Action's flow ${flow.name} isn't as the setup writes it`);
+    }
+  });
   await part('the Rules', async () => {
     for (const rule of await auth0.enabledRules()) running('the Rule', rule.id, rule.name);
   });
@@ -244,19 +318,5 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
     hooksAllowed = hooks !== undefined;
     for (const hook of hooks ?? []) running('the Hook', hook.id, hook.name);
   });
-  return { differences, strangers, waysIn, unread, firstPartyApps, thirdPartyApps, appCount, openToThirdParties, appsOnGoogle: openTo, otherGoogleConnections, hooksAllowed, knownItems: [...known.values()] };
-}
-
-function stubProblems(action: Auth0Action, trigger: Trigger, stub: Stub, toldTheAdminApp: boolean): string[] {
-  const { version, secrets } = STUB_ACTIONS[trigger];
-  const wanted = trigger === 'post-login' && toldTheAdminApp ? [...secrets, ...STUB_ADMIN_SECRETS] : secrets;
-  const problems: string[] = [];
-  if (action.code !== stub.code || action.deployed_version?.code !== stub.code) problems.push("its code isn't the stub's file");
-  if (action.runtime !== STUB_RUNTIME || action.deployed_version?.runtime !== STUB_RUNTIME) problems.push(`its runtime isn't ${STUB_RUNTIME}`);
-  const triggers = action.supported_triggers ?? [];
-  if (triggers.length !== 1 || triggers[0]!.id !== trigger || triggers[0]!.version !== version) problems.push(`its trigger isn't ${trigger} ${version}`);
-  if (action.all_changes_deployed !== true) problems.push('it has changes that are not deployed');
-  if ((action.dependencies ?? []).length > 0) problems.push('it has dependencies');
-  if (!same(action.secrets?.map((secret) => secret.name), wanted)) problems.push("its secrets aren't the ones its handler needs");
-  return problems;
+  return { differences, strangers, waysIn, unread, firstPartyApps, thirdPartyApps, appCount, chatReturnAddresses, waysOn, openToThirdParties, appsOnGoogle: openTo, otherGoogleConnections, hooksAllowed, knownItems: [...known.values()] };
 }

@@ -1,13 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { adminPage } from './auth0/apps.ts';
+import { CHAT_APP, adminPage } from './auth0/apps.ts';
 import { GOOGLE_SIGN_IN } from './auth0/connections.ts';
-import { claimsIn, decodeToken, membershipProblems } from './auth0/token-claims.ts';
-import { readStub } from './auth0/stub.ts';
+import { TRY_AGAIN, readActionPackage } from './auth0/membership-action.ts';
+import { claimsIn, decodeToken, memberIn } from './auth0/token-claims.ts';
+import { callService, shownAnswer } from './apply/outside-check.ts';
 import { signInSubject, type LastApply } from './apply/last-apply.ts';
 import { PublicAccess, openToAStranger } from './apply/public-access.ts';
 import { auth0SignIn, googleCloud } from './apply/vendors.ts';
-import { SIGN_IN_CALLBACK, SIGN_IN_PORT, ownerAuth0UserId, readConfig } from './config.ts';
+import { SIGN_IN_CALLBACK, SIGN_IN_PORT, readConfig } from './config.ts';
 import { stepText, wrap } from './layout.ts';
 import type { Report } from './report.ts';
 import type { Secrets } from './secrets.ts';
@@ -29,26 +30,23 @@ const NEEDS_TOKEN =
 export async function confirmSignIn(file: string, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
   const config = readConfig(file);
   const state = new StateDir(config.stateDir);
-  const stub = readStub();
   const last = state.lastApply<LastApply>();
-  if (last === undefined || JSON.stringify(last.config) !== JSON.stringify(config) || last.stubHash !== stub.hash) {
+  if (last === undefined || JSON.stringify(last.config) !== JSON.stringify(config) || last.actionHash !== readActionPackage().hash) {
     throw badInput('No apply for this config, as it is now, has passed every check it can make without calling the service. Run apply first.');
   }
-  const { address, scopes, ownerClientId, adminClientId } = last;
-  const ownerId = ownerAuth0UserId(config);
-  const subject = signInSubject(config, address, { ownerClientId, adminClientId }, last.roles, stub.hash);
+  const { address, scopes, chatClientId, adminClientId, ownerAuth0UserId: ownerId } = last;
+  const subject = signInSubject(last);
   if (state.isProvenFor(subject)) {
-    report.stub(true);
+    report.signIn(true);
     report.line('Nobody has to sign in: nothing that the check depends on has changed since it passed.');
     return EXIT.ok;
   }
-  if (!last.signInAddressIsRegistered) throw badInput(`The owner's app can't return to ${SIGN_IN_CALLBACK}. Run apply first, which adds it.`);
   const tokenCheck = new ServiceTokenCheck(config.service.folder, tokenCheckValues(address), world.environment);
   await tokenCheck.prepare();
 
   const googleToken = world.environment['GOOGLE_OAUTH_ACCESS_TOKEN'];
   if (googleToken) secrets.add(googleToken);
-  report.stub(false);
+  report.signIn(false);
   const google = googleToken ? googleCloud(world, secrets, config.google.project, googleToken) : undefined;
   // Then the service has to be closed, and only this check opens it again.
   const failedBefore = state.standingFailure();
@@ -74,22 +72,28 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     throw badInput("The service is closed to the internet, so nobody can reach the admin page, and it wasn't a sign-in check that closed it. Run apply first, which opens it once its checks pass.");
   }
   const access = google && new PublicAccess(google, last.serviceName, last.regions, report);
-  const steps = adminClientId === null ? 3 : 7;
+  /** Neither the owner nor anybody else gets a token for the membership service through the chat and script app. */
+  const isMembership = chatClientId === null;
+  const steps = isMembership ? 5 : adminClientId === null ? 3 : 7;
   report.line(
     `\n${wrap(
-      `There are ${steps} steps. You need the owner's Google account, and a second Google account that isn't the owner's. Each page opens in your browser by itself if it can.`,
-    )}\n\n${wrap(
+      `There are ${steps} steps. You need the owner's Google account, and a second Google account that you have let into nothing. Each page opens in your browser by itself if it can.`,
+    )}${isMembership ? '' : `\n\n${wrap(
       "NOTE: at the end, the refresh token of this check is revoked. If the Auth0 tenant's setting Refresh Token Revocation Deletes Grant is on, that also " +
         "ends the owner's other refresh tokens for this app and audience, such as a working chat sign-in.",
-    )}`,
+    )}`}`,
   );
 
   const signIn = auth0SignIn(world, secrets, config.auth0.domain);
   const unlock = state.lock();
   let refreshToken: string | undefined;
   let step = 0;
-  const showStep = (title: string, todo: readonly string[], address?: string): void =>
-    report.line(stepText(`Step ${++step} of ${steps}: ${title}`, todo, address));
+  const showAgain = (title: string, todo: readonly string[], address?: string): void =>
+    report.line(stepText(`Step ${step} of ${steps}: ${title}`, todo, address));
+  const showStep = (title: string, todo: readonly string[], address?: string): void => {
+    step++;
+    showAgain(title, todo, address);
+  };
   const showPage = async (page: string, inPrivate: boolean): Promise<void> => {
     if (!(await world.openPage(page, inPrivate))) report.line(`Open the address yourself${inPrivate ? ', in a private window' : ''}. It couldn't be opened from here.`);
   };
@@ -102,42 +106,59 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       await whenNotYet?.();
     }
   };
-  /** One sign-in at the browser, up to its tokens. */
-  const oneSignIn = async (title: string, todo: readonly string[], inPrivate: boolean, scope: string) => {
+  /** One sign-in at the browser, up to its token, a refusal, or that the owner picks that a page kept them from an answer. */
+  const oneSignIn = async (title: string, todo: readonly string[], inPrivate: boolean, scope: string, pageThatHeldThem: string): Promise<SignInResult> => {
     const verifier = secrets.add(randomBytes(32).toString('base64url'));
     const expected = randomBytes(32).toString('base64url');
     const query = new URLSearchParams({
-      response_type: 'code', client_id: ownerClientId, redirect_uri: SIGN_IN_CALLBACK, audience: address.audience, scope,
+      response_type: 'code', client_id: chatClientId!, redirect_uri: SIGN_IN_CALLBACK, audience: address.audience, scope,
       connection: GOOGLE_SIGN_IN, prompt: 'login', state: expected, code_challenge_method: 'S256',
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     });
-    const code = secrets.add(
-      await waitForCode(expected, world.stop, () => {
-        const page = `https://${config.auth0.domain}/authorize?${query}`;
-        showStep(title, todo, page);
-        void showPage(page, inPrivate);
-      }),
-    );
+    const page = `https://${config.auth0.domain}/authorize?${query}`;
+    const came = await waitForAnswer(expected, world.stop, async (noLongerAsked) => {
+      showAgain(title, todo, page);
+      await showPage(page, inPrivate);
+      for (;;) {
+        const picked = await world.choose('Waiting for the sign-in. Pick only if no sign-in comes back here:', [
+          { value: 'not yet', name: 'Not done yet: open the page again' }, { value: 'held', name: pageThatHeldThem },
+        ], noLongerAsked);
+        if (picked !== 'not yet' || noLongerAsked.aborted) return picked === 'held';
+        await showPage(page, inPrivate);
+      }
+    });
+    if (came.kind !== 'code') return came;
     const answer = await signIn.token({
-      grant_type: 'authorization_code', client_id: ownerClientId, code, code_verifier: verifier, redirect_uri: SIGN_IN_CALLBACK,
+      grant_type: 'authorization_code', client_id: chatClientId!, code: secrets.add(came.code), code_verifier: verifier, redirect_uri: SIGN_IN_CALLBACK,
     });
     // Kept before anything can fail, so that it is always revoked.
     refreshToken = answer.refreshToken ?? refreshToken;
     if (answer.accessToken === undefined) throw checkFailed(`Auth0 gave no token for that sign-in (HTTP ${answer.status} ${answer.error})${because(answer.reason)}.`);
-    return { accessToken: answer.accessToken };
+    return { kind: 'token', accessToken: answer.accessToken };
   };
-  const mustBeOwner = async (what: string, token: string): Promise<void> => {
+  /** Holds one of the owner's tokens to what it has to be, and gives whom it is for. */
+  const mustBeOwner = async (what: string, token: string, before?: SignedInMember): Promise<SignedInMember> => {
     const verdict = await tokenCheck.check(token);
     if (verdict.kind === 'could not run') throw checkFailed(`The check of ${what} couldn't run: ${verdict.why}.`);
     if (verdict.kind === 'refused') throw checkFailed(`The service's own token check gives ${verdict.outcome} for ${what}.`);
+    const { userId, tenantId } = verdict;
+    const member = memberIn(decodeToken(token) ?? {}, address.namespace);
+    const isEveryRole = (roles: readonly string[]): boolean => [...roles].sort().join(' ') === [...last.roles].sort().join(' ');
+    const missing = [scopes.read, scopes.write, scopes.admin].filter((scope) => !verdict.scopes.includes(scope));
+    const isWanted = (found: string, inConfig: string | undefined, earlier: string | undefined): boolean =>
+      (inConfig === undefined || found === inConfig) && (earlier === undefined || found === earlier);
     const problems = [
-      ...(verdict.userId === config.owner.userId ? [] : ["the user isn't owner.user-id"]),
-      ...(verdict.tenantId === config.owner.householdId ? [] : ["the tenant isn't owner.household-id"]),
-      ...(verdict.roles.join() === 'CHAT' ? [] : ["the roles aren't CHAT alone"]),
-      ...membershipProblems(token, address.namespace, { userId: config.owner.userId, householdId: config.owner.householdId, role: 'CHAT' }),
+      ...(isWanted(userId, config.owner.userId, before?.userId) ? [] : [before === undefined ? "the user isn't owner.user-id" : 'the user is another than in the first token']),
+      ...(isWanted(tenantId, config.owner.householdId, before?.tenantId) ? [] : [before === undefined ? "the tenant isn't owner.household-id" : 'the tenant is another than in the first token']),
+      ...(isEveryRole(verdict.roles) ? [] : ['the roles are not exactly the ones the service declares. Make yourself an admin of this service in the membership service']),
+      ...(missing.length === 0 ? [] : [`it lacks the scope ${missing.join(' and ')}`]),
+      ...(Array.isArray(member)
+        ? member
+        : member.userId === userId && member.tenantId === tenantId && isEveryRole(member.roles) ? [] : ["its claims don't say what the token check finds"]),
     ];
     if (problems.length > 0) throw checkFailed(`${what} isn't as it has to be: ${problems.join('; ')}.`);
     report.line(`Check: ${what}: passed`);
+    return { userId, tenantId };
   };
   const strangerGotIn = async (found: string): Promise<never> => {
     state.writeFailedSignIn({ date: new Date(world.now()).toISOString(), found, serviceWasOpen: wasOpen });
@@ -164,19 +185,25 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     }
   };
 
+  let secondSignedIn = false;
   /** The parts at the admin page, where what the owner sees and types is the result. */
   const tryAdminPage = async (): Promise<void> => {
     const page = adminPage(address);
     const openInPrivate = (): Promise<void> => showPage(page, true);
 
     showStep('the admin page refuses the second account', [
-      'Leave the private window of step 2 open. The admin page opens beside it, as a private tab or window. If you open it yourself, use that private window.',
-      'Sign in there with the second account again.',
-      'See whether the page refuses that account, or shows it the service.',
+      ...(isMembership
+        ? ['The admin page opens in a private window.', "Sign in there with a second Google account, that ISN'T the owner's and that you have let into nothing. Type no code."]
+        : [
+            'Leave the private window of step 2 open. The admin page opens beside it, as a private tab or window. If you open it yourself, use that private window.',
+            'Sign in there with the second account again. Type no code.',
+          ]),
+      'See whether the account is refused, by the page or by Auth0, or the page shows it the service. Leave that window open.',
     ], page);
+    secondSignedIn = true;
     await openInPrivate();
     const askSecond = (): Promise<'refused' | 'let in' | undefined> => askResult('What did the admin page do?', 'Not done yet: open the page again', [
-      { value: 'refused', name: 'It refused the second account' },
+      { value: 'refused', name: 'The second account was refused, or asked for an invite code' },
       { value: 'let in', name: 'It LET THE SECOND ACCOUNT IN and showed it the service' },
     ], openInPrivate);
     let second = await askSecond();
@@ -197,7 +224,7 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       'Close EVERY private window.',
       'Pick the first choice below, which opens the admin page in a new private window.',
       "Sign in there with the owner's account.",
-      "See whether the page offers the service's operations, and among them one that the role CHAT may not run, if the service has one.",
+      "See whether the page offers the service's operations, and among them one that needs the admin scope, if the service has one.",
     ], page);
     const shown = await askResult("Does the page offer the owner the service's operations?", 'Every private window is closed: open the page in a new one', [
       { value: 'shown', name: 'Yes, it offers them' },
@@ -235,46 +262,78 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     }
   };
 
-  let secondSignedIn = false;
-  try {
-    if (failedBefore !== undefined) {
-      const open = await access!.close();
-      if (open !== undefined) throw checkFailed(open);
-      report.line(`The service stays closed to the internet for now, because of the sign-in check of ${failedBefore.date}: ${failedBefore.found}.`);
-    }
-    const both = `${scopes.read} ${scopes.write}`;
-    const owner = await oneSignIn('sign in as the owner', ["Sign in with the owner's Google account in the page that opens."], false, `${both} offline_access`);
-    const subjectFound = decodeToken(owner.accessToken)?.['sub'];
-    if (subjectFound !== ownerId) {
-      const number = typeof subjectFound === 'string' ? /^google-oauth2\|(\d+)$/.exec(subjectFound)?.[1] : undefined;
+  /** The parts at the scripts' address, where a token is the result. Gives whom the owner's tokens are for. */
+  const trySignIns = async (): Promise<SignedInMember> => {
+    const three = [scopes.read, scopes.write, scopes.admin].join(' ');
+    step++;
+    const owner = await oneSignIn(
+      'sign in as the owner',
+      ["Sign in with the owner's Google account in the page that opens, also if the service offers other ways to sign in.", 'If a page asks you for an invite code, type none, and pick that below.'],
+      false, `${three} offline_access`, 'A page asked me for an invite code',
+    );
+    if (owner.kind === 'held') {
       throw checkFailed(
-        `Whoever signed in first isn't the owner in the config. owner.google-account-id is ${config.owner.googleAccountId}, and the Google account that signed in ` +
-          `is ${number ?? 'not known'}. If you signed in as yourself, the config may name someone else's account, which then gets in as the owner. Put it right and run apply.`,
+        `You haven't let yourself in to ${last.serviceName} yet. The membership service has listed it since that try. On its admin page, let your own address in to ${last.serviceName}, as its admin. Then run confirm-sign-in again.`,
       );
     }
-    await mustBeOwner("the owner's first token", owner.accessToken);
+    if (owner.kind === 'denied') throw checkFailed(`Auth0 refused the owner's sign-in: ${owner.error}${because(owner.reason)}.`);
+    const subjectFound = decodeToken(owner.accessToken)?.['sub'];
+    if (subjectFound !== ownerId) {
+      const numberOf = (user: unknown): string => (typeof user === 'string' ? /^google-oauth2\|(\d+)$/.exec(user)?.[1] : undefined) ?? 'not known';
+      throw checkFailed(
+        `Whoever signed in first isn't the owner that the membership Action's settings name. The owner's Google account number there is ${numberOf(ownerId)}, and the Google account that signed in ` +
+          `is ${numberOf(subjectFound)}. If you signed in as yourself, the membership service's config may name someone else's account, which then gets in to it as the owner. Put it right there and run its apply.`,
+      );
+    }
+    const member = await mustBeOwner("the owner's first token", owner.accessToken);
     if (refreshToken === undefined) throw checkFailed('Auth0 gave the owner no refresh token.');
-    const refreshed = await signIn.token({ grant_type: 'refresh_token', client_id: ownerClientId, refresh_token: refreshToken });
+    const refreshed = await signIn.token({ grant_type: 'refresh_token', client_id: chatClientId!, refresh_token: refreshToken });
     refreshToken = refreshed.refreshToken ?? refreshToken;
     if (refreshed.accessToken === undefined) throw checkFailed(`Auth0 didn't refresh the owner's token (HTTP ${refreshed.status} ${refreshed.error})${because(refreshed.reason)}.`);
-    await mustBeOwner("the owner's refreshed token", refreshed.accessToken);
+    await mustBeOwner("the owner's refreshed token", refreshed.accessToken, member);
+    if (isClosed || failedBefore !== undefined) {
+      report.line("Check: the service lets the owner's first token in: not tried, since the service is closed to the internet");
+    } else {
+      const answer = await callService(world, address.origin, () => owner.accessToken);
+      if (!answer.isLetIn) throw checkFailed(`The service didn't let the owner's first token in: ${shownAnswer(answer)}.`);
+      report.line("Check: the service lets the owner's first token in: passed");
+    }
 
-    const second = await oneSignIn(
-      'sign in with the second account',
-      ["Sign in with a second Google account that ISN'T the owner's, in the PRIVATE window that opens.", ...(adminClientId === null ? [] : ['Leave that window open for the next step.'])],
-      true, both,
-    );
-    secondSignedIn = true;
-    const payload = decodeToken(second.accessToken);
-    if (payload === undefined) throw checkFailed("The second login's token isn't a signed JWT.");
-    if (payload['sub'] === ownerId) throw checkFailed("The second sign-in was the owner's own. It has to be another login.");
-    const verdict = await tokenCheck.check(second.accessToken);
-    if (claimsIn(payload, address.namespace).length > 0) await strangerGotIn("a second login's token holds a claim in the service's namespace");
+    step++;
+    let second: SignInResult;
+    for (;;) {
+      secondSignedIn = true;
+      second = await oneSignIn(
+        'sign in with the second account',
+        [
+          "Sign in with a second Google account that ISN'T the owner's, in the PRIVATE window that opens. It has to be one that you have let into nothing.",
+          'If a page asks for an invite code, type none. If it can be skipped, skip it and go on.',
+          ...(adminClientId === null ? [] : ['Leave that window open for the next step.']),
+        ],
+        true, three, 'A page asked for an invite code, or said the address has to be verified, and offered no way on without a code',
+      );
+      if (second.kind !== 'denied' || !second.reason.includes(TRY_AGAIN)) break;
+      report.line(`Auth0 refused the second login: ${second.error}${because(second.reason)}. That is no result: the membership service couldn't be asked. Try again.`);
+    }
+    if (second.kind === 'held') report.line('Check: a second login gets no token, and is asked for an invite code or a verified address: passed');
+    else if (second.kind === 'denied') {
+      if (second.error !== 'access_denied') throw checkFailed(`Auth0 ended the second login with ${second.error}${because(second.reason)}, which isn't a refusal, so it proves nothing.`);
+      report.line(`Check: a second login is refused by Auth0${because(second.reason)}: passed`);
+    } else await mustBeNobody(second.accessToken);
+    return member;
+  };
+  const mustBeNobody = async (token: string): Promise<void> => {
+    const payload = decodeToken(token);
+    if (payload?.['sub'] === ownerId) throw checkFailed("The second sign-in was the owner's own. It has to be another login.");
+    const verdict = await tokenCheck.check(token);
     if (verdict.kind === 'caller') await strangerGotIn("the service's own token check lets a second login in");
+    if (payload === undefined) throw checkFailed("The second login's token isn't a signed JWT.");
+    if (claimsIn(payload, address.namespace).length > 0) await strangerGotIn("a second login's token holds a claim in the service's namespace");
     if (verdict.kind === 'could not run') throw checkFailed(`The check of the second login's token couldn't run: ${verdict.why}.`);
+    // A token that the service refuses for what it holds is a member's all the same.
+    if (verdict.kind === 'refused' && verdict.outcome !== 'unauthenticated') await strangerGotIn(`the service's own token check gives ${verdict.outcome} for a second login, and not unauthenticated`);
     const audiences = Array.isArray(payload['aud']) ? payload['aud'] : [payload['aud']];
     const problems = [
-      ...(verdict.kind === 'refused' && verdict.outcome === 'unauthenticated' ? [] : ["the service's own token check doesn't give unauthenticated"]),
       ...(payload['iss'] === address.issuer ? [] : ["its issuer isn't the tenant"]),
       ...(audiences.includes(address.audience) ? [] : ["its audience isn't the service's"]),
       ...(typeof payload['exp'] === 'number' && payload['exp'] * 1000 > world.now() ? [] : ['it has expired']),
@@ -282,29 +341,37 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     ];
     if (problems.length > 0) throw checkFailed(`The second login's token proves nothing: ${problems.join('; ')}.`);
     report.line("Check: a second login's token holds no membership: passed");
+  };
+
+  try {
+    if (failedBefore !== undefined) {
+      const open = await access!.close();
+      if (open !== undefined) throw checkFailed(open);
+      report.line(`The service stays closed to the internet for now, because of the sign-in check of ${failedBefore.date}: ${failedBefore.found}.`);
+    }
+    const member = isMembership ? null : await trySignIns();
     if (adminClientId !== null) {
       await openAgain();
       await tryAdminPage();
     }
     const openDashboard = (): Promise<void> => showPage(AUTH0_DASHBOARD, false);
-    showStep("the owner's user has no linked identity", [
-      `In Auth0's dashboard, go to User Management, Users, and open the user ${ownerId}.`,
-      'See that it has no linked identity at all, not even one that you control.',
-      'See that nothing on the tenant links accounts automatically.',
+    showStep('nothing links accounts automatically', [
+      "In Auth0's dashboard, look through Actions, Triggers and Extensions.",
+      'See that nothing there links the accounts of people by itself, such as by their email address. The membership Action links none.',
     ], AUTH0_DASHBOARD);
     await openDashboard();
-    const linked = await askResult('Are both true?', "Not done yet: open Auth0's dashboard again", [
-      { value: 'none', name: 'Yes: no linked identity, and nothing links accounts automatically' },
-      { value: 'some', name: 'No, or not sure' },
+    const linked = await askResult('Does anything on the tenant link accounts automatically?', "Not done yet: open Auth0's dashboard again", [
+      { value: 'none', name: 'No, nothing does' },
+      { value: 'some', name: 'Yes, or not sure' },
     ], openDashboard);
-    if (linked !== 'none') throw checkFailed("You didn't confirm that the owner's user has no linked identity, so the check hasn't passed.");
+    if (linked !== 'none') throw checkFailed("You didn't confirm that nothing on the tenant links accounts automatically, so the check hasn't passed.");
     if (failedBefore !== undefined && !failedBefore.serviceWasOpen && opened) {
       const open = await access!.close();
       if (open !== undefined) throw checkFailed(open);
       opened = false;
     }
     // Until this is written, the failed check stands, and whatever runs next closes the service.
-    state.writeSignIn({ date: new Date(world.now()).toISOString(), passedFor: subject });
+    state.writeSignIn({ date: new Date(world.now()).toISOString(), passedFor: subject, member });
     if (failedBefore?.serviceWasOpen) await openAgain();
   } catch (error) {
     // Before the clean-up, which can take a while.
@@ -316,10 +383,10 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       report.line(`The first private window still holds the second login's Auth0 session, if it is still open. Opening https://${config.auth0.domain}/v2/logout there ends it.`);
     }
     try {
-      if (refreshToken !== undefined && !(await signIn.revoke(ownerClientId, refreshToken))) {
+      if (refreshToken !== undefined && !(await signIn.revoke(chatClientId!, refreshToken))) {
         report.line(
           `WARNING: the refresh token of this check couldn't be revoked. Do it in Auth0's dashboard: User Management, Users, the owner, ` +
-            `Authorized Applications, revoke ${last.serviceName}-owner.`,
+            `Authorized Applications, revoke ${CHAT_APP.name}.`,
         );
       }
     } finally {
@@ -327,7 +394,7 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     }
   }
 
-  report.line(`Every part passed. The stub is proven. The next apply takes ${SIGN_IN_CALLBACK} off the owner's app.`);
+  report.line('Every part passed. Sign-in is proven.');
   if (opened) {
     report.line("The service is open again. The check from outside, which is part of apply, hasn't called it since it was closed, so run apply now.");
   } else if (isClosed || failedBefore !== undefined) {
@@ -343,45 +410,68 @@ const same = (a: string, b: string): boolean => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-/** Listens on 127.0.0.1 until Auth0 sends the browser back with this sign-in's `state`, and no longer. */
-function waitForCode(expected: string, stop: AbortSignal, listening: () => void): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let timer: NodeJS.Timeout | undefined;
-    const finish = (settle: () => void): void => {
-      clearTimeout(timer);
-      stop.removeEventListener('abort', stopped);
-      server.close();
-      server.closeIdleConnections();
-      settle();
+type Came = { readonly kind: 'code'; readonly code: string } | { readonly kind: 'denied'; readonly error: string; readonly reason: string } | { readonly kind: 'held' };
+type SignInResult = Exclude<Came, { kind: 'code' }> | { readonly kind: 'token'; readonly accessToken: string };
+interface SignedInMember {
+  readonly userId: string;
+  readonly tenantId: string;
+}
+
+/**
+ * Listens on 127.0.0.1 until Auth0 sends the browser back with this sign-in's
+ * `state`, and no longer. Meanwhile `ask` can end the wait by giving true. An
+ * answer that has come by then counts in its place.
+ */
+async function waitForAnswer(expected: string, stop: AbortSignal, ask: (noLongerAsked: AbortSignal) => Promise<boolean>): Promise<Came> {
+  let arrived: Came | undefined;
+  const { promise, resolve, reject } = Promise.withResolvers<Came>();
+  // It may fail while nothing waits for it yet.
+  promise.catch(() => undefined);
+  const server: Server = createServer((request, response) => {
+    const say = (status: number, text: string): void => {
+      response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', connection: 'close', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+      response.end(text);
     };
-    const stopped = (): void => finish(() => reject(checkFailed(STOPPED)));
-    const server: Server = createServer((request, response) => {
-      const say = (status: number, text: string): void => {
-        response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', connection: 'close', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
-        response.end(text);
-      };
-      const url = new URL(request.url ?? '/', SIGN_IN_CALLBACK);
-      if (request.method !== 'GET' || url.pathname !== '/callback') return say(404, 'Nothing is here.');
-      // Another page may send the browser here too; only this sign-in's own answer counts.
-      if (!same(url.searchParams.get('state') ?? '', expected)) return say(400, "This isn't the sign-in that is being waited for.");
-      const code = url.searchParams.get('code');
-      if (code === null || code === '') {
-        const error = /^[a-z_]{1,60}$/.exec(url.searchParams.get('error') ?? '')?.[0] ?? 'no reason given';
-        const reason = shownReason(url.searchParams.get('error_description'));
-        say(200, 'Auth0 refused the sign-in. Go back to the terminal.');
-        return finish(() => reject(checkFailed(`Auth0 refused the sign-in: ${error}${because(reason)}.`)));
-      }
-      say(200, 'Signed in. Go back to the terminal.');
-      finish(() => resolve(code));
-    });
-    server.once('error', (error: NodeJS.ErrnoException) =>
-      finish(() => reject(checkFailed(`Port ${SIGN_IN_PORT} on 127.0.0.1 can't be had (${error.code}). Stop the program that uses it.`))),
-    );
-    if (stop.aborted) return stopped();
-    stop.addEventListener('abort', stopped);
-    server.listen({ host: '127.0.0.1', port: SIGN_IN_PORT, exclusive: true }, () => {
-      timer = setTimeout(() => finish(() => reject(checkFailed('Nobody signed in within 10 minutes.'))), WAIT_MS);
-      listening();
-    });
+    const arrive = (came: Came): void => resolve((arrived ??= came));
+    const url = new URL(request.url ?? '/', SIGN_IN_CALLBACK);
+    if (request.method !== 'GET' || url.pathname !== '/callback') return say(404, 'Nothing is here.');
+    // Another page may send the browser here too; only this sign-in's own answer counts.
+    if (!same(url.searchParams.get('state') ?? '', expected)) return say(400, "This isn't the sign-in that is being waited for.");
+    const code = url.searchParams.get('code');
+    if (code === null || code === '') {
+      const error = /^[a-z_]{1,60}$/.exec(url.searchParams.get('error') ?? '')?.[0] ?? 'no reason given';
+      say(200, 'Auth0 refused the sign-in. Go back to the terminal.');
+      return arrive({ kind: 'denied', error, reason: shownReason(url.searchParams.get('error_description')) });
+    }
+    say(200, 'Signed in. Go back to the terminal.');
+    arrive({ kind: 'code', code });
   });
+  const stopped = (): void => reject(checkFailed(STOPPED));
+  const noLongerAsked = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  let asking: Promise<boolean> | undefined;
+  stop.addEventListener('abort', stopped);
+  if (stop.aborted) stopped();
+  try {
+    await Promise.race([
+      promise,
+      new Promise<void>((listening, failed) => {
+        server.once('error', (error: NodeJS.ErrnoException) => failed(checkFailed(`Port ${SIGN_IN_PORT} on 127.0.0.1 can't be had (${error.code}). Stop the program that uses it.`)));
+        server.listen({ host: '127.0.0.1', port: SIGN_IN_PORT, exclusive: true }, listening);
+      }),
+    ]);
+    timer = setTimeout(() => reject(checkFailed('Nobody signed in within 10 minutes.')), WAIT_MS);
+    asking = ask(noLongerAsked.signal);
+    // Without anybody to ask, only an answer ends the wait.
+    const held = asking.then((isHeld) => (isHeld ? (arrived ?? { kind: 'held' as const }) : promise));
+    return await Promise.race([promise, held]);
+  } finally {
+    clearTimeout(timer);
+    stop.removeEventListener('abort', stopped);
+    noLongerAsked.abort();
+    // The question has to be gone from the terminal before the next one comes.
+    await asking?.catch(() => undefined);
+    server.close();
+    server.closeIdleConnections();
+  }
 }

@@ -2,25 +2,35 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import path from 'node:path';
 import { SetupError, badInput, refused } from './setup-error.ts';
 
-/** What `confirm-sign-in` passed for. The stub is proven only while all of it is still the same. */
+/** What `confirm-sign-in` passed for. Sign-in is proven only while all of it is still the same. */
 export interface SignInSubject {
-  readonly googleAccountId: string;
-  readonly ownerUserId: string;
-  readonly householdId: string;
-  readonly ownerClientId: string;
-  /** The admin page's app, or null when there is none. */
+  readonly ownerAuth0UserId: string;
+  /** The two apps that all services share, each null when this service doesn't use it. */
+  readonly chatClientId: string | null;
   readonly adminClientId: string | null;
+  readonly adminUi: boolean;
   /** Every role the service declares, in one text. */
   readonly roles: string;
+  readonly adminScope: string;
   readonly namespace: string;
   readonly audience: string;
-  /** SHA-256 of the stub's file. */
-  readonly stubHash: string;
+  /** SHA-256 of the membership Action's code outside its settings. */
+  readonly actionHash: string;
 }
 
 export interface SignInRecord {
   readonly date: string;
   readonly passedFor: SignInSubject;
+  /** Whom the owner's token was for. Null for the membership service, whose token the check never sees. */
+  readonly member: { readonly userId: string; readonly tenantId: string } | null;
+}
+
+/** What the call with a token for another API passed for. */
+export interface OtherApiSubject {
+  readonly issuer: string;
+  readonly audience: string;
+  /** SHA-256 over the code that checks tokens, as it goes into the image. */
+  readonly tokenCheckHash: string;
 }
 
 export interface FailedSignInRecord {
@@ -65,6 +75,8 @@ const RECORDS = {
   failedSignIn: 'failed-sign-in.json',
   openedForChecks: 'opened-for-checks.json',
   clients: 'clients.json',
+  otherApi: 'other-api-refused.json',
+  replacingKey: 'replacing-signing-key.json',
 } as const;
 const LOCK = 'lock';
 
@@ -170,6 +182,23 @@ export class StateDir {
     else rmSync(path.join(this.folder, RECORDS.openedForChecks), { force: true });
   }
 
+  /** Whether a run stopped between making the membership Action a new key and giving it to the Action. Holds no key. */
+  get replacingKey(): boolean {
+    return existsSync(path.join(this.folder, RECORDS.replacingKey));
+  }
+  set replacingKey(value: boolean) {
+    if (value) this.#write('replacingKey', { date: new Date().toISOString() });
+    else rmSync(path.join(this.folder, RECORDS.replacingKey), { force: true });
+  }
+
+  /** The last time a token for another API was refused, and for what. */
+  otherApi(): { readonly date: string; readonly passedFor: OtherApiSubject } | undefined {
+    return this.#read('otherApi');
+  }
+  writeOtherApi(date: string, passedFor: OtherApiSubject): void {
+    this.#write('otherApi', { date, passedFor });
+  }
+
   #read<T>(record: keyof typeof RECORDS): T | undefined {
     const file = path.join(this.folder, RECORDS[record]);
     let text: string;
@@ -264,7 +293,7 @@ export class StateDir {
     return passed !== undefined && Date.parse(passed.date) > Date.parse(failed.date) ? undefined : failed;
   }
 
-  /** Whether the stub is proven for exactly `subject`. */
+  /** Whether sign-in is proven for exactly `subject`. */
   isProvenFor(subject: SignInSubject): boolean {
     const record = this.signIn();
     if (record === undefined || this.standingFailure() !== undefined) return false;

@@ -16,28 +16,25 @@ export const scopesOf = (payload: Record<string, unknown> | undefined): string[]
 export const claimsIn = (payload: Record<string, unknown>, namespace: string): string[] =>
   Object.keys(payload).filter((name) => name.startsWith(namespace));
 
-export interface ExpectedMember {
+/** Whom a token is for, as the membership Action writes it. */
+export interface Member {
   readonly userId: string;
-  readonly householdId: string;
-  readonly role: 'CHAT' | 'SCRIPT';
+  readonly tenantId: string;
+  readonly roles: readonly string[];
 }
 
-/** The claims in the namespace that aren't the stub's three with these values, by name and never by value. */
-export function membershipProblems(token: string, namespace: string, expected: ExpectedMember): string[] {
-  const payload = decodeToken(token);
-  if (payload === undefined) return ["the token isn't a signed JWT"];
-  const wanted: Record<string, unknown> = {
-    user_id: expected.userId,
-    tenants: { [expected.householdId]: [expected.role] },
-    default_tenant: expected.householdId,
-  };
-  const problems: string[] = [];
-  for (const [name, value] of Object.entries(wanted)) {
-    if (!Object.hasOwn(payload, namespace + name)) problems.push(`the claim ${name} is missing`);
-    else if (JSON.stringify(payload[namespace + name]) !== JSON.stringify(value)) problems.push(`the claim ${name} has another value`);
+/** The member a token names, with the roles they have in their default tenant; or what is wrong with the claims, by name and never by value. */
+export function memberIn(payload: Record<string, unknown>, namespace: string): Member | string[] {
+  const claim = (name: string): unknown => payload[namespace + name];
+  const problems = ['user_id', 'tenants', 'default_tenant'].filter((name) => !Object.hasOwn(payload, namespace + name)).map((name) => `the claim ${name} is missing`);
+  if (claimsIn(payload, namespace).some((name) => !['user_id', 'tenants', 'default_tenant', 'tenant_names'].includes(name.slice(namespace.length)))) {
+    problems.push('there is a claim in the namespace that the membership Action never sets');
   }
-  for (const name of claimsIn(payload, namespace)) {
-    if (!Object.hasOwn(wanted, name.slice(namespace.length))) problems.push('there is a claim in the namespace that the stub never sets');
-  }
-  return problems;
+  if (problems.length > 0) return problems;
+  const [userId, tenants, tenantId] = [claim('user_id'), claim('tenants'), claim('default_tenant')];
+  const isMap = typeof tenants === 'object' && tenants !== null && !Array.isArray(tenants);
+  const roles = isMap && typeof tenantId === 'string' && Object.hasOwn(tenants, tenantId) ? (tenants as Record<string, unknown>)[tenantId] : undefined;
+  if (typeof userId !== 'string') problems.push("the claim user_id isn't a text");
+  if (!Array.isArray(roles) || !roles.every((role) => typeof role === 'string')) problems.push('the claim tenants has no roles for the default tenant');
+  return problems.length > 0 ? problems : { userId: userId as string, tenantId: tenantId as string, roles: roles as string[] };
 }

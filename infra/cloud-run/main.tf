@@ -67,6 +67,8 @@ resource "google_cloud_run_v2_service" "service" {
     max_instance_request_concurrency = 80
     labels = {
       service-deployment-setup = var.revision_marker
+      # Only a revision with this one counts a person's roles by the scopes of their token.
+      service-deployment-setup-sign-in = "membership-action"
     }
 
     scaling {

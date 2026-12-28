@@ -20,12 +20,14 @@ export interface World {
   readonly baseImage: () => BaseImage;
   readonly sleep: (ms: number) => Promise<void>;
   readonly now: () => number;
+  /** All of standard input. */
+  readonly readInput: () => Promise<string>;
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
   /** Asks the owner, and gives the line they type; an empty text when there is nobody to ask. */
   readonly ask: (question: string) => Promise<string>;
-  /** Has the owner pick one of the choices. The first is what a stray Enter picks. Gives undefined when there is nobody to ask, or the owner stops. */
-  readonly choose: <T extends string>(question: string, choices: readonly Choice<T>[]) => Promise<T | undefined>;
+  /** Has the owner pick one of the choices. The first is what a stray Enter picks. Gives undefined when there is nobody to ask, the owner stops, or `noLongerAsked` is aborted. */
+  readonly choose: <T extends string>(question: string, choices: readonly Choice<T>[], noLongerAsked?: AbortSignal) => Promise<T | undefined>;
   /** Opens an address in the owner's browser, and gives false when it can't. */
   readonly openPage: (address: string, inPrivate: boolean) => Promise<boolean>;
   /** Aborted when the owner stops the command. */

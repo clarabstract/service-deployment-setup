@@ -1,6 +1,6 @@
 import type { Address } from '../address.ts';
 import { endAgreements, hasAgreements, takeAccessAway, type Waiting } from '../auth0/client-access.ts';
-import { isGoogleSignIn, placeApps } from '../auth0/connections.ts';
+import { isGoogleSignIn, takeOffConnections } from '../auth0/connections.ts';
 import {
   CONFIRMATION_IS_OFF, clientProblems, describeClient, descriptionChanges, descriptionLines, hasDescription, registeredByAdmin, registeredItself, returnsToLoopback, settingProblems,
   settingsToWrite, skipsConfirmation, unfixableProblems, type Described,
@@ -127,6 +127,8 @@ export class NamedClients {
   readonly #seenAgreements = new Set<string>();
   /** Clients, by ID, that this run deletes from the tenant. */
   #deleted: ReadonlySet<string> = new Set();
+  /** Clients whose grant here had the admin scope, which no named client may have. */
+  readonly #hadAdminScope = new Set<string>();
   /** What became of a client in this run that people should be told of before they agree. */
   readonly #news = new Map<string, 'registered' | 'taken on' | 'accepted'>();
 
@@ -148,6 +150,10 @@ export class NamedClients {
   /** What ends the run with code 2, and with code 3. */
   get badInput(): readonly string[] {
     return this.#input;
+  }
+  /** Whether one that may return to a loopback address loses its access because Auth0 asks for no confirmation. */
+  get losesAccessForConfirmation(): boolean {
+    return this.#plans.some((plan) => plan.action === 'cut off' && plan.problems?.some((problem) => problem.includes(CONFIRMATION_IS_OFF)) === true);
   }
   get refusals(): readonly string[] {
     return this.#refusals;
@@ -238,6 +244,7 @@ export class NamedClients {
     const unconfirmed = skipsConfirmation(settings);
     // One of another shape than the setup's goes, and the right one is made afresh.
     const oddGrant = client === undefined ? undefined : grantProblem(its, client.client_id, this.#o.scopes);
+    if (its.some((grant) => grant.allow_all_scopes === true || grant.scope?.includes(this.#o.scopes.admin))) this.#hadAdminScope.add(address);
     const odd = oddGrant === undefined ? {} : { oddGrant, clearFirst: true };
 
     let held = record?.mustBeAccepted ?? undefined;
@@ -498,9 +505,16 @@ export class NamedClients {
     }
   }
 
-  /** What stdout has right after the stub's line. */
+  /** What stdout has right after its first line. */
   get mustBeAccepted(): readonly string[] {
-    return this.#plans.flatMap((plan) => {
+    return this.#mustBeAccepted(this.#plans);
+  }
+  /** The same without the ones that this run is about to accept. */
+  get mustBeAcceptedAfterThis(): readonly string[] {
+    return this.#mustBeAccepted(this.#plans.filter(({ action }) => action !== 'accept'));
+  }
+  #mustBeAccepted(plans: readonly Plan[]): readonly string[] {
+    return plans.flatMap((plan) => {
       if (plan.action !== 'hold' && !this.#isMarked(plan) && (plan.action !== 'accept' || this.#news.has(plan.address))) return [];
       const why = plan.held ?? this.#o.state.client(plan.address)?.mustBeAccepted;
       if (why == null) return [];
@@ -569,7 +583,7 @@ export class NamedClients {
   /**
    * Says of clients the last `apply` named, or that --adopt takes on, that
    * they had no record. Before anything is recorded of them, and on stderr
-   * at once too, since stdout waits for the stub's line.
+   * at once too, since stdout waits for its first line.
    */
   #warnOfLostRecords(only?: ReadonlySet<string>): void {
     const { state, report } = this.#o;
@@ -584,11 +598,10 @@ export class NamedClients {
     }
   }
 
-  /** The first part of step 4: every access that has to go, and the clients nobody needs any more. */
-  async clear(): Promise<void> {
-    const { auth0, state, report } = this.#o;
+  /** What step 4 records before it changes anything, so that a run that stops can't lose which clients must be accepted. */
+  recordBeforeChanges(): void {
+    const { state } = this.#o;
     this.#warnOfLostRecords();
-    // Before all else, so that a run that stops can't lose that it must be accepted.
     for (const plan of this.#plans) {
       const { address, action, held, client } = plan;
       this.#markIfCutOff(plan);
@@ -598,7 +611,11 @@ export class NamedClients {
       // Its old grant goes next. The next run mustn't take that for a sign of a failed check, if this one stops before the new grant.
       else if ((action === 'connect' || action === 'accept') && client !== undefined && this.#hadAccessHere(client.client_id)) state.writeClient({ ...common, mustBeAccepted: null });
     }
-    report.afterStub(this.mustBeAccepted);
+  }
+
+  /** The first part of step 4: every access that has to go, and the clients nobody needs any more. */
+  async clear(): Promise<void> {
+    const { auth0, state, report } = this.#o;
     for (const { address, action } of this.#plans) {
       const record = state.client(address);
       if (action === 'remove' && record !== undefined && record.state !== 'being removed') state.writeClient({ ...record, state: 'being removed', description: null });
@@ -679,7 +696,7 @@ export class NamedClients {
     await this.#turnSettings(true);
     // One it registers now is taken off right after that.
     const there = live.flatMap(({ action, client }) => (action === 'cut off' || client === undefined ? [] : [client.client_id]));
-    if (there.length > 0) for (const line of await placeApps(auth0, [], there)) report.line(line);
+    if (there.length > 0) for (const line of await takeOffConnections(auth0, there)) report.line(line);
     try {
       for (const plan of live) {
         if (plan.action === 'connect') await this.#connectOne(plan);
@@ -704,7 +721,7 @@ export class NamedClients {
       const settings = made === undefined ? {} : settingsToWrite(made, description);
       if (Object.keys(settings).length > 0) await auth0.changeClient(clientId, settings);
       // Auth0 can put a new app on connections by itself. A named client is on none by name.
-      for (const line of await placeApps(auth0, [], [clientId])) report.line(line);
+      for (const line of await takeOffConnections(auth0, [clientId])) report.line(line);
     } catch (error) {
       if (error instanceof SetupError) throw error;
       throw new SetupError(
@@ -839,6 +856,7 @@ export class NamedClients {
     for (const plan of this.#plans) {
       const record = state.client(plan.address);
       if ((plan.action === 'connect' || plan.action === 'accept') && isAccepted(record)) {
+        if (this.#hadAdminScope.has(plan.address)) problems.push(`the client ${plan.address} had a grant here with the admin scope. It was put right, but find out who gave it that`);
         connected.push({ address: plan.address, clientId: record.clientId!, description: record.description });
       } else if (plan.client !== undefined && !this.#deleted.has(plan.client.client_id)) without.push({ address: plan.address, clientId: plan.client.client_id });
       if (plan.action === 'cut off') {

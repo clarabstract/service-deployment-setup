@@ -1,18 +1,18 @@
-import type { Region } from '../config.ts';
+import { REGIONS, type Region } from '../config.ts';
 import { VendorError } from '../http.ts';
 import type { Image } from '../image.ts';
-import type { Names } from '../names.ts';
+import { IMAGE_LOCATION, IMAGE_REPOSITORY, type Names } from '../names.ts';
 import type { Report } from '../report.ts';
 import type { Descriptor } from '../service-image/base-image.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
-import { EXIT, SetupError, badInput } from '../setup-error.ts';
+import { EXIT, SetupError, badInput, checkFailed } from '../setup-error.ts';
 import { sha256 } from '../service-image/layer.ts';
 import type { GoogleCloud } from '../vendors/google.ts';
 import { Registry } from '../vendors/registry.ts';
 import type { World } from '../world.ts';
 
-/** The name of the service's image in its own repository. */
-const IMAGE_NAME = 'service';
+/** The image's name in the repository that earlier versions made for one service. */
+const EARLIER_IMAGE_NAME = 'service';
 /** The tag that marks an image as the setup's own, with what the image is made of. */
 const MARK = 'setup-';
 /** The image of the last run that passed every check, and the last one before it that was another. */
@@ -25,9 +25,15 @@ interface StoredImage {
   readonly parts: readonly Descriptor[];
 }
 
-/** What the service's repository holds, as a run finds it. */
+/** The images under this service's name in the shared repository, as a run finds them. */
 export interface StoredImages {
   readonly images: readonly StoredImage[];
+}
+
+/** A repository an earlier version of the setup made for this service alone. */
+export interface EarlierRepository {
+  readonly region: Region;
+  readonly bytes: number;
   /** Whether something in it isn't the setup's. */
   readonly hasOthers: boolean;
 }
@@ -38,7 +44,6 @@ export interface ServiceImagesParts {
   readonly google: GoogleCloud;
   readonly googleToken: string;
   readonly project: string;
-  readonly region: Region;
   readonly names: Names;
 }
 
@@ -58,8 +63,8 @@ export class ServiceImages {
 
   constructor(parts: ServiceImagesParts) {
     this.#p = parts;
-    const host = `${parts.region}-docker.pkg.dev`;
-    const name = `${parts.project}/${parts.names.imageRepository}/${IMAGE_NAME}`;
+    const host = `${IMAGE_LOCATION}-docker.pkg.dev`;
+    const name = `${parts.project}/${IMAGE_REPOSITORY}/${parts.names.service}`;
     this.#ref = `${host}/${name}`;
     this.#registry = this.#registryFor(host, name);
   }
@@ -80,17 +85,60 @@ export class ServiceImages {
     return sizeOf([found.manifest.config, ...found.manifest.layers]);
   }
 
-  async stored(region: Region = this.#p.region): Promise<StoredImages> {
+  async stored(): Promise<StoredImages> {
     const { google, names } = this.#p;
-    const versions = await google.imageVersions(region, names.imageRepository);
-    if (region !== this.#p.region) {
-      return { images: [], hasOthers: versions.some((v) => v.image !== IMAGE_NAME || !v.tags.some((tag) => tag.startsWith(MARK))) };
-    }
-    const images = await Promise.all(versions.filter((v) => v.image === IMAGE_NAME).map(async ({ digest, tags }): Promise<StoredImage> => {
+    const versions = await google.imageVersions(IMAGE_LOCATION, IMAGE_REPOSITORY);
+    const images = await Promise.all(versions.filter((v) => v.image === names.service).map(async ({ digest, tags }): Promise<StoredImage> => {
       const found = await this.#registry.manifest(digest);
       return { digest, tags, parts: found === undefined ? [] : [found.manifest.config, ...found.manifest.layers] };
     }));
-    return { images, hasOthers: versions.some((v) => v.image !== IMAGE_NAME) || !images.every(isOurs) };
+    return { images };
+  }
+
+  /** Makes the shared repository if there is none, writes its settings, and refuses to use one that somebody was given access to. */
+  async setUpRepository(): Promise<void> {
+    const { google, report, project } = this.#p;
+    const did = await google.setUpImageRepository(IMAGE_LOCATION, IMAGE_REPOSITORY);
+    if (did !== undefined) report.line(did === 'made' ? `Made the image repository ${IMAGE_REPOSITORY}, for every service in ${project}.` : `Put the settings of the image repository ${IMAGE_REPOSITORY} right.`);
+    const roles = await google.imageRepositoryRoles(IMAGE_LOCATION, IMAGE_REPOSITORY);
+    if (roles.length > 0) {
+      throw checkFailed(`Somebody was given access to the image repository ${IMAGE_REPOSITORY}, so nothing is uploaded and no revision is started. Take these away:
+${roles.map((role) => `- ${role}`).join('\n')}`);
+    }
+    report.line(`Check: nobody was given access to the image repository ${IMAGE_REPOSITORY}: passed`);
+  }
+
+  /** The repositories that earlier versions made for this service, in any region. */
+  async earlier(): Promise<EarlierRepository[]> {
+    const { google, names } = this.#p;
+    const found = await Promise.all(REGIONS.map(async (region) => {
+      if ((await google.imageRepositoryCreatedAt(region, names.earlier.imageRepository)) === undefined) return [];
+      const [versions, bytes] = await Promise.all([
+        google.imageVersions(region, names.earlier.imageRepository), google.imageRepositoryBytes(region, names.earlier.imageRepository),
+      ]);
+      return [{ region, bytes, hasOthers: versions.some((v) => v.image !== EARLIER_IMAGE_NAME || !v.tags.some((tag) => tag.startsWith(MARK))) }];
+    }));
+    return found.flat();
+  }
+
+  /** Whether one of those stays: it holds an image that isn't the setup's, or the one the service runs. */
+  #whyKept({ region, hasOthers }: EarlierRepository, running: string | undefined): string | undefined {
+    const { project, names } = this.#p;
+    if (running?.startsWith(`${region}-docker.pkg.dev/${project}/${names.earlier.imageRepository}/`) === true) return 'it holds the image the service runs now';
+    return hasOthers ? "it holds an image that isn't the setup's" : undefined;
+  }
+
+  /** Last of all: deletes what earlier versions made for this service's images. */
+  async deleteEarlier(running: string): Promise<void> {
+    const { google, names, report } = this.#p;
+    for (const repository of await this.earlier()) {
+      const kept = this.#whyKept(repository, running);
+      if (kept === undefined) await google.deleteImageRepository(repository.region, names.earlier.imageRepository);
+      report.line(
+        kept === undefined ? `Deleted the old image repository ${names.earlier.imageRepository} in ${repository.region}. No image in it can be run again.`
+        : `Kept the old image repository ${names.earlier.imageRepository} in ${repository.region}: ${kept}.`,
+      );
+    }
   }
 
   /** The digest in `ref` when it names an image in the service's own repository. */
@@ -111,20 +159,20 @@ export class ServiceImages {
     return images.find((image) => image.tags.includes(`${MARK}${wanted.contentId}`));
   }
 
-  /** Why the project would hold more than is free, or undefined. `total` is what Google says it stores now. */
-  allowanceProblem(stored: StoredImages, running: string | undefined, wanted: ServiceImage | undefined, total: number, free: number): string | undefined {
-    const uploads = wanted !== undefined && this.#existing(stored, wanted) === undefined;
-    const goes = uploads ? this.#old(stored, running) : [];
+  /** How many bytes the images here take more, or less, once the run has ended. `runs` is the image the service will run, when the owner named it. */
+  bytesAdded(stored: StoredImages, earlier: readonly EarlierRepository[], running: string | undefined, wanted: ServiceImage | undefined, runs: string | undefined): number {
+    const leaves = earlier.filter((repository) => this.#whyKept(repository, runs) === undefined).reduce((sum, { bytes }) => sum + bytes, 0);
+    const existing = wanted === undefined ? undefined : this.#existing(stored, wanted);
+    const uploads = wanted !== undefined && existing === undefined;
+    // An image that is there and passes is kept with the last one that passed, just as an upload is.
+    const goes = this.#old(stored, uploads ? running : (existing === undefined ? runs : `${this.#ref}@${existing.digest}`));
     const stays = stored.images.filter((image) => !goes.includes(image)).flatMap((image) => image.parts);
     const has = new Set(stays.map((part) => part.digest));
     const freed = sizeOf(goes.flatMap((image) => image.parts).filter((part) => !has.has(part.digest)));
     const added = uploads
       ? sizeOf([wanted.config.descriptor, ...wanted.base.manifest.layers, ...wanted.layers].filter((part) => !has.has(part.digest)))
       : 0;
-    const after = total + added - freed;
-    if (after <= free) return undefined;
-    return `Artifact Registry would hold ${megabytes(after)} in ${this.#p.project}, and ${megabytes(free)} are free: it holds ${megabytes(total)} now, ` +
-      `this run would add ${megabytes(added)}, and it would delete ${megabytes(freed)} of old images first. Delete images this service doesn't need.`;
+    return added - freed - leaves;
   }
 
   /** Stores the image unless it is there, and gives the reference to run it by. Old ones go first, so that they never add up. */
@@ -173,9 +221,9 @@ export class ServiceImages {
   }
 
   async #delete(images: readonly StoredImage[]): Promise<void> {
-    const { google, region, names, report } = this.#p;
+    const { google, names, report } = this.#p;
     for (const { digest } of images) {
-      await google.deleteImageVersion(region, names.imageRepository, IMAGE_NAME, digest);
+      await google.deleteImageVersion(IMAGE_LOCATION, IMAGE_REPOSITORY, names.service, digest);
       report.line(`Deleted the old image ${this.#ref}@${digest}.`);
     }
   }

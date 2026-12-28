@@ -27,21 +27,14 @@ variable "name" { type = string }
 
 variable "account_id" { type = string }
 
-variable "secrets" {
-  description = "The names of the three secrets."
-  type        = object({ database_url = string, direct_database_url = string, script_credential = string })
+variable "database_secret" {
+  description = "The name of the secret that holds the login's address."
+  type        = string
 }
 
 variable "log_exclusion" { type = string }
 
 variable "apis" { type = set(string) }
-
-variable "image_repository" { type = string }
-
-variable "image_regions" {
-  description = "The service's region, and old ones until the setup deletes what is there."
-  type        = set(string)
-}
 
 resource "google_project_service" "needed" {
   for_each = var.apis
@@ -58,7 +51,8 @@ resource "google_service_account" "service" {
 }
 
 resource "google_secret_manager_secret" "service" {
-  for_each   = { for key, name in var.secrets : key => name }
+  # By the key an earlier version gave it, so that its state still fits.
+  for_each   = { direct_database_url = var.database_secret }
   depends_on = [google_project_service.needed]
 
   secret_id = each.value
@@ -67,29 +61,12 @@ resource "google_secret_manager_secret" "service" {
   }
 }
 
-# The two database addresses, and not the script's credential.
 resource "google_secret_manager_secret_iam_member" "service" {
-  for_each = toset(["database_url", "direct_database_url"])
+  for_each = toset(["direct_database_url"])
 
   secret_id = google_secret_manager_secret.service[each.value].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.service.member
-}
-
-# The service's images. The setup uploads them and deletes old ones itself.
-resource "google_artifact_registry_repository" "images" {
-  for_each   = var.image_regions
-  depends_on = [google_project_service.needed]
-
-  location      = each.value
-  repository_id = var.image_repository
-  format        = "DOCKER"
-  description   = "Images of ${var.name}, uploaded by service-deployment-setup"
-
-  # Scanning costs money for every image.
-  vulnerability_scanning_config {
-    enablement_config = "DISABLED"
-  }
 }
 
 resource "google_logging_project_exclusion" "requests" {

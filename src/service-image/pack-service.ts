@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { satisfies } from 'semver';
@@ -22,10 +22,15 @@ export interface ServiceImage {
   /** What went in, a line for each package that wasn't downloaded and one for the others. */
   readonly contents: readonly string[];
   readonly leftOut: readonly string[];
+  /** SHA-256 over what decides which tokens the service takes: npm's records, and the packages that check tokens. */
+  readonly tokenCheckHash: string;
 }
 
 /** Every folder in the image is under this one. */
 const TOP = 'app';
+
+/** The packages that check a token, whose every file counts in the token-check hash. */
+const TOKEN_CHECK = ['jwt-tenant-auth', 'service-surfaces-host'];
 
 const allows = (list: string | readonly string[] | undefined, value: string): boolean => {
   const entries = list === undefined ? [] : typeof list === 'string' ? [list] : list;
@@ -154,8 +159,13 @@ export async function packService(needed: NeededPackages, configFile: string, ba
   const manifest = Buffer.from(JSON.stringify({
     schemaVersion: 2, mediaType: 'application/vnd.oci.image.manifest.v1+json', config: descriptor, layers: layerList,
   }));
+  const checked = [
+    ...needed.records.map((file) => ({ path: inImage(file), content: readFileSync(file) })),
+    ...all.filter(({ name, manifest: { name: ownName } }) => TOKEN_CHECK.includes(name) || TOKEN_CHECK.includes(String(ownName))).flatMap(entriesOf)
+      .map((entry) => ({ path: entry.path, content: 'linkTo' in entry ? Buffer.from(String(entry.linkTo)) : Buffer.from(entry.content!) })),
+  ].sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
   return {
-    base, layers, manifest, leftOut: needed.leftOut,
+    base, layers, manifest, tokenCheckHash: sha256(Buffer.from(JSON.stringify(checked.map((file) => [file.path, sha256(file.content)])))), leftOut: needed.leftOut,
     config: { descriptor, content: config },
     contentId: descriptor.digest.slice('sha256:'.length),
     size: layerList.reduce((sum, layer) => sum + layer.size, descriptor.size),

@@ -57,8 +57,8 @@ export function terminal(input: ReadStream, output: NodeJS.WritableStream, stop:
         lines.close();
       }
     },
-    async choose(question, choices) {
-      if (!(await isReady())) return undefined;
+    async choose(question, choices, noLongerAsked) {
+      if (noLongerAsked?.aborted || !(await isReady()) || noLongerAsked?.aborted) return undefined;
       try {
         return await select(
           {
@@ -67,11 +67,11 @@ export function terminal(input: ReadStream, output: NodeJS.WritableStream, stop:
             loop: false,
             theme: { indexMode: 'number' },
           },
-          { input, output, signal: stop.signal },
+          { input, output, signal: noLongerAsked === undefined ? stop.signal : AbortSignal.any([stop.signal, noLongerAsked]) },
         );
       } catch (error) {
         if (!(error instanceof Error) || !['ExitPromptError', 'AbortPromptError'].includes(error.name)) throw error;
-        stop.abort();
+        if (!noLongerAsked?.aborted) stop.abort();
         return undefined;
       }
     },

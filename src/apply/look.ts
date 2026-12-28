@@ -1,6 +1,8 @@
 import type { Address } from '../address.ts';
-import { GOOGLE_SIGN_IN, appsOnGoogle, googleOptionProblems, isGoogleSignIn, readConnections } from '../auth0/connections.ts';
-import { registeredItself } from '../auth0/named-clients.ts';
+import { ADMIN_APP, CHAT_APP, sharedApps, type SharedApp } from '../auth0/apps.ts';
+import { CONNECTION_OF, WRITTEN_WAYS, appsOnGoogle, isConnectionOf, isGoogleSignIn, readConnections, wayOptionProblems, type WrittenWay } from '../auth0/connections.ts';
+import { ACTION_NAME, KEY_SECRET, entryFor, readSettings, type ActionPackage } from '../auth0/membership-action.ts';
+import { CONFIRMATION_IS_OFF, registeredItself, skipsConfirmation } from '../auth0/named-clients.ts';
 import { REGIONS, type Config, type Region } from '../config.ts';
 import { VendorError } from '../http.ts';
 import type { ImportTarget, RootName } from '../infrastructure/infrastructure.ts';
@@ -11,16 +13,26 @@ import { badInput, refused } from '../setup-error.ts';
 import type { Secrets } from '../secrets.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
 import type { StateDir } from '../state-dir.ts';
-import { shownReason, type Auth0Api, type Auth0Binding, type Auth0Client, type Auth0Management } from '../vendors/auth0.ts';
-import type { CloudRunService, GoogleCloud, SpendCap } from '../vendors/google.ts';
+import { shownReason, type Auth0Action, type Auth0Api, type Auth0Binding, type Auth0Client, type Auth0Management } from '../vendors/auth0.ts';
+import type { CloudRunService, GoogleCloud, Revision, SecretVersion } from '../vendors/google.ts';
 import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
+import type { TenantParts, WrittenConnection } from './auth0-step.ts';
 import { NamedClients, isByAddress, type Tenant } from './named-clients.ts';
 import type { ServiceImages } from './service-images.ts';
 import { withCredential } from './vendors.ts';
 import { WayIn } from './way-in.ts';
 
-const FREE = { actions: 5, apps: 10, apis: 10, secretVersions: 6, imageBytes: 500_000_000 } as const;
+const FREE = { actionsAndForms: 5, apps: 10, apis: 10 } as const;
+
+/** Google's list prices a month in US dollars, past what is free, and when they were looked up. */
+const PRICE = { date: '2026-12-27', perGigabyte: 0.1, freeBytes: 500_000_000, perSecretVersion: 0.06, freeSecretVersions: 6 } as const;
+/** A run that would add more than this asks first. */
+export const MOST_WITHOUT_ASKING = 5;
+
+/** The label that only a revision started since the membership Action replaced the stub has. */
+const SIGN_IN_LABEL = 'service-deployment-setup-sign-in';
+export const isFromThisVersion = ({ labels }: Revision): boolean => labels[SIGN_IN_LABEL] !== undefined;
 
 /** Something with a name the setup needs that its state doesn't record. */
 export interface Found {
@@ -33,13 +45,6 @@ export interface Found {
   readonly imports: readonly ImportTarget[];
 }
 
-export interface GoogleSignIn {
-  /** Undefined when the tenant has none yet. */
-  readonly id: string | undefined;
-  /** Whether its options have to be written, and with which secret. */
-  readonly write: { readonly clientSecret: string; readonly newKeys: boolean } | undefined;
-}
-
 /** Everything `apply` learns before it changes anything. */
 export interface Look {
   readonly saved: { readonly auth0: SavedState; readonly neon: SavedState; readonly google: SavedState; readonly cloudRun: SavedState };
@@ -47,17 +52,26 @@ export interface Look {
   readonly oldAudiences: readonly string[];
   /** Regions other than this run's that the setup's state has a service in. */
   readonly oldRegions: readonly Region[];
-  readonly googleSignIn: GoogleSignIn;
-  readonly profileIsOn: boolean;
+  readonly tenant: TenantParts;
+  /** True when --adopt is to write settings afresh that can't be read. */
+  readonly settingsAreLost: boolean;
+  /** Whether the Action has its key. */
+  readonly actionHasKey: boolean;
+  /** Every revision that serves, this run's region first, with its region. */
+  readonly serving: readonly (Revision & { readonly region: Region })[];
+  /** Whether one of them was started by a version of the setup that had the stub. */
+  readonly isMoving: boolean;
+  /** The secret that an earlier version kept the script's credential in, if it is there. */
+  readonly scriptCredential: string | undefined;
+  /** The pooled address of the login that an earlier version stored, if it is there. */
+  readonly pooledAddress: string | undefined;
+  readonly cost: { readonly added: number; readonly total: number };
   readonly found: readonly Found[];
   readonly notFound: readonly string[];
   /** The service in this run's region, as it was when the run started. */
   readonly service: CloudRunService | undefined;
   /** The image it ran then, when it had a revision that started. */
   readonly runningImage: string | undefined;
-  /** Regions other than this run's that the setup made an image repository in. */
-  readonly oldImageRegions: readonly Region[];
-  readonly caps: readonly SpendCap[] | 'unknown';
   readonly neonProjectId: string | undefined;
   readonly clients: NamedClients;
 }
@@ -67,8 +81,13 @@ export interface LookOptions {
   readonly address: Address;
   readonly names: Names;
   readonly description: ServiceDescription;
-  readonly googleSignInSecret: string | undefined;
+  readonly signInSecrets: Readonly<Record<WrittenWay, string | undefined>>;
   readonly secrets: Secrets;
+  readonly action: ActionPackage;
+  /** Whether the check from outside will make its app and API for a moment. */
+  readonly checksOtherApi: boolean;
+  /** The image the owner named. */
+  readonly given: { readonly ref: string } | undefined;
   /** The image this run put together, unless the owner named one. */
   readonly packed: ServiceImage | undefined;
   readonly images: ServiceImages;
@@ -81,12 +100,15 @@ export interface LookOptions {
   readonly adopt: boolean;
   readonly acceptClients: ReadonlySet<string>;
   readonly report: Report;
+  /** Told of the revisions that serve before anything can refuse the run. */
+  readonly onServing: (serving: Look['serving']) => void;
   readonly sleep: (ms: number) => Promise<void>;
   readonly now: () => number;
 }
 
 export const identityOf = (config: Config, names: Names): Record<string, string> => ({
   'service.name': names.service,
+  'service.is-membership-service': String(config.service.isMembershipService),
   'google.project': config.google.project,
   'neon.organization': config.neon.organization,
   'auth0.domain': config.auth0.domain,
@@ -98,13 +120,10 @@ function savedIdentity(auth0: SavedState): Record<string, string> | undefined {
   return input?.value ?? input ?? undefined;
 }
 
-/** The admin page's app in the setup's state. */
-export const ADMIN_APP = 'auth0_client.admin[0]';
-
 export const cloudRunState = (region: Region): string => `cloud-run-${region}`;
 const SERVICE = 'google_cloud_run_v2_service.service';
-/** The image repositories, by region. */
-export const IMAGES = 'google_artifact_registry_repository.images';
+/** By the key that earlier versions gave it. */
+const DATABASE_SECRET = 'google_secret_manager_secret.service["direct_database_url"]';
 
 /**
  * Reads the vendors and the saved state, and throws code 3 with every
@@ -141,6 +160,8 @@ export async function look(options: LookOptions): Promise<Look> {
     (region) => region !== config.google.region && readSavedState(state.stateFile(cloudRunState(region))).has(SERVICE),
   );
 
+  const serving = await withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => servingRevisions(options, oldRegions));
+  options.onServing(serving);
   const [settings, all, apis] = await Promise.all([auth0.settings(), auth0.allClients(), auth0.apis()]);
   const audiences = [address.audience, ...oldAudiences].filter((audience) => apis.some((api) => api.identifier === audience));
   const grants = (await Promise.all(audiences.map((audience) => auth0.grants(audience)))).flat();
@@ -151,6 +172,8 @@ export async function look(options: LookOptions): Promise<Look> {
     const client = tenant.clients.find((c) => c.client_id === grant.client_id);
     return client !== undefined && registeredItself(client) ? [`the app ${shownReason(client.name)}, ${client.client_id}, registered itself and has a grant on ${grant.audience}. Delete the app in Auth0.`] : [];
   });
+  const actions = await auth0.actions();
+  const named = actions.filter(({ name }) => name === ACTION_NAME);
   waysIn.push(...(await unknownInTokenPath(options, saved.auth0)));
   if (waysIn.length > 0) {
     throw new WayIn(
@@ -165,16 +188,21 @@ export async function look(options: LookOptions): Promise<Look> {
     waiting: { sleep: options.sleep, now: options.now },
   }, tenant);
   const [inAuth0, inGoogle, inNeon] = await Promise.all([
-    lookAtAuth0(options, saved.auth0, reasons, tenant, all.length - tenant.clients.length + clients.moreApps),
+    lookAtAuth0(options, saved.auth0, reasons, tenant, actions, named, all.length - tenant.clients.length + clients.moreApps),
     withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => lookAtGoogle(options, saved, oldRegions, reasons)),
     withCredential('NEON_API_KEY', () => lookAtNeon(options, saved.neon, reasons)),
   ]);
-  const running = inGoogle.service?.latestReadyRevision;
-  const [runningImage, stored, storedBytes] = await withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => Promise.all([
-    running === undefined ? undefined : google.revisionImage(config.google.region, names.service, running), images.stored(), google.storedImageBytes(),
-  ]));
-  const tooMuch = images.allowanceProblem(stored, runningImage, packed, storedBytes, FREE.imageBytes);
-  if (tooMuch !== undefined) reasons.push(tooMuch);
+  if ((skipsConfirmation(settings) || inAuth0.tenant.chatApp?.skip_non_verifiable_callback_uri_confirmation_prompt === true) && !clients.losesAccessForConfirmation) {
+    reasons.push(
+      skipsConfirmation(settings) ? `${CONFIRMATION_IS_OFF}. Turn the confirmation on again in Auth0.`
+        : `Auth0 is set not to ask for a confirmation when ${CHAT_APP.who} returns to a loopback address (its skip_non_verifiable_callback_uri_confirmation_prompt is on). Turn the confirmation on again in Auth0.`,
+    );
+  }
+  const runningImage = serving.find(({ region }) => region === config.google.region)?.image;
+  const cost = await withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', async () => {
+    const [stored, earlier, storedBytes] = await Promise.all([images.stored(), images.earlier(), google.storedImageBytes()]);
+    return monthlyCost(names, inGoogle.versions, storedBytes, images.bytesAdded(stored, earlier, runningImage, packed, options.given?.ref));
+  });
 
   reasons.push(...clients.refusals);
   const found = [...inAuth0.found, ...inNeon.found, ...inGoogle.found];
@@ -190,11 +218,45 @@ export async function look(options: LookOptions): Promise<Look> {
   if (reasons.length > 0) throw refusal(reasons);
   return {
     saved, oldAudiences, oldRegions, found,
-    googleSignIn: inAuth0.googleSignIn, profileIsOn: inAuth0.profileIsOn,
+    tenant: inAuth0.tenant, settingsAreLost: inAuth0.settingsAreLost, actionHasKey: inAuth0.actionHasKey, serving, cost,
+    isMoving: !serving.every(isFromThisVersion),
+    pooledAddress: inGoogle.versions.has(names.earlier.pooledDatabaseUrl) ? names.earlier.pooledDatabaseUrl : undefined,
+    scriptCredential: inGoogle.versions.has(names.earlier.scriptCredential) ? names.earlier.scriptCredential : undefined,
     notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
-    oldImageRegions: saved.google.keys(IMAGES).filter((region) => region !== config.google.region) as Region[],
-    service: inGoogle.service, runningImage, caps: inGoogle.caps, neonProjectId: inNeon.projectId, clients,
+    service: inGoogle.service, runningImage, neonProjectId: inNeon.projectId, clients,
   };
+}
+
+async function servingRevisions({ config, names, google }: LookOptions, oldRegions: readonly Region[]): Promise<Look['serving']> {
+  const found = await Promise.all([config.google.region, ...oldRegions].map(async (region) => {
+    const name = (await google.service(region, names.service))?.latestReadyRevision;
+    const revision = name === undefined ? undefined : await google.revision(region, names.service, name);
+    return revision === undefined ? [] : [{ ...revision, region }];
+  }));
+  return found.flat();
+}
+
+/** What the project's stored things cost a month once the run has ended, and how much of that the run adds. */
+function monthlyCost(names: Names, versions: ReadonlyMap<string, readonly SecretVersion[]>, storedBytes: number, bytesAdded: number): Look['cost'] {
+  const bill = (bytes: number, secretVersions: number): number =>
+    (Math.max(0, bytes - PRICE.freeBytes) / 1e9) * PRICE.perGigabyte + Math.max(0, secretVersions - PRICE.freeSecretVersions) * PRICE.perSecretVersion;
+  const count = (without: readonly string[]): number => [...versions].reduce((sum, [name, list]) => sum + (without.includes(name) ? 0 : list.length), 0);
+  const { pooledDatabaseUrl, scriptCredential } = names.earlier;
+  const total = bill(storedBytes + bytesAdded, count([pooledDatabaseUrl, scriptCredential, names.secrets.databaseUrl]) + 1);
+  return { added: total - bill(storedBytes, count([])), total };
+}
+
+/** What stdout says of the cost, before anything is changed. */
+export function costLines({ added, total }: Look['cost'], spendCap: string): string {
+  const money = (amount: number): string => `$${Math.abs(amount).toFixed(2)}`;
+  const change = Math.abs(added) < 0.005 ? 'adds $0.00 to' : added > 0 ? `adds ${money(added)} to` : `takes ${money(added)} off`;
+  return (
+    `This run ${change} the monthly bill at Google, which is then ${money(total)} for what the project stores: images past 0.5 GB at $${PRICE.perGigabyte.toFixed(2)} a GB, and ` +
+    `active secret versions past ${PRICE.freeSecretVersions} at $${PRICE.perSecretVersion.toFixed(2)} each, in US dollars by Google's list prices of ${PRICE.date}. Auth0 and Neon add nothing. ` +
+    'It is more if other projects on the billing account use the free amounts too.\n' +
+    `Use can add to that, up to the spend cap on Cloud Run of ${spendCap}. The cap doesn't stop what is used before Google acts on it, network traffic out past the free 1 GiB, ` +
+    "or reads of the login's address past the free 10,000 a month."
+  );
 }
 
 /**
@@ -212,7 +274,7 @@ async function unknownInTokenPath({ config, names, auth0 }: LookOptions, saved: 
     }
   };
   const recorded = ['auth0_action.post_login', 'auth0_action.credentials_exchange'].map((address) => saved.attributes(address)?.['id']);
-  const isOurs = ({ id, name }: Auth0Binding['action']): boolean => recorded.includes(id) || name === names.postLogin || name === names.credentialsExchange;
+  const isOurs = ({ id, name }: Auth0Binding['action']): boolean => recorded.includes(id) || [ACTION_NAME, names.earlier.postLogin, names.earlier.credentialsExchange].includes(name ?? '');
   const [rules, hooks, ...bound] = await Promise.all([
     listed(() => auth0.enabledRules()), listed(() => auth0.enabledHooks()), listed(() => auth0.bindings('post-login')), listed(() => auth0.bindings('credentials-exchange')),
   ]);
@@ -229,11 +291,23 @@ async function unknownInTokenPath({ config, names, auth0 }: LookOptions, saved: 
 const refusal = (reasons: readonly string[]) => refused(`Refused, and nothing was changed:\n${reasons.map((r) => `- ${r}`).join('\n')}`);
 
 /** `otherApps` is how many apps count towards the free plan's besides the ones in `tenant` and the setup's own. */
-async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: string[], tenant: Tenant, otherApps: number) {
+async function lookAtAuth0(
+  options: LookOptions, saved: SavedState, reasons: string[], tenant: Tenant, actions: readonly Auth0Action[], named: readonly Auth0Action[], otherApps: number,
+) {
   const { config, address, names, auth0, description, state } = options;
+  const isMembership = config.service.isMembershipService;
   const { settings, clients, apis } = tenant;
-  const actions = await auth0.actions();
-  const googleSignIn = await lookAtGoogleSignIn(options, clients, reasons);
+  const connections: TenantParts['connections'] = {
+    google: await lookAtWay('google', options, clients, reasons),
+    ...(config.service.signInWays.includes('discord') ? { discord: await lookAtWay('discord', options, clients, reasons) } : {}),
+  };
+  if (settings.flags?.revoke_refresh_token_grant === true) {
+    reasons.push(
+      "Auth0 is set to delete a person's grant when a refresh token is revoked (Refresh Token Revocation Deletes Grant), so signing one script out would sign out " +
+        'every chat client and script of that person. Turn it off, under Settings, Advanced.',
+    );
+  }
+  await lookAtPasswords(options, reasons);
   if (settings.flags?.enable_dynamic_client_registration === true) {
     reasons.push('Dynamic client registration is on in the Auth0 tenant, so anyone could register an app. Turn it off.');
   }
@@ -270,35 +344,37 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
   const account = `Auth0 ${config.auth0.domain}`;
   const found: Found[] = [];
   const notFound: string[] = [];
-  let missing = { actions: 0, apps: 0, apis: 0 };
   const one = <T>(kind: string, name: string, matches: readonly T[]): T | undefined => {
     if (matches.length > 1) reasons.push(`Auth0 has ${matches.length} of the kind ${kind} named ${name}, so the setup can't tell which is its own.`);
     return matches[0];
   };
 
   const isOurCheck = (client: Auth0Client): boolean => client.name === names.check.name;
-  // While the admin UI is off its app is wanted only to be deleted.
-  const adminIsThere = clients.some((client) => client.name === names.adminApp);
-  const apps = [['auth0_client.owner', names.ownerApp], ['auth0_client.script', names.scriptApp]];
-  if (description.adminUi || adminIsThere) apps.push([ADMIN_APP, names.adminApp]);
-  for (const [address_, name] of apps as [string, string][]) {
-    const recorded = saved.attributes(address_)?.['id'] as string | undefined;
-    if (recorded !== undefined) {
-      if (!clients.some((client) => client.client_id === recorded)) missing.apps++;
-      continue;
-    }
-    const app = one('app', name, clients.filter((client) => client.name === name));
-    if (app === undefined) {
-      missing.apps++;
-      notFound.push(`${account}: the app ${name}`);
-      continue;
-    }
-    const imports: ImportTarget[] = [
-      { address: address_, id: app.client_id },
-      { address: address_.replace('auth0_client.', 'auth0_client_credentials.'), id: app.client_id },
-    ];
-    found.push({ account, kind: address_ === ADMIN_APP && !description.adminUi ? "the admin page's app, which is then deleted because the admin UI is off," : 'the app', name, id: app.client_id, madeAt: undefined, root: 'auth0', imports });
-  }
+  // What an earlier version made for this service alone. It is only there to be deleted.
+  const earlier = <T extends { readonly name: string }>(kind: string, items: readonly T[], idOf: (item: T) => string, each: readonly (readonly [string, string])[]): string[] =>
+    each.flatMap(([address_, name]) => {
+      const recorded = saved.attributes(address_)?.['id'] as string | undefined;
+      if (recorded !== undefined) return items.some((item) => idOf(item) === recorded) ? [recorded] : [];
+      const item = one(kind, name, items.filter((candidate) => candidate.name === name));
+      if (item === undefined) return [];
+      found.push({ account, kind: `the ${kind} of an earlier version, which is then deleted,`, name, id: idOf(item), madeAt: undefined, root: 'auth0', imports: [] });
+      return [idOf(item)];
+    });
+  const stub = {
+    appIds: earlier('app', clients, (client) => client.client_id, [
+      ['auth0_client.owner', names.earlier.ownerApp], ['auth0_client.script', names.earlier.scriptApp], ['auth0_client.admin[0]', names.earlier.adminApp],
+    ]),
+    actionIds: earlier('Action', actions, (action) => action.id, [
+      ['auth0_action.post_login', names.earlier.postLogin], ['auth0_action.credentials_exchange', names.earlier.credentialsExchange],
+    ]),
+  };
+  const shared = (app: SharedApp): Auth0Client | undefined => {
+    const its = sharedApps(clients, app);
+    if (its.length > 1) reasons.push(`Auth0 has ${its.length} apps marked as ${app.who}: ${its.map(({ client_id }) => client_id).join(' and ')}. Find out which one is in use, and delete the others.`);
+    return its[0];
+  };
+  const chatApp = shared(CHAT_APP);
+  const adminApp = shared(ADMIN_APP);
 
   const recordedApis = new Set(saved.keys('auth0_resource_server.service'));
   const unrecorded = apis.filter((api) => !recordedApis.has(api.identifier) && (api.identifier === address.audience || api.name === names.service));
@@ -311,88 +387,116 @@ async function lookAtAuth0(options: LookOptions, saved: SavedState, reasons: str
       { address: `auth0_resource_server.service${key}`, id: api.id },
       { address: `auth0_resource_server_scopes.service${key}`, id: api.identifier },
     ];
-    const granted = {
-      owner: { id: appId(saved, found, 'auth0_client.owner'), subject: 'user' },
-      admin: { id: appId(saved, found, ADMIN_APP), subject: 'user' },
-      script: { id: appId(saved, found, 'auth0_client.script'), subject: 'client' },
-    };
-    for (const grant of await auth0.grants(api.identifier)) {
-      for (const [app, { id, subject }] of Object.entries(granted)) {
-        if (grant.client_id !== undefined && grant.client_id === id && (grant.subject_type ?? 'client') === subject) {
-          imports.push({ address: `auth0_client_grant.${app}${key}`, id: grant.id });
-        }
-      }
-    }
     found.push({ account, kind: 'the API', name: api.name ?? names.service, id: api.id, madeAt: undefined, root: 'auth0', imports });
   }
   if (!apis.some((a) => a.identifier === address.audience)) {
-    missing.apis++;
     if (!recordedApis.has(address.audience)) notFound.push(`${account}: the API ${address.audience}`);
   }
 
-  for (const [address_, name, trigger] of [
-    ['auth0_action.post_login', names.postLogin, 'post-login'],
-    ['auth0_action.credentials_exchange', names.credentialsExchange, 'credentials-exchange'],
-  ] as const) {
-    const recorded = saved.attributes(address_)?.['id'] as string | undefined;
-    if (recorded !== undefined) {
-      if (!actions.some((action) => action.id === recorded)) missing.actions++;
-      continue;
-    }
-    const action = one('Action', name, actions.filter((a) => a.name === name));
-    if (action === undefined) {
-      missing.actions++;
-      notFound.push(`${account}: the Action ${name}`);
-      continue;
-    }
-    const imports: ImportTarget[] = [{ address: address_, id: action.id }];
-    if ((await auth0.bindings(trigger)).some((binding) => binding.action.id === action.id)) {
-      imports.push({ address: address_.replace('auth0_action.', 'auth0_trigger_action.'), id: `${trigger}::${action.id}` });
-    }
-    found.push({ account, kind: 'the Action', name, id: action.id, madeAt: action.created_at, root: 'auth0', imports });
+  const { action, settings: actionSettings, settingsAreLost } = lookAtAction(options, [address.audience, ...saved.keys('auth0_resource_server.service')], named, reasons);
+  if (options.adopt && entryFor(actionSettings, address.audience) !== undefined) {
+    found.push({ account, kind: "the service's own entry in the settings of", name: ACTION_NAME, id: action!.id, madeAt: undefined, root: 'auth0', imports: [] });
   }
 
   // What an earlier check left behind is deleted before this one makes its own.
-  // The check from outside makes one app for a moment. An admin page's app that is to go is gone by then.
-  const adminGoes = !description.adminUi && adminIsThere;
-  const appCount = clients.filter((client) => !isOurCheck(client)).length + missing.apps + otherApps + (adminGoes ? 0 : 1);
-  const apiCount = apis.filter((a) => !a.identifier.startsWith(names.check.apiPrefix)).length + missing.apis + 1;
-  if (appCount > FREE.apps) reasons.push(`The Auth0 tenant would have ${appCount} apps, with the one the check makes and deletes, and its free plan has ${FREE.apps}.`);
-  if (apiCount > FREE.apis) reasons.push(`The Auth0 tenant would have ${apiCount} APIs, with the one the check makes and deletes, and its free plan has ${FREE.apis}.`);
-  if (actions.length + missing.actions > FREE.actions) {
-    reasons.push(`The Auth0 tenant would have ${actions.length + missing.actions} Actions, and its free plan has ${FREE.actions}.`);
+  const temporary = options.checksOtherApi ? 1 : 0;
+  const withCheck = options.checksOtherApi ? ', with the one the check makes and deletes,' : '';
+  const missingApps = (isMembership || chatApp !== undefined ? 0 : 1) + (description.adminUi && adminApp === undefined ? 1 : 0);
+  const appCount = clients.filter((client) => !isOurCheck(client)).length - stub.appIds.length + missingApps + otherApps + temporary;
+  const apiCount = apis.filter((a) => !a.identifier.startsWith(names.check.apiPrefix)).length + (apis.some((a) => a.identifier === address.audience) ? 0 : 1) + temporary;
+  const forms = await auth0.documents('forms');
+  const { form } = options.action;
+  const missingForms = isMembership && !forms.some(({ id, name }) => id === actionSettings?.membershipService?.signInFormId || name === form['name']) ? 1 : 0;
+  const actionCount = actions.length - stub.actionIds.length + (isMembership && action === undefined ? 1 : 0);
+  if (appCount > FREE.apps) reasons.push(`The Auth0 tenant would have ${appCount} apps${withCheck} and its free plan has ${FREE.apps}.`);
+  if (apiCount > FREE.apis) reasons.push(`The Auth0 tenant would have ${apiCount} APIs${withCheck} and its free plan has ${FREE.apis}.`);
+  if (actionCount + forms.length + missingForms > FREE.actionsAndForms) {
+    reasons.push(`The Auth0 tenant would have ${actionCount} Actions and ${forms.length + missingForms} forms, and its free plan has ${FREE.actionsAndForms} of both together.`);
   }
-  return { found, notFound, googleSignIn, profileIsOn: settings.resource_parameter_profile === 'compatibility' };
+  return {
+    found, notFound, settingsAreLost, actionHasKey: action?.secrets?.some(({ name }) => name === KEY_SECRET) === true,
+    tenant: { profileIsOn: settings.resource_parameter_profile === 'compatibility', chatApp, adminApp, action, settings: actionSettings, connections, stub } satisfies TenantParts,
+  };
 }
 
-/** The tenant's Google sign-in: whether this run may use it, and what it has to write. */
-async function lookAtGoogleSignIn(options: LookOptions, clients: readonly Auth0Client[], reasons: string[]): Promise<GoogleSignIn> {
-  const { config, names, auth0, googleSignInSecret: given, secrets } = options;
+/** The one membership Action, and whether this service may use it as it is. */
+function lookAtAction({ config, adopt }: LookOptions, own: readonly string[], named: readonly Auth0Action[], reasons: string[]) {
+  const isMembership = config.service.isMembershipService;
+  if (named.length > 1) reasons.push(`Auth0 has ${named.length} Actions named ${ACTION_NAME}, so the setup can't tell which is its own.`);
+  const action = named[0];
+  const settings = readSettings(action?.code);
+  const nothing = { action, settings, settingsAreLost: false };
+  const first = "Run the membership service's apply first.";
+  if (action === undefined) {
+    if (!isMembership) reasons.push(`The membership Action isn't in Auth0. ${first}`);
+    return nothing;
+  }
+  if (!isMembership && !(action.secrets ?? []).some(({ name }) => name === KEY_SECRET)) reasons.push(`The membership Action has no key yet. ${first}`);
+  if (settings === undefined) {
+    if (isMembership && adopt) return { action, settings, settingsAreLost: true };
+    reasons.push("The settings of the membership Action can't be read. The membership service's apply with --adopt writes them afresh, and every other service then needs an apply of its own.");
+    return nothing;
+  }
+  const { membershipAudience, membershipService } = settings;
+  if (isMembership && membershipAudience !== '' && !own.includes(membershipAudience)) {
+    reasons.push(`service.is-membership-service is true, and the membership Action names another service as that one: ${membershipAudience}.`);
+  }
+  if (!isMembership && own.includes(membershipAudience)) reasons.push("service.is-membership-service isn't true, and the membership Action names this service as the membership service. It can't change.");
+  if (config.service.signInWays.includes('password') && membershipService?.sendsMessages !== true) {
+    reasons.push("The config offers a password, and the membership Action isn't set to send messages. In the membership service's config, give the keys of auth0.mail, with real-message-arrived true once a real message has arrived, and run its apply.");
+  }
+  return nothing;
+}
+
+/** The tenant's own mail and what guards its passwords, for the services that depend on them. */
+async function lookAtPasswords({ config, auth0 }: LookOptions, reasons: string[]): Promise<void> {
+  const offersPassword = config.service.signInWays.includes('password');
+  const { mail } = config.auth0;
+  if (mail !== undefined && (offersPassword || config.service.isMembershipService)) {
+    const provider = await auth0.mailProvider();
+    const where = 'See Branding, Email Provider, in Auth0.';
+    if (provider === undefined) reasons.push(`The Auth0 tenant has no mail provider of its own. ${where}`);
+    else {
+      if (provider.name !== 'smtp') reasons.push(`The Auth0 tenant's mail provider isn't an SMTP server. ${where}`);
+      if (!provider.enabled) reasons.push(`The Auth0 tenant's mail provider is off. ${where}`);
+      if (provider.host !== mail.host) reasons.push(`The host of the Auth0 tenant's mail provider isn't auth0.mail.host, ${mail.host}. ${where}`);
+      if (provider.fromAddress !== mail.fromAddress) reasons.push(`The from-address of the Auth0 tenant's mail provider isn't auth0.mail.from-address, ${mail.fromAddress}. ${where}`);
+    }
+  }
+  if (!offersPassword) return;
+  const { guessing, throttling, throttlesSignUps } = await auth0.passwordProtection();
+  if (!guessing) reasons.push("Auth0's protection against guessed passwords doesn't block. Turn it on under Security, Attack Protection, Brute-force Protection.");
+  if (!throttling) reasons.push("Auth0's throttling of suspicious addresses doesn't block. Turn it on under Security, Attack Protection, Suspicious IP Throttling.");
+  if (!throttlesSignUps) reasons.push("Auth0's throttling of suspicious addresses doesn't cover sign-ups. Set it under Security, Attack Protection, Suspicious IP Throttling.");
+  const sent = await Promise.all(['verify_email', 'verify_email_by_code'].map((template) => auth0.sendsMessage(template)));
+  if (sent.includes(true)) reasons.push("Auth0 sends its own mail asking people to verify an address. Turn it off under Branding, Email Templates, for both kinds of Verification Email.");
+}
+
+/** Google or Discord sign-in in the tenant: whether this run may use it, and what it has to write. */
+async function lookAtWay(way: WrittenWay, options: LookOptions, clients: readonly Auth0Client[], reasons: string[]): Promise<WrittenConnection> {
+  const { config, names, auth0, signInSecrets, secrets } = options;
+  const { title, secret, clientId } = WRITTEN_WAYS[way];
+  const given = signInSecrets[way];
+  const wanted = clientId(config);
   const connections = await readConnections(auth0);
-  const connection = connections.find(isGoogleSignIn);
-  const wanted = config.auth0.googleClientId;
-  const lacks = (why: string) => badInput(`The environment lacks GOOGLE_SIGN_IN_CLIENT_SECRET, the secret of the Google client ${wanted}. ${why}`);
+  const connection = connections.find((one) => isConnectionOf(way, one));
+  const lacks = (why: string) => badInput(`The environment lacks ${secret}, the secret of the client ${wanted}. ${why}`);
   if (connection === undefined) {
-    if (connections.some((c) => c.name === GOOGLE_SIGN_IN)) reasons.push(`The Auth0 tenant has a connection named ${GOOGLE_SIGN_IN} of another kind, so Google sign-in can't be made.`);
-    if (given === undefined) throw lacks('It is needed because the Auth0 tenant has no Google sign-in yet.');
+    if (connections.some(({ name }) => name === CONNECTION_OF[way].name)) reasons.push(`The Auth0 tenant has a connection named ${CONNECTION_OF[way].name} of another kind, so ${title} can't be made.`);
+    if (given === undefined) throw lacks(`It is needed because the Auth0 tenant has no ${title} yet.`);
     return { id: undefined, write: { clientSecret: given, newKeys: true } };
   }
   const { options: found } = await auth0.connection(connection.id);
-  for (const { problem } of appsOnGoogle(connection, clients, config, names.service)) if (problem !== undefined) reasons.push(problem);
+  if (way === 'google') for (const { problem } of appsOnGoogle(connection, clients, config, names.service)) if (problem !== undefined) reasons.push(problem);
 
   const kept = typeof found?.['client_secret'] === 'string' && found['client_secret'] !== '' ? secrets.add(found['client_secret']) : undefined;
-  const newKeys = found?.['client_id'] !== wanted;
-  if (newKeys && given === undefined) throw lacks("It is needed because the Auth0 tenant's Google sign-in doesn't have that client ID.");
-  if (given === undefined && googleOptionProblems(found, wanted).length === 0) return { id: connection.id, write: undefined };
+  if (found?.['client_id'] !== wanted && given === undefined) throw lacks(`It is needed because the Auth0 tenant's ${title} doesn't have that client ID.`);
+  if (given === undefined && wayOptionProblems(way, found, wanted).length === 0) return { id: connection.id, write: undefined };
   // Auth0 replaces all options at once, so the secret has to go with them.
   const clientSecret = given ?? kept;
-  if (clientSecret === undefined) throw lacks("It is needed because other settings of the Auth0 tenant's Google sign-in differ, and Auth0 doesn't show the secret it has.");
+  if (clientSecret === undefined) throw lacks(`It is needed because other settings of the Auth0 tenant's ${title} differ, and Auth0 doesn't show the secret it has.`);
   return { id: connection.id, write: { clientSecret, newKeys: given !== undefined } };
 }
-
-const appId = (saved: SavedState, found: readonly Found[], address: string): string | undefined =>
-  (saved.attributes(address)?.['id'] as string | undefined) ??
-  found.flatMap((f) => f.imports).find((target) => target.address === address)?.id;
 
 async function lookAtNeon(options: LookOptions, saved: SavedState, reasons: string[]) {
   const { config, names, neon } = options;
@@ -423,14 +527,12 @@ async function lookAtNeon(options: LookOptions, saved: SavedState, reasons: stri
 
 async function lookAtGoogle(options: LookOptions, saved: Look['saved'], oldRegions: readonly Region[], reasons: string[]) {
   const { config, names, google } = options;
-  const { project, region, spendCap } = config.google;
-  const secretNames = Object.values(names.secrets);
-  const [versions, accountThere, exclusionThere, service, caps] = await Promise.all([
+  const { project, region } = config.google;
+  const [versions, accountThere, exclusionThere, service] = await Promise.all([
     google.activeSecretVersions(),
     google.serviceAccountExists(names.accountEmail),
     google.logExclusionExists(names.logExclusion),
     google.service(region, names.service),
-    google.spendCaps(options.projectNumber),
   ]);
   const account = `Google Cloud ${project}`;
   const found: Found[] = [];
@@ -445,27 +547,23 @@ async function lookAtGoogle(options: LookOptions, saved: Look['saved'], oldRegio
     kind: 'the service account', name: names.accountEmail, id: names.accountEmail, madeAt: undefined, root: 'google',
     imports: [{ address: 'google_service_account.service', id: `projects/${project}/serviceAccounts/${names.accountEmail}` }],
   });
-  for (const [key, name] of [
-    ['database_url', names.secrets.databaseUrl], ['direct_database_url', names.secrets.directDatabaseUrl],
-    ['script_credential', names.secrets.scriptCredential],
-  ] as const) {
-    const there = versions.has(name);
-    const recorded = saved.google.has(`google_secret_manager_secret.service["${key}"]`);
-    add(there, recorded, {
-      kind: 'the secret', name, id: `projects/${project}/secrets/${name}`,
-      madeAt: there && !recorded ? await google.secretCreatedAt(name) : undefined, root: 'google',
-      imports: [{ address: `google_secret_manager_secret.service["${key}"]`, id: `projects/${project}/secrets/${name}` }],
+  const { databaseUrl } = names.secrets;
+  const addressIsRecorded = saved.google.has(DATABASE_SECRET);
+  add(versions.has(databaseUrl), addressIsRecorded, {
+    kind: 'the secret', name: databaseUrl, id: `projects/${project}/secrets/${databaseUrl}`,
+    madeAt: versions.has(databaseUrl) && !addressIsRecorded ? await google.secretCreatedAt(databaseUrl) : undefined, root: 'google',
+    imports: [{ address: DATABASE_SECRET, id: `projects/${project}/secrets/${databaseUrl}` }],
+  });
+  const { scriptCredential } = names.earlier;
+  if (versions.has(scriptCredential) && !saved.google.has('google_secret_manager_secret.service["script_credential"]')) {
+    found.push({
+      account, kind: 'the secret of an earlier version, which is then deleted,', name: scriptCredential, id: `projects/${project}/secrets/${scriptCredential}`,
+      madeAt: await google.secretCreatedAt(scriptCredential), root: 'google', imports: [],
     });
   }
   add(exclusionThere, saved.google.has('google_logging_project_exclusion.requests'), {
     kind: 'the log exclusion', name: names.logExclusion, id: `projects/${project}/exclusions/${names.logExclusion}`, madeAt: undefined, root: 'google',
     imports: [{ address: 'google_logging_project_exclusion.requests', id: `projects/${project}/exclusions/${names.logExclusion}` }],
-  });
-  const imagesMadeAt = await google.imageRepositoryCreatedAt(region, names.imageRepository);
-  const imagesPath = `projects/${project}/locations/${region}/repositories/${names.imageRepository}`;
-  add(imagesMadeAt !== undefined, saved.google.has(`${IMAGES}["${region}"]`), {
-    kind: 'the image repository', name: names.imageRepository, id: imagesPath, madeAt: imagesMadeAt || undefined, root: 'google',
-    imports: [{ address: `${IMAGES}["${region}"]`, id: imagesPath }],
   });
   const servicePath = `projects/${project}/locations/${region}/services/${names.service}`;
   const serviceIsOurs = saved.cloudRun.has(SERVICE);
@@ -492,18 +590,5 @@ async function lookAtGoogle(options: LookOptions, saved: Look['saved'], oldRegio
     }
   }
 
-  const others = [...versions].filter(([name]) => !secretNames.includes(name)).reduce((sum, [, list]) => sum + list.length, 0);
-  if (others + secretNames.length > FREE.secretVersions) {
-    reasons.push(`Secret Manager would hold ${others + secretNames.length} active versions in ${project}, and ${FREE.secretVersions} are free.`);
-  }
-  const problem = spendCapProblem(caps, spendCap);
-  if (problem !== undefined) reasons.push(problem);
-  return { found, notFound, service, caps };
-}
-
-/** Why the caps there don't do, or undefined. No cap at all is fine: the setup makes one. */
-export function spendCapProblem(caps: readonly SpendCap[] | 'unknown', wanted: number): string | undefined {
-  if (caps === 'unknown' || caps.length === 0 || caps.some((cap) => cap.amount <= wanted)) return undefined;
-  const lowest = [...caps].sort((a, b) => a.amount - b.amount)[0]!;
-  return `The spend cap on Cloud Run is ${lowest.amount} ${lowest.currency} a month, above google.spend-cap, ${wanted}. Lower it in Google's console, or raise google.spend-cap.`;
+  return { found, notFound, service, versions };
 }

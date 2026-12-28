@@ -8,7 +8,7 @@ const PRIVATE: Readonly<Record<string, string>> = {
 };
 const HTTPS_CHOICE = 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice';
 /** The credentials under the contract's Environment, which a browser has no use for. */
-const CREDENTIALS = ['AUTH0_CLIENT_ID', 'AUTH0_CLIENT_SECRET', 'NEON_API_KEY', 'GOOGLE_OAUTH_ACCESS_TOKEN', 'GOOGLE_SIGN_IN_CLIENT_SECRET'];
+const CREDENTIALS = ['AUTH0_CLIENT_ID', 'AUTH0_CLIENT_SECRET', 'NEON_API_KEY', 'GOOGLE_OAUTH_ACCESS_TOKEN', 'GOOGLE_SIGN_IN_CLIENT_SECRET', 'DISCORD_SIGN_IN_CLIENT_SECRET'];
 
 /** The program and arguments that open `address`, or undefined for a browser this doesn't know. `command` is how Windows starts the browser. */
 export function browserCommand(command: string, address: string, inPrivate: boolean): { program: string; args: string[] } | undefined {

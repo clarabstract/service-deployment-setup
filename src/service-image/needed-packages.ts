@@ -37,6 +37,8 @@ export interface NeededPackages {
   /** Optional packages that aren't installed. */
   readonly leftOut: readonly string[];
   readonly problems: readonly string[];
+  /** npm's records of what it installed, as files. */
+  readonly records: readonly string[];
 }
 
 const readManifest = (folder: string): Manifest => JSON.parse(readFileSync(path.join(folder, 'package.json'), 'utf8')) as Manifest;
@@ -46,6 +48,8 @@ interface RecordedPackage {
   readonly resolved?: string;
   readonly inBundle?: boolean;
 }
+
+const recordIn = (folder: string): string => path.join(folder, 'node_modules', '.package-lock.json');
 
 /** npm's own records of what it installed, one in each `node_modules` it filled: `.package-lock.json`. */
 class InstallRecords {
@@ -58,11 +62,16 @@ class InstallRecords {
   #in(folder: string): Readonly<Record<string, RecordedPackage>> {
     let packages = this.#read.get(folder);
     if (packages === undefined) {
-      const file = path.join(folder, 'node_modules', '.package-lock.json');
+      const file = recordIn(folder);
       packages = existsSync(file) ? ((JSON.parse(readFileSync(file, 'utf8')) as { packages?: typeof packages }).packages ?? {}) : {};
       this.#read.set(folder, packages);
     }
     return packages;
+  }
+
+  /** Every record that was looked at and is there. */
+  get files(): string[] {
+    return [...this.#read.keys()].map(recordIn).filter((file) => existsSync(file));
   }
 
   /** Whether the package at `at` was downloaded, or undefined when no record says where it came from. */
@@ -142,5 +151,5 @@ export function findNeededPackages(serviceFolder: string): NeededPackages {
       else known.isLocal ||= isLocal;
     }
   }
-  return { service, others: [...found.values()].filter((p) => p !== service), links: [...links.values()], leftOut: [...leftOut].sort(), problems };
+  return { service, others: [...found.values()].filter((p) => p !== service), links: [...links.values()], leftOut: [...leftOut].sort(), problems, records: records.files };
 }

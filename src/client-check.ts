@@ -4,7 +4,7 @@ import { CONFIRMATION_IS_OFF, clientProblems, returnHosts, returnsToLoopback, sk
 import type { LastApply } from './apply/last-apply.ts';
 import { isClientGrant } from './apply/named-clients.ts';
 import { auth0Management, readAuth0Credentials } from './apply/vendors.ts';
-import { ownerAuth0UserId, readConfig, type Config } from './config.ts';
+import { readConfig, type Config } from './config.ts';
 import { readSavedState } from './infrastructure/saved-state.ts';
 import { stepText, wrap } from './layout.ts';
 import type { Report } from './report.ts';
@@ -16,9 +16,9 @@ import type { Choice, World } from './world.ts';
 const AGREEMENT_WITHIN_MS = 60_000;
 const NOTHING_CHANGED = 'Nothing else was changed: the client stays unproven and keeps its access.';
 
-/** What of the config the address, the owner and the tenant follow from. */
-const dependsOn = ({ service, google, auth0, owner }: Config): string =>
-  JSON.stringify([service.name, service.customDomain, google.project, google.region, auth0.domain, owner.googleAccountId]);
+/** What of the config the address and the tenant follow from. */
+const dependsOn = ({ service, google, auth0 }: Config): string =>
+  JSON.stringify([service.name, service.customDomain, google.project, google.region, auth0.domain]);
 
 /** `confirm-client`: the check of one named client, which needs the owner at a browser. */
 export async function confirmClient(file: string, client: string, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
@@ -84,7 +84,7 @@ async function check(config: Config, state: StateDir, client: string, world: Wor
     );
   }
 
-  const ownerId = ownerAuth0UserId(config);
+  const ownerId = last.ownerAuth0UserId;
   const own = () => auth0.agreements(clientId, { audience: address.audience, userId: ownerId });
   report.line(
     wrap(

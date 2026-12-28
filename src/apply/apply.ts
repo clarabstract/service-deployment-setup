@@ -1,49 +1,57 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { workOutAddress, type Address } from '../address.ts';
-import { adminApp, adminPage, appProblems, ownerApp, scriptApp } from '../auth0/apps.ts';
-import { GOOGLE_SIGN_IN, googleOptions, placeApps, readConnections } from '../auth0/connections.ts';
-import { readAuth0Back } from '../auth0/read-back.ts';
-import { LARGEST_CLAIMS, STUB_RUNTIME, ownerClaimsSize, readStub, type Stub } from '../auth0/stub.ts';
-import { NEON_REGION, REGIONS, httpRedirectUrls, ownerAuth0UserId, readConfig, type Config, type Region } from '../config.ts';
+import { CHAT_APP, adminPage } from '../auth0/apps.ts';
+import { ACTION_ISSUER, KEY_SECRET, LARGEST_CLAIMS, ownerClaimsSize, readActionPackage, waysOf, type ActionPackage } from '../auth0/membership-action.ts';
+import { NEON_REGION, REGIONS, SIGN_IN_CALLBACK, googleUserId, pointOf, readConfig, scriptKeyProblems, type Config, type Region, type ScriptPublicKey } from '../config.ts';
 import { readMigrationFiles, type MigrationFile } from '../database/migration-files.ts';
-import { KEY_TABLE } from '../database/login-rights.ts';
-import { parseImage, type Image } from '../image.ts';
+import { VendorError } from '../http.ts';
+import { checkOwnImage, parseImage, type Image } from '../image.ts';
 import { InfrastructureError, type ImportTarget, type Infrastructure, type RootName } from '../infrastructure/infrastructure.ts';
 import { readSavedState } from '../infrastructure/saved-state.ts';
 import { DATABASE, OWNER_ROLE, namesFor, type Names } from '../names.ts';
 import type { Report } from '../report.ts';
 import type { Secrets } from '../secrets.ts';
 import { describeService, serviceName, type ServiceDescription } from '../service-code/describe.ts';
-import { ServiceTokenCheck, tokenCheckValues } from '../service-code/token-check.ts';
+import { RUNTIME_SCHEMA } from '../service-code/runtime-schemas.ts';
+import { ServiceTokenCheck, scriptKeyCallers, tokenCheckValues, type FixedCaller } from '../service-code/token-check.ts';
 import { findNeededPackages } from '../service-image/needed-packages.ts';
 import { checkStateDir, packService, type ServiceImage } from '../service-image/pack-service.ts';
 import { EXIT, SetupError, badInput, checkFailed, refused, type ExitCode } from '../setup-error.ts';
 import { StateDir } from '../state-dir.ts';
 import type { Auth0Management, Auth0SignIn } from '../vendors/auth0.ts';
-import { CLOSED, NEEDED_APIS, type GoogleCloud, type SecretVersion } from '../vendors/google.ts';
+import { CLOSED, NEEDED_APIS, type GoogleCloud, type Revision, type SecretVersion } from '../vendors/google.ts';
 import type { Neon } from '../vendors/neon.ts';
 import type { World } from '../world.ts';
-import { DatabaseStep, newestSecret } from './database-step.ts';
+import { Auth0Step, type Auth0Result } from './auth0-step.ts';
+import { DatabaseStep } from './database-step.ts';
 import { signInSubject, type LastApply } from './last-apply.ts';
-import { ADMIN_APP, IMAGES, cloudRunState, identityOf, look, spendCapProblem, type Look } from './look.ts';
-import { OutsideCheck, type ScriptCredential } from './outside-check.ts';
-import { newClientSecret } from './passwords.ts';
+import { MOST_WITHOUT_ASKING, isFromThisVersion, cloudRunState, costLines, identityOf, look, type Look } from './look.ts';
+import { OutsideCheck } from './outside-check.ts';
 import { PublicAccess } from './public-access.ts';
 import { ServiceImages } from './service-images.ts';
-import { auth0Management, auth0SignIn, googleCloud, neonApi, readCredentials, signInAppSetting, trustedIssuersSetting, withCredential } from './vendors.ts';
-import { redirectUrls, scriptScopes } from './wanted.ts';
+import {
+  auth0Management, auth0SignIn, fixedCallersSetting, googleCloud, neonApi, readCredentials, signInAppSetting, trustedIssuersSetting, withCredential, type Credentials,
+} from './vendors.ts';
 import { WayIn } from './way-in.ts';
+
+export type Remade = 'database' | 'signing-key';
 
 export interface ApplyOptions {
   readonly config: string;
   readonly image: string | undefined;
   readonly newApi: boolean;
   readonly adopt: boolean;
-  readonly remake: ReadonlySet<'database' | 'script'>;
+  readonly remake: ReadonlySet<Remade>;
   /** The addresses of the named clients whose description of today the owner takes. */
   readonly acceptClients: ReadonlySet<string>;
+  readonly checkOtherApi: boolean;
+  /** Return addresses that the owner says no service uses any more. */
+  readonly removeReturnAddresses: ReadonlySet<string>;
 }
 
 const STOPPED = 'Stopped. What was made stays, and the next apply carries on from there.';
+/** In the billing account's currency, for every service in the project together. */
+const SPEND_CAP = 5;
 const DOMAIN_WAIT_MS = 15 * 60_000;
 const SERVICE = 'google_cloud_run_v2_service.service';
 
@@ -54,6 +62,12 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   for (const client of options.acceptClients) {
     if (!config.service.namedClients.includes(client)) throw badInput(`--accept-client ${client}: service.named-clients doesn't name it.`);
   }
+  for (const address of options.removeReturnAddresses) {
+    if (address === SIGN_IN_CALLBACK) throw badInput(`--remove-return-address ${address}: that is the scripts' own address.`);
+    if (config.auth0.chatReturnAddresses.includes(address)) throw badInput(`--remove-return-address ${address}: auth0.chat-return-addresses still lists it.`);
+  }
+  const { isMembershipService, scriptKeys } = config.service;
+  if (options.remake.has('signing-key') && !isMembershipService) throw badInput('--remake signing-key is for the membership service alone.');
   const given = options.image === undefined ? undefined : parseImage(options.image, config.google);
   const credentials = readCredentials(world.environment, secrets);
   const state = new StateDir(config.stateDir);
@@ -71,9 +85,11 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
     });
   await tofu('').check();
   const [description, files] = await Promise.all([
-    describeService(config.service.folder, world.environment), readMigrationFiles(config.service.folder),
+    describeService(config.service.folder, world.environment, { setsFixedCallers: isMembershipService || scriptKeys.length > 0 }), readMigrationFiles(config.service.folder),
   ]);
   const name = serviceName(config, description);
+  checkAgainstDescription(config, description, world.now());
+  if (given !== undefined) checkOwnImage(given, config.google.project, name);
   const needed = findNeededPackages(config.service.folder);
   checkStateDir(config.stateDir, needed);
   if (given === undefined) report.doing("Putting the service's image together.");
@@ -83,17 +99,17 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   const google = googleCloud(world, secrets, config.google.project, credentials.googleToken);
   const projectNumber = await withCredential('GOOGLE_OAUTH_ACCESS_TOKEN', () => google.projectNumber());
   const address = workOutAddress(config, name, projectNumber);
-  if (description.adminUi) {
-    const size = ownerClaimsSize(address.namespace, config.owner.householdId, config.owner.userId, description.roles);
+  if (isMembershipService) {
+    const size = ownerClaimsSize(address.namespace, config.owner.householdId!, config.owner.userId!, description.roles);
     if (size > LARGEST_CLAIMS) {
-      throw badInput(`The owner's claims with every role the service declares would take ${size} bytes, and the membership stub allows ${LARGEST_CLAIMS}. Declare fewer or shorter roles.`);
+      throw badInput(`The owner's claims with every role the service declares would take ${size} bytes, and ${LARGEST_CLAIMS} are allowed. Declare fewer or shorter roles.`);
     }
   }
-  const tokenCheck = new ServiceTokenCheck(config.service.folder, tokenCheckValues(address), world.environment);
-  await tokenCheck.prepare();
+  const scriptCallers = scriptKeyCallers(scriptKeys, description.scopes);
+  await new ServiceTokenCheck(config.service.folder, tokenCheckValues(address, scriptCallers), world.environment).prepare();
   const names = namesFor(name, config.google.project);
   const images = new ServiceImages({
-    world, report, google, googleToken: credentials.googleToken, project: config.google.project, region: config.google.region, names,
+    world, report, google, googleToken: credentials.googleToken, project: config.google.project, names,
   });
   const givenSize = given === undefined ? undefined : await images.sizeOfGiven(given);
   const { management: auth0, token } = await auth0Management(world, secrets, config, credentials);
@@ -101,14 +117,28 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   const unlock = state.lock();
   try {
     const run = new ApplyRun({
-      options, world, report, secrets, config, given, givenSize, packed, images, state, description, files, address, projectNumber, tokenCheck, auth0, google,
-      names, googleSignInSecret: credentials.googleSignInSecret, stub: readStub(), infrastructure: tofu(token),
+      options, world, report, secrets, config, given, givenSize, packed, images, state, description, files, address, projectNumber, scriptCallers, auth0, google, credentials,
+      names, action: readActionPackage(), infrastructure: tofu(token),
       signIn: auth0SignIn(world, secrets, config.auth0.domain), neon: neonApi(world, secrets, credentials.neonKey),
     });
     return await run.go();
   } finally {
     unlock();
   }
+}
+
+/** What the config asks for that the service's own description has to allow. */
+function checkAgainstDescription({ service, auth0 }: Config, { adminUi, roles }: ServiceDescription, now: number): void {
+  const problems: string[] = [];
+  if (adminUi && !auth0.allFirstPartyAppsAreMine) {
+    problems.push("the service's admin UI is on, so auth0.all-first-party-apps-are-mine has to be true: the page renews its sign-in with no page of Auth0's to ask on");
+  }
+  if (service.isMembershipService) {
+    if (!adminUi) problems.push("the membership service's admin UI is off, and the owner reaches that service through nothing else");
+    if (!roles.includes('SCRIPT')) problems.push("the membership service doesn't declare the role SCRIPT, which the membership Action calls it with");
+  }
+  problems.push(...scriptKeyProblems(service.scriptKeys, roles, now));
+  if (problems.length > 0) throw badInput(`The config and the service don't fit:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 }
 
 interface Parts {
@@ -124,14 +154,15 @@ interface Parts {
   readonly packed: ServiceImage | undefined;
   readonly images: ServiceImages;
   readonly names: Names;
-  readonly googleSignInSecret: string | undefined;
+  readonly credentials: Credentials;
   readonly state: StateDir;
   readonly description: ServiceDescription;
   readonly files: readonly MigrationFile[];
   readonly address: Address;
   readonly projectNumber: string;
-  readonly stub: Stub;
-  readonly tokenCheck: ServiceTokenCheck;
+  readonly action: ActionPackage;
+  /** What each script key in the config counts as. */
+  readonly scriptCallers: readonly FixedCaller[];
   readonly infrastructure: Infrastructure;
   readonly auth0: Auth0Management;
   readonly signIn: Auth0SignIn;
@@ -143,23 +174,22 @@ const ROOT_TITLE: Readonly<Record<RootName, string>> = {
   auth0: 'Auth0', neon: 'Neon', google: 'Google Cloud', 'cloud-run': 'Cloud Run',
 };
 
-interface Auth0Result {
-  readonly ownerClientId: string;
-  readonly script: ScriptCredential;
-  /** Undefined while the service has its admin UI off. */
-  readonly adminClientId: string | undefined;
-  readonly scriptWasRemade: boolean;
-  readonly proven: boolean;
+/** The keys the service is to take, and the new pair when the membership Action gets one. */
+interface ServiceKeys {
+  readonly callers: readonly FixedCaller[];
+  /** The private half, only ever in memory. */
+  readonly newPrivateKey: string | undefined;
 }
 
-/** What changes between two runs of OpenTofu for Auth0. */
-interface Auth0Stage {
-  readonly audiences: readonly string[];
-  readonly proven: boolean;
-  readonly secretVersion: number;
-  /** Whether the admin page's app is there, and whether the stub is told of it. */
-  readonly admin: 'none' | 'there' | 'told';
+/** A key that a revision which serves takes, and that this run takes out. */
+interface KeyToGo {
+  readonly region: Region;
+  readonly revision: string;
+  readonly issuer: string;
 }
+
+const isForAction = (issuer: string): boolean => issuer === ACTION_ISSUER;
+const keyTitle = (issuer: string): string => (isForAction(issuer) ? "the membership Action's old key" : `the script key ${issuer}`);
 
 /** Steps 3 to 7 of one `apply`, with the lock held. */
 class ApplyRun {
@@ -172,6 +202,11 @@ class ApplyRun {
   #closed = false;
   /** From the login's old password ending until a revision has the new one, when stopping would leave the service down. */
   #mustGoOn = false;
+  /** Whether the revision that serves was started by this version of the setup, in this run or before. */
+  #newOneServes = false;
+  #keysToGo: readonly KeyToGo[] = [];
+  /** The pooled address an earlier version stored, while it is there. */
+  #pooled: { readonly secret: string; readonly readBy: string | undefined } | undefined;
 
   constructor(parts: Parts) {
     this.#p = parts;
@@ -185,7 +220,15 @@ class ApplyRun {
     try {
       report.doing('Reading what is in the three accounts now.');
       const { sleep, now } = this.#p.world;
-      const seen = await look({ ...this.#p, newApi: options.newApi, adopt: options.adopt, acceptClients: options.acceptClients, sleep, now });
+      const seen = await look({
+        ...this.#p, newApi: options.newApi, adopt: options.adopt, acceptClients: options.acceptClients, signInSecrets: this.#p.credentials.signInSecrets,
+        checksOtherApi: this.#otherApi === 'try', sleep, now, onServing: (serving) => {
+          this.#keysToGo = this.#findKeysToGo(serving);
+          // A revision this version started looks for the key table where a run moved it to.
+          this.#newOneServes = serving.some((revision) => revision.region === config.google.region && isFromThisVersion(revision));
+        },
+      });
+      if (seen.pooledAddress !== undefined) this.#pooled = { secret: seen.pooledAddress, readBy: this.#readerOf(seen.serving, seen.pooledAddress) };
       // Before all that can fail. With --adopt, nothing changes until the owner has typed yes.
       if (this.#mustClose && !options.adopt) await this.#close(access);
       if (seen.neonProjectId !== undefined) {
@@ -195,24 +238,116 @@ class ApplyRun {
       }
       const imports = await this.#settleClients(seen);
       if (this.#mustClose && options.adopt) await this.#close(access);
-      const credential = await this.#scriptCredential(seen);
+      const keys = await this.#decideKeys(seen);
       if (options.adopt) this.#noteWhatAdoptingLost(seen);
       const closedAtTheStart = this.#mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
-      return await this.#setUp(seen, imports, credential, access, closedAtTheStart);
-    } catch (error) {
+      return await this.#setUp(seen, imports, keys, access, closedAtTheStart);
+    } catch (thrown) {
+      let error = thrown;
       if (error instanceof WayIn) {
         state.removeLastApply();
         await this.#closeOnce(access);
       }
-      if (this.#stillOpen !== undefined) throw new SetupError(EXIT.checkFailed, `${message(error)}\n${this.#stillOpen}`);
-      if (this.#mustClose && !this.#closed) {
-        const warning = `This run ended before it could close ${names.service}, which an earlier run found has to be closed. If it is open, close it in Google Cloud's console.`;
-        throw new SetupError(error instanceof SetupError ? error.code : EXIT.other, `${message(error)}\n${warning}`);
+      if (!this.#newOneServes) error = await this.#putKeyTableBack(error);
+      const more: string[] = [];
+      const stillTaken = this.#keysToGo.filter(({ region }) => !this.#newOneServes || region !== config.google.region);
+      if (stillTaken.length > 0) {
+        more.push(
+          `This run ended before it could take out ${stillTaken.map(({ issuer, region }) => `${keyTitle(issuer)} (${region})`).join(', ')}. The service still takes what is signed with it. ` +
+            "Closing the service in Google Cloud's console ends that at once: Cloud Run, the service, Networking, Ingress, Internal.",
+        );
       }
-      throw error;
+      if (this.#stillOpen !== undefined) more.push(this.#stillOpen);
+      else if (this.#mustClose && !this.#closed) {
+        more.push(`This run ended before it could close ${names.service}, which an earlier run found has to be closed. If it is open, close it in Google Cloud's console.`);
+      }
+      if (more.length === 0) throw error;
+      const code = this.#stillOpen !== undefined ? EXIT.checkFailed : error instanceof SetupError ? error.code : EXIT.other;
+      throw new SetupError(code, [message(error), ...more].join('\n'));
     } finally {
+      if (this.#pooled !== undefined) report.line(this.#pooledText(this.#pooled));
       await this.#database?.close();
     }
+  }
+
+  /** So that the revision that still serves finds its key table where it looks for it, also when an earlier run was killed. */
+  async #putKeyTableBack(error: unknown): Promise<unknown> {
+    const { state, report, google, config, names } = this.#p;
+    try {
+      if (this.#database === undefined) {
+        const projectId = readSavedState(state.stateFile('neon')).attributes('neon_project.service')?.['id'] as string | undefined;
+        if (projectId === undefined || (await google.service(config.google.region, names.service))?.latestReadyRevision === undefined) return error;
+        this.#database = await this.#openDatabase(projectId);
+      }
+      await this.#database.moveKeyTableBack();
+      return error;
+    } catch (failure) {
+      if (this.#database === undefined) {
+        report.doing(`The database couldn't be read to see whether an earlier run left it half changed: ${message(failure)}`);
+        return error;
+      }
+      const code = error instanceof SetupError ? error.code : EXIT.other;
+      return new SetupError(code, `${message(error)}\nThe key table couldn't be moved back either, so the revision that serves fails each call with an idempotency key: ${message(failure)}. The next apply moves it.`);
+    }
+  }
+
+  /** What the check from outside knows of a token for another API before this run. */
+  get #otherApi(): 'try' | { readonly lastPassed: string } {
+    const { options, packed, state } = this.#p;
+    if (options.checkOtherApi || packed === undefined) return 'try';
+    const last = state.otherApi();
+    const now = this.#otherApiSubject(packed);
+    const isSame = last !== undefined && (Object.keys(now) as (keyof typeof now)[]).every((key) => last.passedFor?.[key] === now[key]);
+    return isSame ? { lastPassed: last.date } : 'try';
+  }
+  #otherApiSubject({ tokenCheckHash }: ServiceImage) {
+    const { address } = this.#p;
+    return { issuer: address.issuer, audience: address.audience, tokenCheckHash };
+  }
+
+  readonly #readerOf = (serving: Look['serving'], secret: string): string | undefined => serving.find(({ secrets }) => secrets.includes(secret))?.name;
+
+  #pooledText({ secret, readBy }: { readonly secret: string; readonly readBy: string | undefined }): string {
+    return `The pooled address of the login, which an earlier version of the setup made, is still stored in the secret ${secret}. ${
+      readBy === undefined ? 'No revision that serves reads it' : `The revision ${readBy} reads it`}, and an apply that gets a new revision to serve deletes it.`;
+  }
+
+  #findKeysToGo(serving: Look['serving']): KeyToGo[] {
+    const { description, options, state, scriptCallers } = this.#p;
+    const wanted = new Set(scriptCallers.map(({ issuer, publicKey }) => `${issuer} ${pointOf(publicKey)}`));
+    const replacesKey = options.remake.has('signing-key') || options.adopt || state.replacingKey;
+    return serving.flatMap((revision) =>
+      callersIn(revision, description.variables.fixedCallerIssuers)
+        .filter(({ issuer, publicKey }) => (isForAction(issuer) ? replacesKey : !wanted.has(`${issuer} ${pointOf(publicKey)}`)))
+        .map(({ issuer }) => ({ region: revision.region, revision: revision.name, issuer })));
+  }
+
+  /** The keys the service is to take. The public half of the Action's is had from the revision that serves, which is the one place it is kept. */
+  async #decideKeys(seen: Look): Promise<ServiceKeys> {
+    const { config, description, options, state, scriptCallers, secrets, address, world } = this.#p;
+    if (!config.service.isMembershipService) return { callers: scriptCallers, newPrivateKey: undefined };
+    let publicKey: ScriptPublicKey;
+    let newPrivateKey: string | undefined;
+    if (!seen.actionHasKey || state.replacingKey || options.adopt || options.remake.has('signing-key')) {
+      const { kty, crv, x, y, d } = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+      publicKey = { kty, crv, x, y } as ScriptPublicKey;
+      secrets.add(d!);
+      newPrivateKey = secrets.add(JSON.stringify({ ...publicKey, d }));
+    } else {
+      const known = seen.serving.flatMap((revision) => callersIn(revision, description.variables.fixedCallerIssuers)).find(({ issuer }) => isForAction(issuer));
+      if (known === undefined) {
+        throw checkFailed(`The membership Action has its key in ${KEY_SECRET}, and no revision that serves takes it, so its public half is lost. Run apply with --remake signing-key. Nothing was changed.`);
+      }
+      publicKey = known.publicKey;
+    }
+    const { scopes } = description;
+    const action: FixedCaller = {
+      issuer: ACTION_ISSUER, publicKey,
+      caller: { userId: config.membershipAction.userId!, tenantId: config.owner.householdId!, roles: ['SCRIPT'], scopes: [scopes.write, scopes.admin] },
+    };
+    const callers = [action, ...scriptCallers];
+    await new ServiceTokenCheck(config.service.folder, tokenCheckValues(address, callers), world.environment).prepare();
+    return { callers, newPrivateKey };
   }
 
   /** The end of step 3: every question to the owner, and the one setting that a preview can need. */
@@ -272,12 +407,50 @@ class ApplyRun {
   }
 
   async #setUp(
-    seen: Look, imports: ReadonlyMap<RootName, ImportTarget[]>, credential: ScriptCredential | undefined,
-    access: PublicAccess, closedAtTheStart: boolean,
+    seen: Look, imports: ReadonlyMap<RootName, ImportTarget[]>, keys: ServiceKeys, access: PublicAccess, closedAtTheStart: boolean,
   ): Promise<ExitCode> {
-    const { config, state, names, address, description, google, report, stub, world } = this.#p;
+    const { config, state, names, address, description, google, report, world, action, credentials, options } = this.#p;
+    // The end of step 3. What stdout begins with is known now, so all of it can be read while the run goes on.
+    const cost = costLines(seen.cost, `${SPEND_CAP} a month in the billing account's currency, or what you set it to if that is higher`);
+    if (seen.cost.added > MOST_WITHOUT_ASKING) {
+      world.stderr(`${cost}\n`);
+      if ((await world.ask('Type yes to go on: ').catch(() => '')).trim() !== 'yes') throw refused('Nothing was changed, because of the cost.');
+    }
+    seen.clients.recordBeforeChanges();
+    const expected = {
+      address, scopes: description.scopes, roles: description.roles, actionHash: action.hash,
+      ownerAuth0UserId: config.service.isMembershipService ? googleUserId(config.owner.googleAccountId!) : (seen.tenant.settings?.membershipService?.owner?.auth0UserId ?? ''),
+    };
+    const isMembership = config.service.isMembershipService;
+    // An app that isn't there is made, and then the sign-in has to be tried again with it.
+    const isProven = !seen.isMoving && (isMembership || seen.tenant.chatApp !== undefined) && (!description.adminUi || seen.tenant.adminApp !== undefined) &&
+      state.isProvenFor(signInSubject({
+        ...expected, chatClientId: isMembership ? null : seen.tenant.chatApp!.client_id, adminClientId: description.adminUi ? seen.tenant.adminApp!.client_id : null,
+      }));
+    report.afterFirst(seen.clients.mustBeAcceptedAfterThis);
+    report.signIn(isProven);
+    report.line(cost);
+
     // Step 4.
-    const auth0 = await this.#setUpAuth0(seen, imports, credential);
+    const step = new Auth0Step({
+      config, address, names, description, action, auth0: this.#p.auth0, report, sleep: world.sleep, found: seen.tenant, clients: seen.clients,
+      audiences: [address.audience, ...seen.oldAudiences], removeReturnAddresses: options.removeReturnAddresses, isMoving: seen.isMoving,
+      givesKey: keys.newPrivateKey !== undefined, goOn: () => this.#goOn(),
+      deleteScriptCredential: async () => {
+        if (seen.scriptCredential === undefined) return;
+        await google.deleteSecret(seen.scriptCredential);
+        report.line(`Deleted the secret ${seen.scriptCredential}, with the script's credential in it.`);
+      },
+      makeApis: () => this.#makeApis(imports, [address.audience, ...seen.oldAudiences]),
+    });
+    let auth0: Auth0Result;
+    try {
+      auth0 = await step.setUp();
+    } catch (error) {
+      for (const line of seen.clients.mustBeAccepted) report.line(line);
+      throw error;
+    }
+    await step.readBack();
 
     // Step 5.
     await this.#root('neon', 'neon', imports, {
@@ -289,31 +462,51 @@ class ApplyRun {
     const remake = this.#p.options.remake.has('database') || this.#p.options.adopt;
     report.doing('Database: setting up its roles, tables and login.');
     const toRemake = await this.#database.setUp(remake);
+    await this.#database.tellHowFull();
 
     // Step 6. All that can refuse the run comes before the login's old password ends.
-    const imageRegions = [config.google.region, ...seen.oldImageRegions];
-    await this.#setUpGoogle(imports, imageRegions);
+    await this.#setUpGoogle(imports);
+    await this.#whileApisStart(() => this.#p.images.setUpRepository());
     await this.#checkGoogleRoles();
     const image = await this.#storeImage(seen);
     await this.#setSpendCap();
-    const versions = await this.#storeCredentials(toRemake, auth0);
-    await this.#startRevision(imports, versions, auth0, image);
+    const databaseUrl = await this.#storeCredentials(toRemake);
+    // So that a run that ends before the Action has the private half leaves the next one to make a new pair.
+    if (keys.newPrivateKey !== undefined) state.replacingKey = true;
+    const revision = await this.#startRevision(imports, databaseUrl, auth0, image, keys.callers);
     this.#mustGoOn = false;
+    this.#checkRevision(revision, keys.callers);
+    if (keys.newPrivateKey !== undefined) {
+      await step.giveKey(keys.newPrivateKey);
+      state.replacingKey = false;
+    }
+    if (seen.isMoving) await step.finishMove();
+    if (seen.isMoving || keys.newPrivateKey !== undefined) await step.readBack(false);
+    await this.#tellWhenKeysStopped(revision, config.google.region);
+    await this.#deletePooled([revision, ...seen.serving.filter(({ region }) => region !== config.google.region)]);
 
     // Step 7.
-    this.#tellWhatThereIs(auth0);
+    this.#tellWhatThereIs(auth0, keys.callers, step);
+    if (seen.isMoving) this.#tellNextStepsOfMove();
+    const { packed } = this.#p;
     const outside = new OutsideCheck({
-      config, address, names, scopes: description.scopes, script: auth0.script, auth0: this.#p.auth0, signIn: this.#p.signIn,
-      tokenCheck: this.#p.tokenCheck, fetch: world.fetch, sleep: (ms) => this.#unlessStopped(world.sleep(ms)), now: world.now, secrets: this.#p.secrets, report,
+      address, names, isMembershipService: isMembership, waysToSignIn: config.service.signInWays, auth0: this.#p.auth0, signIn: this.#p.signIn,
+      managementApp: { clientId: credentials.auth0ClientId, clientSecret: credentials.auth0ClientSecret },
+      keys: keys.callers.map(({ issuer }) => ({ issuer, who: isForAction(issuer) ? 'the membership Action' : `the script key ${issuer}` })),
+      otherApi: this.#otherApi,
+      // What is in an image the owner named can't be seen, so a pass with it says nothing of later ones.
+      onOtherApiRefused: () => {
+        if (packed !== undefined) state.writeOtherApi(new Date(world.now()).toISOString(), this.#otherApiSubject(packed));
+      },
+      fetch: world.fetch, sleep: (ms) => this.#unlessStopped(world.sleep(ms)), now: world.now, secrets: this.#p.secrets, report,
     });
     try {
       report.doing('Checking the tokens Auth0 gives.');
       await outside.checkTokens();
       this.#stopOnFailures(outside);
       const last: LastApply = {
-        config, serviceName: names.service, address, scopes: description.scopes, ownerClientId: auth0.ownerClientId,
-        adminClientId: auth0.adminClientId ?? null, roles: description.roles,
-        stubHash: stub.hash, signInAddressIsRegistered: !auth0.proven, regions: [config.google.region, ...seen.oldRegions],
+        ...expected, ownerAuth0UserId: auth0.ownerAuth0UserId, config, serviceName: names.service,
+        chatClientId: auth0.chatClientId, adminClientId: auth0.adminClientId, regions: [config.google.region, ...seen.oldRegions],
       };
       state.writeLastApply(last);
 
@@ -353,13 +546,13 @@ class ApplyRun {
     } finally {
       const left = await outside.cleanUp();
       if (left.length > 0) report.line(`Couldn't delete ${left.join(' and ')} in Auth0. The next apply does, or delete them yourself.`);
-      outside.tellCallers(state, auth0.proven);
+      outside.tellCallers(state, isProven);
     }
     state.openedForChecks = false;
     this.#mustClose = false;
     this.#stillOpen = undefined;
     await this.#p.images.passed(image);
-    await this.#deleteWhatIsOld(seen, auth0, versions, image);
+    await this.#deleteWhatIsOld(seen, step, databaseUrl, image, revision);
     report.line('Every check passed. The service is online.');
     return EXIT.ok;
   }
@@ -376,7 +569,7 @@ class ApplyRun {
     const { world } = this.#p;
     const imports = new Map<RootName, ImportTarget[]>();
     const { adoption, notRegistered } = seen.clients;
-    if (seen.found.length + adoption.length === 0) return imports;
+    if (seen.found.length + adoption.length === 0 && !seen.settingsAreLost) return imports;
     const notFound = [...seen.notFound, ...notRegistered];
     const lines = [
       'Found, and would take back as made by an earlier run:',
@@ -384,7 +577,10 @@ class ApplyRun {
       ...(adoption.length === 0 ? [] : ['MCP clients in Auth0 with no record here:', ...adoption.map((text) => `- ${text}`)]),
       notFound.length === 0 ? 'Nothing is missing.' : 'Not found, and would be made new:',
       ...notFound.map((text) => `- ${text}`),
-      'Every setting on these is written again, and all three credentials are made again.',
+      ...(seen.settingsAreLost
+        ? ["The membership Action's settings can't be read, and are written afresh with this service's part alone. Every other service then refuses its callers until its own next apply has added it again."]
+        : []),
+      `Every setting on these is written again, and the login's address${this.#p.config.service.isMembershipService ? " and the membership Action's key are" : ' is'} made again.`,
     ];
     // Shown at once, not in the report, whose first line has to wait: the owner decides on this.
     world.stderr(`${this.#p.secrets.clean(lines.join('\n'))}\n`);
@@ -410,32 +606,6 @@ class ApplyRun {
     }
   }
 
-  /** The script's credential if it still works, and undefined when it has to be made again. */
-  async #scriptCredential(seen: Look): Promise<ScriptCredential | undefined> {
-    const { google, names, secrets, signIn, address, options } = this.#p;
-    if (options.adopt || options.remake.has('script')) return undefined;
-    const clientId = seen.saved.auth0.attributes('auth0_client.script')?.['id'] as string | undefined;
-    const version = seen.saved.auth0.attributes('auth0_client_credentials.script')?.['client_secret_wo_version'];
-    const text = await newestSecret(google, names.secrets.scriptCredential);
-    if (clientId === undefined || typeof version !== 'number' || text === undefined) return undefined;
-    let stored: { client_id?: unknown; client_secret?: unknown };
-    try {
-      stored = JSON.parse(text) as typeof stored;
-    } catch {
-      return undefined;
-    }
-    if (stored?.client_id !== clientId || typeof stored.client_secret !== 'string') return undefined;
-    secrets.add(stored.client_secret);
-    // An audience Auth0 has an API for, so that only the secret can be what is refused.
-    const audience = seen.oldAudiences[0] ?? address.audience;
-    const answer = await signIn.clientCredentials(clientId, stored.client_secret, audience);
-    if (answer.status === 401) return undefined;
-    if (answer.accessToken === undefined && answer.status !== 403) {
-      throw new SetupError(EXIT.other, `The script's credential couldn't be tried (HTTP ${answer.status} ${answer.error}), so nothing was made again.`);
-    }
-    return { clientId, clientSecret: stored.client_secret };
-  }
-
   async #root(
     root: RootName, state: string, imports: ReadonlyMap<RootName, ImportTarget[]>, variables: Record<string, unknown>,
     more: { secrets?: Record<string, string>; mayDelete?: (address: string) => boolean; forget?: readonly string[] } = {},
@@ -452,154 +622,15 @@ class ApplyRun {
     for (const { address, action } of changes) this.#p.report.line(`OpenTofu ${action} ${address}.`);
   }
 
-  #auth0Variables({ audiences, proven, secretVersion, admin }: Auth0Stage): Record<string, unknown> {
-    const { config, names, address, description, stub } = this.#p;
-    return {
-      identity: identityOf(config, names), name: names.service, audience: address.audience, audiences,
-      scopes: description.scopes, script_scopes: scriptScopes(config, description.scopes),
-      skip_consent: config.auth0.allFirstPartyAppsAreMine, callbacks: redirectUrls(config, proven),
-      admin_ui: admin !== 'none', admin_told: admin === 'told', admin_page: adminPage(address), roles: description.roles.join(' '),
-      household_id: config.owner.householdId, namespace: address.namespace, owner_auth0_user_id: ownerAuth0UserId(config),
-      owner_user_id: config.owner.userId, script_user_id: config.script.userId, stub_code: stub.code, stub_runtime: STUB_RUNTIME,
-      script_secret_version: secretVersion,
-    };
-  }
-
-  /**
-   * The tenant's Google sign-in, by the setup's own calls: Auth0 may give the client's secret back, and OpenTofu would keep it in its state.
-   */
-  async #setUpGoogleSignIn(seen: Look): Promise<void> {
-    const { config, auth0, report } = this.#p;
-    const { id, write } = seen.googleSignIn;
-    if (write === undefined) return;
-    this.#goOn();
-    const options = googleOptions(config.auth0.googleClientId, write.clientSecret);
-    if (id === undefined) await auth0.createConnection({ name: GOOGLE_SIGN_IN, strategy: GOOGLE_SIGN_IN, is_domain_connection: false, options });
-    else await auth0.writeConnectionOptions(id, options);
-    const what = id === undefined ? 'Made the Auth0 tenant\'s Google sign-in' : write.newKeys ? "Gave the Auth0 tenant's Google sign-in new keys" : "Put the settings of the Auth0 tenant's Google sign-in right";
-    report.line(`${what}, with the Google client ${config.auth0.googleClientId}. It is for every service in the tenant.`);
-  }
-
-  async #setUpAuth0(
-    seen: Look, imports: ReadonlyMap<RootName, ImportTarget[]>, credential: ScriptCredential | undefined,
-  ): Promise<Auth0Result> {
-    const { config, state, names, address, auth0, report, stub, secrets, world, description } = this.#p;
-    const { clients } = seen;
-    report.afterStub(clients.mustBeAccepted);
-    // Whatever has to lose its access loses it before anything else is done.
-    await clients.clear();
-    if (!seen.profileIsOn) {
-      await auth0.turnOnResourceParameter();
-      report.line("Turned on the Auth0 tenant's resource parameter compatibility profile. It is for the whole tenant, and the setup never turns it off.");
-    }
-    await this.#setUpGoogleSignIn(seen);
-    const recorded = (of: string): string | undefined =>
-      (seen.saved.auth0.attributes(of)?.['id'] as string | undefined) ?? imports.get('auth0')?.find((target) => target.address === of)?.id;
-    const adminUi = description.adminUi;
-    const isProven = (ownerClientId: string | undefined, adminClientId: string | undefined): boolean =>
-      ownerClientId !== undefined && (!adminUi || adminClientId !== undefined) &&
-      state.isProvenFor(signInSubject(config, address, { ownerClientId, adminClientId: adminUi ? adminClientId! : null }, description.roles, stub.hash));
-    const adminProblems = async (clientId: string) => appProblems(adminApp(clientId, address), await auth0.clients(), await readConnections(auth0));
-    const audiences = [address.audience, ...seen.oldAudiences];
-    const oldVersion = seen.saved.auth0.attributes('auth0_client_credentials.script')?.['client_secret_wo_version'] as number | undefined;
-    const secretVersion = credential === undefined ? Math.max(Math.floor(world.now() / 1000), (oldVersion ?? 0) + 1) : oldVersion!;
-    // OpenTofu sends the secret only with a new version. What it gets otherwise is never used.
-    const clientSecret = secrets.add(credential?.clientSecret ?? newClientSecret());
-    const oldAdmin = recorded(ADMIN_APP);
-    const adminIsThere = oldAdmin !== undefined && (await auth0.clients()).some((client) => client.client_id === oldAdmin);
-    let proven = isProven(recorded('auth0_client.owner'), oldAdmin);
-    // The stub hears of the admin page's app only while that app is known to be as it has to be. So one that isn't is taken from the stub first.
-    let admin: Auth0Stage['admin'] = 'none';
-    if (adminUi && adminIsThere) {
-      const { differences, waysIn } = await adminProblems(oldAdmin);
-      admin = differences.length + waysIn.length === 0 ? 'told' : 'there';
-    } else if (adminUi || adminIsThere) admin = 'there';
-    const run = (more: { mayDelete?: (address: string) => boolean; forget?: readonly string[] } = {}): Promise<void> =>
-      this.#root('auth0', 'auth0', imports, this.#auth0Variables({ audiences, proven, secretVersion, admin }), {
-        secrets: { script_secret: credential === undefined ? clientSecret : newClientSecret() }, ...more,
-      });
-    // Gone from Auth0 already, the app may still be in the state.
-    const mayDeleteAdmin = adminUi ? {} : { mayDelete: (resource: string) => resource === ADMIN_APP };
-    await run(admin === 'none' ? mayDeleteAdmin : {});
-    const saved = readSavedState(state.stateFile('auth0'));
-    const id = (of: string): string => {
-      const found = saved.attributes(of)?.['id'] as unknown;
-      if (typeof found !== 'string') throw new SetupError(EXIT.other, `OpenTofu's state has no ID for ${of}.`);
-      return found;
-    };
-    const ownerClientId = id('auth0_client.owner');
-    const scriptClientId = id('auth0_client.script');
-    const adminClientId = adminUi ? id(ADMIN_APP) : undefined;
-    for (const line of await placeApps(auth0, [ownerClientId, ...(adminClientId === undefined ? [] : [adminClientId])], [scriptClientId])) report.line(line);
-
-    // An app that was gone has been made again, so the sign-in has to be proven for the new one.
-    const stillProven = proven && isProven(ownerClientId, adminClientId);
-    if (adminClientId === undefined) {
-      if (admin === 'there') {
-        // The stub no longer knows the app, so it goes now, its grant before it.
-        admin = 'none';
-        proven = stillProven;
-        // To delete an app's credentials the provider needs a permission the setup doesn't have. They go with the app.
-        await run({ ...mayDeleteAdmin, forget: ['auth0_client_credentials.admin[0]'] });
-        report.line("The admin UI is off, so its app in Auth0 was deleted.");
-      }
-    } else if (admin === 'there') {
-      const { differences, waysIn } = await adminProblems(adminClientId);
-      const problems = [...waysIn, ...differences];
-      if (problems.length > 0) {
-        report.stub(false);
-        const text = `The admin page's app isn't as it has to be, so the membership stub wasn't told of it:\n${problems.map((p) => `- ${p}`).join('\n')}`;
-        throw waysIn.length > 0 ? new WayIn(text) : checkFailed(text);
-      }
-      admin = 'told';
-      proven = stillProven;
-      await run();
-    }
-    if (proven !== stillProven) {
-      proven = stillProven;
-      await run();
-    }
-    this.#goOn();
-    await clients.connect();
-    report.afterStub(clients.mustBeAccepted);
-    report.stub(proven);
-    if (credential === undefined) report.line("Made the script's secret.");
-
-    const back = await readAuth0Back(auth0, {
-      config, address, names, scopes: description.scopes, stub, audiences,
-      apps: {
-        owner: ownerApp(ownerClientId, config, proven), script: scriptApp(scriptClientId),
-        admin: adminClientId === undefined ? undefined : adminApp(adminClientId, address),
-      },
-      actionIds: { 'post-login': id('auth0_action.post_login'), 'credentials-exchange': id('auth0_action.credentials_exchange') },
-      clients: clients.expected,
-    });
-    report.line(`First-party apps in the Auth0 tenant:${back.firstPartyApps.map((app) => `\n- ${app}`).join('')}`);
-    if (back.thirdPartyApps.length > 0) report.line(`Third-party apps in the Auth0 tenant that this config doesn't name:${back.thirdPartyApps.map((app) => `\n- ${app}`).join('')}`);
-    if (back.appCount !== undefined) report.line(`The Auth0 tenant has ${back.appCount} of the ten apps of its free plan.`);
-    clients.tell();
-    if (back.openToThirdParties.length > 0) {
-      report.line(`Open to every third-party app in the Auth0 tenant:${back.openToThirdParties.map((c) => `\n- ${c}`).join('')}`);
-    }
-    if (back.knownItems.length > 0) report.line(`Left running on your word, from auth0.known-items:${back.knownItems.map((item) => `\n- ${item}`).join('')}`);
-    if (back.appsOnGoogle.length > 0) report.line(`Google sign-in in the Auth0 tenant is open to:${back.appsOnGoogle.map((app) => `\n- ${app}`).join('')}`);
-    if (back.otherGoogleConnections.length > 0) {
-      report.line(`Other Google connections in the Auth0 tenant, which the setup leaves alone:${back.otherGoogleConnections.map((c) => `\n- ${c}`).join('')}`);
-    }
-    if (!back.hooksAllowed) report.line("Auth0 says this tenant can't have Hooks, so there are none to check.");
-    const problems = [
-      ...back.strangers.map((item) => `${item} is neither the setup's nor in auth0.known-items`),
-      ...back.waysIn,
-      ...back.differences,
-      ...back.unread.map((item) => `couldn't read ${item}`),
-    ];
-    if (problems.length > 0) {
-      report.line('Check: Auth0, read back, is as the setup installs it: FAILED');
-      const text = `Auth0 isn't as it has to be:\n${problems.map((p) => `- ${p}`).join('\n')}`;
-      throw back.strangers.length + back.waysIn.length > 0 ? new WayIn(text) : checkFailed(text);
-    }
-    report.line('Check: Auth0, read back, is as the setup installs it: passed');
-    return { ownerClientId, adminClientId, script: { clientId: scriptClientId, clientSecret }, scriptWasRemade: credential === undefined, proven };
+  /** This service's APIs in Auth0. What earlier versions kept in the same state is let go of first: the setup deletes it by itself. */
+  #makeApis(imports: ReadonlyMap<RootName, ImportTarget[]>, audiences: readonly string[], mayDelete?: (address: string) => boolean): Promise<void> {
+    const { config, names, description, state } = this.#p;
+    const ours = /^(terraform_data\.identity|auth0_resource_server(_scopes)?\.service)(\[|$)/;
+    const forget = readSavedState(state.stateFile('auth0')).addresses.filter((address) => !ours.test(address));
+    return this.#root('auth0', 'auth0', imports, {
+      identity: identityOf(config, names), name: names.service, audiences, scopes: description.scopes, skip_consent: config.auth0.allFirstPartyAppsAreMine,
+      client_access: config.service.isMembershipService ? 'deny_all' : 'require_client_grant',
+    }, { forget, ...(mayDelete === undefined ? {} : { mayDelete }) });
   }
 
   /** Puts this run's image where Cloud Run can get it, and gives the reference to run it by. */
@@ -619,95 +650,99 @@ class ApplyRun {
     return ref;
   }
 
-  async #setUpGoogle(
-    imports: ReadonlyMap<RootName, ImportTarget[]>, imageRegions: readonly string[], mayDelete?: (address: string) => boolean,
-  ): Promise<void> {
-    const { config, names, world } = this.#p;
+  /** An API that was just turned on, or an account just made, can take minutes to work everywhere. */
+  async #whileApisStart(work: () => Promise<void>): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.#root('google', 'google', imports, {
-          project: config.google.project, name: names.service, account_id: names.accountId, log_exclusion: names.logExclusion, apis: NEEDED_APIS,
-          image_repository: names.imageRepository, image_regions: imageRegions,
-          secrets: {
-            database_url: names.secrets.databaseUrl, direct_database_url: names.secrets.directDatabaseUrl,
-            script_credential: names.secrets.scriptCredential,
-          },
-        }, mayDelete === undefined ? {} : { mayDelete });
-        break;
+        return await work();
       } catch (error) {
-        // An API that was just turned on, or an account just made, can take minutes to work everywhere.
-        const early = error instanceof InfrastructureError && /SERVICE_DISABLED|has not been used in project|does not exist/i.test(error.message);
+        const early = (error instanceof InfrastructureError || error instanceof VendorError) && /SERVICE_DISABLED|has not been used in project|does not exist/i.test(error.message);
         if (!early || attempt === 6) throw error;
-        await world.sleep(30_000);
+        await this.#p.world.sleep(30_000);
       }
     }
   }
 
-  /** Who can read the credentials, or act as the service's account. OpenTofu only adds its own bindings, so one it didn't make would stay unseen. */
+  async #setUpGoogle(imports: ReadonlyMap<RootName, ImportTarget[]>): Promise<void> {
+    const { config, names, state } = this.#p;
+    // What earlier versions kept here, which the setup deletes by itself once nothing reads it.
+    const forget = readSavedState(state.stateFile('google')).addresses.filter((address) =>
+      address.startsWith('google_artifact_registry_repository.') || (address.startsWith('google_secret_manager_secret') && !address.endsWith('["direct_database_url"]')));
+    await this.#whileApisStart(() => this.#root('google', 'google', imports, {
+      project: config.google.project, name: names.service, account_id: names.accountId, log_exclusion: names.logExclusion, apis: NEEDED_APIS,
+      database_secret: names.secrets.databaseUrl,
+    }, { forget }));
+  }
+
+  /** Who can read the credential, or act as the service's account. OpenTofu only adds its own bindings, so one it didn't make would stay unseen. */
   async #checkGoogleRoles(): Promise<void> {
     const { names, google, report } = this.#p;
+    const account = `serviceAccount:${names.accountEmail}`;
     const problems = (await google.projectRoles(names.accountEmail)).map((role) => `the service's account ${names.accountEmail} has ${role} on the project`);
-    const reader = `roles/secretmanager.secretAccessor for serviceAccount:${names.accountEmail}`;
-    const { databaseUrl, directDatabaseUrl, scriptCredential } = names.secrets;
-    for (const [secret, wanted] of [[databaseUrl, [reader]], [directDatabaseUrl, [reader]], [scriptCredential, []]] as const) {
+    const reader = `roles/secretmanager.secretAccessor for ${account}`;
+    const own = [names.secrets.databaseUrl, names.earlier.pooledDatabaseUrl];
+    for (const secret of (await google.activeSecretVersions()).keys()) {
       for (const role of await google.secretRoles(secret)) {
-        if (!(wanted as readonly string[]).includes(role)) problems.push(`the secret ${secret} has ${role}`);
+        const isOurs = own.includes(secret);
+        const isWrong = isOurs ? role !== reader : [account, 'allUsers', 'allAuthenticatedUsers'].some((member) => role.toLowerCase().endsWith(` for ${member.toLowerCase()}`));
+        if (isWrong) problems.push(`the secret ${secret} has ${role}`);
       }
     }
     for (const way of await google.waysToActAs(names.accountEmail)) problems.push(`the service's account ${names.accountEmail} has ${way}`);
     if (problems.length > 0) throw checkFailed(`Google Cloud isn't as it has to be. Take these away:\n${problems.map((p) => `- ${p}`).join('\n')}`);
-    report.line("Check: the service's account has no role on the project: passed");
-    report.line('Check: only the service reads its database addresses, and nobody was given its account: passed');
+    report.line("Check: the service's account has no role on the project, and reads no other secret: passed");
+    report.line("Check: only the service reads the login's address, and nobody was given its account: passed");
   }
 
-  async #storeCredentials(toRemake: boolean, auth0: Auth0Result): Promise<{ databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }> {
-    const { names, google, secrets, report } = this.#p;
-    const store = async (secret: string, value: string | undefined): Promise<SecretVersion> => {
-      if (value !== undefined) {
-        const made = await google.replaceSecret(secret, value);
-        report.line(`Stored a new version of the secret ${secret}.`);
-        return made;
-      }
-      const [newest, ...older] = [...(await google.secretVersions(secret))].sort((a, b) => Number(b.version) - Number(a.version));
-      if (newest === undefined) throw new SetupError(EXIT.other, `The secret ${secret} lost its version during the run. Run apply again.`);
-      for (const version of older) await google.destroySecretVersion(version);
-      return newest;
-    };
-    const script = secrets.add(JSON.stringify({ client_id: auth0.script.clientId, client_secret: auth0.script.clientSecret }));
-    await store(names.secrets.scriptCredential, auth0.scriptWasRemade ? script : undefined);
+  async #storeCredentials(toRemake: boolean): Promise<SecretVersion> {
+    const { names, google, report } = this.#p;
+    const secret = names.secrets.databaseUrl;
     this.#goOn();
     this.#mustGoOn = toRemake;
-    const addresses = toRemake ? await this.#database!.remakeAddresses() : undefined;
-    return {
-      databaseUrl: await store(names.secrets.databaseUrl, addresses?.pooled),
-      directDatabaseUrl: await store(names.secrets.directDatabaseUrl, addresses?.direct),
-    };
+    let version: SecretVersion;
+    if (toRemake) {
+      version = await google.replaceSecret(secret, await this.#database!.remakeAddress());
+      report.line(`Stored a new version of the secret ${secret}.`);
+    } else {
+      const [newest, ...older] = [...(await google.secretVersions(secret))].sort((a, b) => Number(b.version) - Number(a.version));
+      if (newest === undefined) throw new SetupError(EXIT.other, `The secret ${secret} lost its version during the run. Run apply again.`);
+      for (const old of older) await google.destroySecretVersion(old);
+      version = newest;
+    }
+    await this.#database!.checkStoredAddress();
+    return version;
   }
 
   async #setSpendCap(): Promise<void> {
     const { config, google, projectNumber, report, world } = this.#p;
-    const wanted = config.google.spendCap;
     let caps = await google.spendCaps(projectNumber);
     for (let i = 0; caps === 'unknown' && i < 10; i++) {
       await this.#unlessStopped(world.sleep(30_000));
       caps = await google.spendCaps(projectNumber);
     }
     if (caps === 'unknown') throw new SetupError(EXIT.other, "Google's Budget API isn't on yet. Run apply again in some minutes.");
-    // Only possible when the API was off until this run turned it on, so it isn't a refusal that changed nothing.
-    const problem = spendCapProblem(caps, wanted);
-    if (problem !== undefined) throw new SetupError(EXIT.other, problem);
+    const amount = `${SPEND_CAP} a month, in the billing account's currency`;
     if (caps.length === 0) {
-      await google.makeSpendCap(wanted);
-      report.line(`Set a spend cap on Cloud Run in ${config.google.project}: ${wanted} a month, in the billing account's currency.`);
-      return;
+      await google.makeSpendCap(SPEND_CAP);
+      return report.line(`Set a spend cap on Cloud Run in ${config.google.project}, for every service in it: ${amount}.`);
+    }
+    for (const cap of caps.filter((one) => one.amount < SPEND_CAP)) {
+      report.line(
+        (await google.raiseSpendCap(cap.name, SPEND_CAP))
+          ? `Raised the spend cap on Cloud Run in ${config.google.project} from ${cap.amount} to ${amount}.`
+          : `The spend cap on Cloud Run in ${config.google.project} stays at ${cap.amount} ${cap.currency}: Google lets nobody change it, because it has been reached and is stopping every service in the project. ` +
+            'The first run in a later month raises it.',
+      );
+    }
+    if (caps.every((cap) => cap.amount > SPEND_CAP)) {
+      report.line(`The spend cap on Cloud Run in ${config.google.project} is ${Math.min(...caps.map((cap) => cap.amount))} ${caps[0]!.currency} a month, as you set it. The setup's own would be ${SPEND_CAP}.`);
     }
     if (caps.some((cap) => cap.lifted)) report.line('NOTE: a spend cap on Cloud Run has been lifted until next month, so nothing stops the cost until then.');
   }
 
   async #startRevision(
-    imports: ReadonlyMap<RootName, ImportTarget[]>, versions: { databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }, auth0: Auth0Result,
-    image: string,
-  ): Promise<void> {
+    imports: ReadonlyMap<RootName, ImportTarget[]>, databaseUrl: SecretVersion, auth0: Auth0Result, image: string, callers: readonly FixedCaller[],
+  ): Promise<Revision> {
     const { config, names, address, description, google, state, report, world } = this.#p;
     const { region, project } = config.google;
     const saved = readSavedState(state.stateFile(cloudRunState(region)));
@@ -722,9 +757,10 @@ class ApplyRun {
         project, region, name: names.service, image, service_account: names.accountEmail, ingress: before?.ingress ?? CLOSED,
         settings: {
           [variables.publicAddress]: address.origin, [variables.trustedIssuers]: trustedIssuersSetting(address),
+          ...(callers.length === 0 ? {} : { [variables.fixedCallerIssuers!]: fixedCallersSetting(callers) }),
           ...(variables.signInApp === undefined ? {} : { [variables.signInApp]: signInAppSetting(address, auth0.adminClientId!) }),
         },
-        secret_settings: { [variables.databaseUrl]: versions.databaseUrl, [variables.directDatabaseUrl]: versions.directDatabaseUrl },
+        secret_settings: { [variables.databaseUrl]: databaseUrl },
         revision_marker: marker,
       });
     for (let attempt = 1; ; attempt++) {
@@ -746,10 +782,14 @@ class ApplyRun {
         throw error;
       }
     }
+    let serving: string;
     for (let i = 0; ; i++) {
       const now = await google.service(region, names.service);
       if (now?.settled === true && now.latestReadyRevision !== undefined && now.latestReadyRevision === now.latestCreatedRevision) {
         if (now.latestReadyRevision !== before?.latestReadyRevision) report.line(`Started the revision ${now.latestReadyRevision}.`);
+        serving = now.latestReadyRevision;
+        // It looks for the key table in its new place, whatever happens next.
+        this.#newOneServes = true;
         break;
       }
       if (now?.failure !== undefined || i === 60) throw await this.#revisionFailed(now?.latestCreatedRevision ?? 'unknown', now?.failure ?? 'it took too long');
@@ -757,7 +797,6 @@ class ApplyRun {
     }
     // The mark goes only now: a run that stopped before this starts another revision next time.
     await this.#database!.clearMark();
-    if (auth0.scriptWasRemade) report.line(`The script's credential is new. Fetch it from the secret ${names.secrets.scriptCredential}.`);
 
     const domain = config.service.customDomain;
     if (domain !== undefined && (await google.domainMapping(region, domain)) === undefined) {
@@ -765,11 +804,14 @@ class ApplyRun {
       await google.mapDomain(region, names.service, domain, elsewhere);
       report.line(`Mapped the domain ${domain} to the service.`);
     }
+    const revision = await google.revision(region, names.service, serving);
+    if (revision === undefined) throw checkFailed(`The revision ${serving} couldn't be read back.`);
+    return revision;
   }
 
   async #revisionFailed(revision: string, why: string): Promise<SetupError> {
-    const table = (await this.#p.google.revisionBlamesKeyTable(revision))
-      ? ` Its log names the table ${this.#p.description.schemas[0]}.${KEY_TABLE}, which doesn't fit the service's version of graphql-command-runner. The setup never changes a table that is there.`
+    const table = (await this.#p.google.revisionBlamesRuntimeTables(revision))
+      ? ` Its log names one of the runtime's tables in ${RUNTIME_SCHEMA} or the record history, which doesn't fit the service's version of the runtime. The setup never changes a table that is there.`
       : '';
     return new SetupError(
       EXIT.databaseOrRevision,
@@ -777,25 +819,127 @@ class ApplyRun {
     );
   }
 
-  #tellWhatThereIs(auth0: Auth0Result): void {
-    const { config, address, names, description, report } = this.#p;
-    report.line(`Address: ${address.origin}\nAudience: ${address.audience}\nThe audience is also the MCP address to give a client.`);
-    if (auth0.adminClientId !== undefined) report.line(`Admin page: ${adminPage(address)}`);
-    report.line(`The owner's app's client ID: ${auth0.ownerClientId}`);
+  /** What the revision that serves runs as, and whose tokens it takes. */
+  #checkRevision(revision: Revision, callers: readonly FixedCaller[]): void {
+    const { names, address, description: { variables }, report } = this.#p;
+    if (revision.serviceAccount !== names.accountEmail) {
+      throw checkFailed(`The revision ${revision.name} runs as ${revision.serviceAccount || 'the Compute Engine default account'} and not as ${names.accountEmail}.`);
+    }
+    const strangers: string[] = [];
+    const differences: string[] = [];
+    const wantedIssuers = trustedIssuersSetting(address);
+    const issuers = listIn(revision.settings[variables.trustedIssuers]);
+    const [wantedIssuer] = JSON.parse(wantedIssuers) as [Record<string, unknown>];
+    if (issuers === undefined) differences.push("the issuers it trusts can't be read");
+    else {
+      strangers.push(...issuers.filter((one) => !isSame(one, wantedIssuer)).map((one) => `the issuer ${shownIssuer(one)} with the keys at ${String(one['keysUrl'])}`));
+      if (!issuers.some((one) => isSame(one, wantedIssuer))) differences.push("it doesn't trust the Auth0 tenant as it should");
+    }
+    const setting = variables.fixedCallerIssuers === undefined ? undefined : revision.settings[variables.fixedCallerIssuers];
+    const found = setting === undefined ? [] : listIn(setting);
+    if (found === undefined) differences.push("the script keys it takes can't be read");
+    else {
+      const keyOf = (one: Setting): string => {
+        const { x, y } = (one['publicKey'] ?? {}) as Setting;
+        return `${String(one['issuer'])} ${pointOf({ x: String(x), y: String(y) })}`;
+      };
+      const wanted = new Map(callers.map((caller) => [keyOf(caller as unknown as Record<string, unknown>), caller]));
+      for (const one of found) {
+        const right = wanted.get(keyOf(one));
+        if (right === undefined) strangers.push(`the key of ${shownIssuer(one)}`);
+        else if (!isSame(one, right)) differences.push(`the key of ${shownIssuer(one)} counts for something else than the config says`);
+        wanted.delete(keyOf(one));
+      }
+      for (const caller of wanted.values()) differences.push(`it doesn't take the key of ${caller.issuer}`);
+    }
+    if (strangers.length > 0) throw new WayIn(`The revision ${revision.name} trusts what this config doesn't name:\n${[...strangers, ...differences].map((p) => `- ${p}`).join('\n')}`);
+    if (differences.length > 0) throw checkFailed(`The revision ${revision.name} doesn't take the keys it should:\n${differences.map((p) => `- ${p}`).join('\n')}`);
+    report.line("Check: the service runs as its own account, and takes the keys it should and no others: passed");
+  }
+
+  /** For each key this run took out, when the last revision that took it stopped getting requests. */
+  async #tellWhenKeysStopped(serving: Revision, region: Region): Promise<void> {
+    const { google, names, report } = this.#p;
+    const here = this.#keysToGo.filter((key) => key.region === region);
+    if (here.length === 0) return;
+    const [{ revision }] = here as [KeyToGo];
+    if (revision === serving.name) throw checkFailed(`The revision ${revision} still serves, and takes a key that was taken out.`);
+    report.doing(`Waiting until the revision ${revision} gets no more requests.`);
+    const at = await google.stoppedServingAt(region, names.service, revision);
+    // Whatever Google says of the time, the new revision has all the traffic by now.
+    this.#keysToGo = this.#keysToGo.filter((key) => key.region !== region);
+    if (at === undefined) throw checkFailed(`Google doesn't say when the revision ${revision} stopped getting requests, so the setup can't say since when ${here.map(({ issuer }) => keyTitle(issuer)).join(' and ')} is refused.`);
+    for (const { issuer } of here) {
+      report.line(`Took out ${keyTitle(issuer)}. The last revision that took it, ${revision}, stopped getting requests at ${at}. A request that was running then may have gone on for 60 seconds at most.`);
+    }
+  }
+
+  /** Deletes the pooled address that an earlier version stored, once no revision that serves reads it. */
+  async #deletePooled(serving: readonly Revision[]): Promise<void> {
+    const { google, report } = this.#p;
+    if (this.#pooled === undefined) return;
+    const { secret } = this.#pooled;
+    const readBy = serving.find(({ secrets }) => secrets.includes(secret))?.name;
+    this.#pooled = { secret, readBy };
+    if (readBy !== undefined) return;
+    await google.deleteSecret(secret);
+    this.#pooled = undefined;
     report.line(
-      `The script's credential: the secret ${names.secrets.scriptCredential} in Secret Manager, project ${config.google.project}, as JSON with client_id and ` +
-        `client_secret. Its scopes: ${scriptScopes(config, description.scopes).join(' ')}`,
+      `Deleted the secret ${secret}, the pooled address of the login. No earlier revision can start any more, nor any image made before the service had one address, with --image either. ` +
+        'There is no way back until a later run with another image has passed every check.',
     );
-    for (const url of httpRedirectUrls(config)) {
+  }
+
+  #tellWhatThereIs(auth0: Auth0Result, callers: readonly FixedCaller[], step: Auth0Step): void {
+    const { config, address, description, report } = this.#p;
+    const { scopes } = description;
+    report.line(`Address: ${address.origin}\nAudience: ${address.audience}\nThe audience is also the MCP address to give a client.`);
+    if (auth0.adminClientId !== null) report.line(`Admin page: ${adminPage(address)}`);
+    if (auth0.chatClientId !== null) {
+      report.line(`The client ID to paste into a chat client: ${auth0.chatClientId}, ${CHAT_APP.who}'s, for every service.`);
       report.line(
-        `WARNING: ${url} is in owner.redirect-urls. Any program on that machine that can listen on its port, also one run by another user, ` +
-          'could receive a sign-in code without a prompt.' +
+        `For a script that a person starts:\n- client ID: ${auth0.chatClientId}\n- return address: ${SIGN_IN_CALLBACK}\n- issuer: ${address.issuer}\n- audience: ${address.audience}\n` +
+          `- scopes: ${[scopes.read, scopes.write, scopes.admin].join(' ')}`,
+      );
+    }
+    for (const { issuer, caller, lastDay } of callers.filter((one) => !isForAction(one.issuer))) {
+      const key = config.service.scriptKeys.find((one) => issuer.endsWith(`/${one.name}`))!;
+      report.line(
+        `The script key ${key.name}, as the service takes it:\n- issuer: ${issuer}\n- audience: ${address.audience}\n- roles: ${caller.roles.join(', ')}\n- access: ${key.access}\n` +
+          `- tenant: ${caller.tenantId}\n- last day: ${lastDay ?? 'none'}${key.hasOwnTenant ? '' : `\n- That tenant is somebody else's: whoever holds the key can ${key.access === 'read' ? 'read' : 'read and change'} its data, as far as the roles allow.`}`,
+      );
+    }
+    const { settings } = step;
+    const offering = (way: string): string => settings.services.filter((entry) => waysOf(entry).includes(way)).map(({ name }) => name).join(', ');
+    report.line(
+      `Ways of signing in, and which services offer each. No service's safety depends on that:\n${(['google', 'discord', 'password'] as const)
+        .map((way) => `- ${way}: ${offering(way) || (way === 'google' ? 'on for every service' : 'none')}`).join('\n')}`,
+    );
+    for (const url of config.auth0.chatReturnAddresses) {
+      report.line(
+        `WARNING: ${url} is in auth0.chat-return-addresses. Whoever controls it is trusted, for every service but the membership service and for every person let in, with what that person may do through chat, ` +
+          "and with giving a sign-in only to the person who started it. The second isn't documented for Claude." +
+          (url.startsWith('http://') ? ' A program on that machine that listens on its port could receive a sign-in code.' : '') +
           (new URL(url).hostname === 'localhost'
-            ? ' localhost is both 127.0.0.1 and [::1], so a program listening on that port at either one could receive it, ' +
-              'and a browser that looks the name up goes wherever that machine says localhost is.'
+            ? ' localhost is both 127.0.0.1 and [::1], so a program listening on that port at either one could, and a browser that looks the name up goes wherever that machine says localhost is.'
             : ''),
       );
     }
+  }
+
+  #tellNextStepsOfMove(): void {
+    const { config, names, report } = this.#p;
+    report.line([
+      `${names.service} has moved to the membership Action. Nobody gets in yet, and its data is as it was. Next, in this order:`,
+      '1. Try to sign in to the service. It is refused, and that makes the service known to the membership service.',
+      '2. On the admin page of the membership service, let your own address in to this service, as its admin.',
+      '3. Sign in to the service, which makes your account.',
+      `4. In the membership service, give that account and its tenancy group the IDs in owner.user-id and owner.household-id${
+        config.owner.userId === undefined ? ', which this config lacks: they are the ones its data is kept under' : ''}, and sign in again, before you add anything.`,
+      '5. Run confirm-sign-in.',
+      "6. Give each chat client the new client ID, unless it is a named client.",
+      '7. Move each script to a sign-in of a person, or to a key of its own (add-script-key).',
+    ].join('\n'));
   }
 
   #stopOnFailures(outside: OutsideCheck): void {
@@ -852,19 +996,14 @@ class ApplyRun {
     return true;
   }
 
-  /** Last of all, once every check has passed: the old API with its grants, old domains and the service in an old region. */
-  async #deleteWhatIsOld(
-    seen: Look, auth0: Auth0Result, versions: { databaseUrl: SecretVersion; directDatabaseUrl: SecretVersion }, image: string,
-  ): Promise<void> {
-    const { config, names, address, google, state, infrastructure, report, images } = this.#p;
+  /** Last of all, once every check has passed: the old API with its grants, old domains, the service in an old region and old image repositories. */
+  async #deleteWhatIsOld(seen: Look, step: Auth0Step, databaseUrl: SecretVersion, image: string, revision: Revision): Promise<void> {
+    const { config, names, address, google, state, infrastructure, report, images, world } = this.#p;
     const { region, project } = config.google;
     if (seen.oldAudiences.length > 0) {
-      const version = readSavedState(state.stateFile('auth0')).attributes('auth0_client_credentials.script')!['client_secret_wo_version'] as number;
-      const admin = auth0.adminClientId === undefined ? 'none' : 'told';
+      await step.forgetAudiences(seen.oldAudiences);
       const old = new Set(seen.oldAudiences.map((audience) => `auth0_resource_server.service[${JSON.stringify(audience)}]`));
-      await this.#root('auth0', 'auth0', new Map(), this.#auth0Variables({ audiences: [address.audience], proven: auth0.proven, secretVersion: version, admin }), {
-        secrets: { script_secret: newClientSecret() }, mayDelete: (resource) => old.has(resource),
-      });
+      await this.#makeApis(new Map(), [address.audience], (resource) => old.has(resource));
     }
     for (const domain of await google.domainsOf(region, names.service)) {
       if (domain === config.service.customDomain) continue;
@@ -877,21 +1016,37 @@ class ApplyRun {
         root: 'cloud-run', state: state.stateFile(cloudRunState(old)),
         variables: {
           project, region: old, name: names.service, image, service_account: names.accountEmail, ingress: CLOSED, settings: {},
-          secret_settings: { DATABASE_URL: versions.databaseUrl }, revision_marker: 'old',
+          secret_settings: { DATABASE_URL: databaseUrl }, revision_marker: 'old',
         },
       });
       state.removeState(cloudRunState(old));
       report.line(`Deleted the old service in ${old}.`);
+      for (const { issuer } of this.#keysToGo.filter((key) => key.region === old)) report.line(`Took out ${keyTitle(issuer)}: the last service that took it was deleted at ${new Date(world.now()).toISOString()}.`);
+      this.#keysToGo = this.#keysToGo.filter((key) => key.region !== old);
     }
-    const kept: string[] = [];
-    for (const old of seen.oldImageRegions) if ((await images.stored(old)).hasOthers) kept.push(old);
-    if (kept.length > 0) report.line(`Kept the old image repository ${names.imageRepository} in ${kept.join(' and ')}: it holds an image that isn't the setup's.`);
-    if (kept.length < seen.oldImageRegions.length) {
-      const old = new Set(seen.oldImageRegions.filter((r) => !kept.includes(r)).map((r) => `${IMAGES}[${JSON.stringify(r)}]`));
-      await this.#setUpGoogle(new Map(), [region, ...kept], (resource) => old.has(resource));
-    }
+    await this.#deletePooled([revision]);
+    await images.deleteEarlier(image);
   }
 }
+
+type Setting = Record<string, unknown>;
+
+/** A list of objects in a setting of a revision, or undefined when it isn't one. */
+function listIn(text: string | undefined): Setting[] | undefined {
+  try {
+    const list: unknown = JSON.parse(text ?? '');
+    return Array.isArray(list) && list.every((one) => typeof one === 'object' && one !== null) ? (list as Setting[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const isSame = (found: unknown, wanted: unknown): boolean => JSON.stringify(found) === JSON.stringify(wanted);
+const shownIssuer = (one: Setting): string => String(one['issuer']).slice(0, 200);
+
+/** The keys that a revision takes besides the tenant's own, as far as they can be read. */
+const callersIn = (revision: Revision, variable: string | undefined): FixedCaller[] =>
+  ((variable === undefined ? undefined : listIn(revision.settings[variable])) ?? [])
+    .filter((one) => typeof one['issuer'] === 'string' && typeof (one['publicKey'] as Setting | undefined)?.['x'] === 'string' && typeof (one['publicKey'] as Setting)['y'] === 'string') as unknown as FixedCaller[];
 
 const readOldRegions = ({ state, config }: Parts): Region[] =>
   REGIONS.filter((region) => region !== config.google.region && readSavedState(state.stateFile(cloudRunState(region))).has(SERVICE));

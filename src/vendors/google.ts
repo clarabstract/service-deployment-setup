@@ -35,6 +35,18 @@ export interface ImageVersion {
   readonly tags: readonly string[];
 }
 
+/** What a running revision was given, and whether it still gets requests. */
+export interface Revision {
+  readonly name: string;
+  readonly image: string | undefined;
+  readonly serviceAccount: string | undefined;
+  readonly labels: Readonly<Record<string, string>>;
+  /** The plain settings, by variable. */
+  readonly settings: Readonly<Record<string, string>>;
+  /** The names of the secrets it reads. */
+  readonly secrets: readonly string[];
+}
+
 export interface SecretVersion {
   readonly secret: string;
   readonly version: string;
@@ -160,7 +172,7 @@ export class GoogleCloud {
   }
 
   /** Whether a revision's own log names the idempotency table, which is how its startup check refuses one. */
-  async revisionBlamesKeyTable(revision: string): Promise<boolean> {
+  async revisionBlamesRuntimeTables(revision: string): Promise<boolean> {
     try {
       const found = await this.#apis.logging.request('POST', '/entries:list', {
         resourceNames: [`projects/${this.#project}`],
@@ -168,7 +180,7 @@ export class GoogleCloud {
         orderBy: 'timestamp desc',
         pageSize: 100,
       });
-      return /key_table_unusable|idempotency_key/.test(JSON.stringify(found['entries'] ?? []));
+      return /key_table_unusable|idempotency_key|operation_run|record_history/.test(JSON.stringify(found['entries'] ?? []));
     } catch {
       return false;
     }
@@ -253,6 +265,15 @@ export class GoogleCloud {
     return { secret, version: last(String(added['name'])) };
   }
 
+  /** Deletes a secret with all it holds. One that is gone already is fine. */
+  async deleteSecret(secret: string): Promise<void> {
+    try {
+      await this.#apis.secretManager.request('DELETE', `/projects/${this.#project}/secrets/${secret}`);
+    } catch (error) {
+      if (!(error instanceof VendorError && error.status === 404)) throw error;
+    }
+  }
+
   async destroySecretVersions(secret: string): Promise<void> {
     for (const version of await this.secretVersions(secret)) await this.destroySecretVersion(version);
   }
@@ -295,10 +316,32 @@ export class GoogleCloud {
     return (await this.#ifOn(undefined, () => this.#apis.logging.find(`/projects/${this.#project}/exclusions/${name}`))) !== undefined;
   }
 
-  /** The image a revision runs, as it was named when the revision was made. */
-  async revisionImage(region: string, service: string, revision: string): Promise<string | undefined> {
-    const found = await this.#apis.run.find(`${this.#servicePath(region, service)}/revisions/${revision}`);
-    return found?.['containers']?.[0]?.image as string | undefined;
+  async revision(region: string, service: string, name: string): Promise<Revision | undefined> {
+    const found = await this.#apis.run.find(`${this.#servicePath(region, service)}/revisions/${name}`);
+    if (found === undefined) return undefined;
+    const container = found['containers']?.[0];
+    const variables = (container?.env ?? []) as { name: string; value?: string; valueSource?: { secretKeyRef?: { secret?: string } } }[];
+    return {
+      name, image: container?.image, serviceAccount: found['serviceAccount'], labels: found['labels'] ?? {},
+      settings: Object.fromEntries(variables.filter((v) => v.valueSource === undefined).map((v) => [v.name, v.value ?? ''])),
+      secrets: variables.flatMap((v) => (v.valueSource?.secretKeyRef?.secret === undefined ? [] : [last(v.valueSource.secretKeyRef.secret)])),
+    };
+  }
+
+  /**
+   * When a revision stopped getting requests: since when its condition
+   * `Active` doesn't hold. Waits some minutes for that. Undefined when
+   * Google doesn't say.
+   */
+  async stoppedServingAt(region: string, service: string, name: string): Promise<string | undefined> {
+    for (let i = 0; i < 60; i++) {
+      const found = await this.#apis.run.find(`${this.#servicePath(region, service)}/revisions/${name}`);
+      const active = ((found?.['conditions'] ?? []) as { type?: string; state?: string; lastTransitionTime?: string }[]).find(({ type }) => type === 'Active');
+      if (active === undefined) return undefined;
+      if (active.state !== 'CONDITION_SUCCEEDED') return active.lastTransitionTime;
+      await this.#sleep(5000);
+    }
+    return undefined;
   }
 
   #repositoryPath(region: string, repository: string): string {
@@ -327,17 +370,52 @@ export class GoogleCloud {
     return versions.flat();
   }
 
+  /** Waits for a change Artifact Registry works on. */
+  async #registryDone(what: string, started: Record<string, any>): Promise<void> {
+    let operation = started;
+    for (let i = 0; operation['done'] !== true; i++) {
+      if (i > 60) throw new VendorError(`Google Cloud, ${what}`, 0, '', 'it took too long');
+      await this.#sleep(2000);
+      operation = await this.#apis.artifactRegistry.get(`/${String(started['name'])}`);
+    }
+    if (operation['error'] !== undefined) throw new VendorError(`Google Cloud, ${what}`, 0, String(operation['error'].code ?? ''), '');
+  }
+
+  /** Makes the image repository if there is none, and writes its settings if they differ. Says what it did. */
+  async setUpImageRepository(region: string, repository: string): Promise<'made' | 'changed' | undefined> {
+    // Scanning costs money for every image.
+    const settings = { vulnerabilityScanningConfig: { enablementConfig: 'DISABLED' }, description: 'Images uploaded by service-deployment-setup, for every service in the project' };
+    const path = this.#repositoryPath(region, repository);
+    const found = await this.#apis.artifactRegistry.find(path);
+    if (found === undefined) {
+      const at = `${path.slice(0, path.lastIndexOf('/'))}?repositoryId=${repository}`;
+      await this.#registryDone('making the image repository', await this.#apis.artifactRegistry.request('POST', at, { format: 'DOCKER', ...settings }));
+      return 'made';
+    }
+    if (found['format'] !== 'DOCKER') throw new VendorError('Google Cloud, the image repository', 0, '', `${repository} isn't for Docker images`);
+    if (found['vulnerabilityScanningConfig']?.enablementConfig === 'DISABLED' && found['description'] === settings.description) return undefined;
+    await this.#apis.artifactRegistry.request('PATCH', `${path}?updateMask=vulnerabilityScanningConfig,description`, settings);
+    return 'changed';
+  }
+
+  /** Who was given a role on the image repository itself. */
+  async imageRepositoryRoles(region: string, repository: string): Promise<string[]> {
+    return rolesIn(await this.#apis.artifactRegistry.get(`${this.#repositoryPath(region, repository)}:getIamPolicy?options.requestedPolicyVersion=3`));
+  }
+
+  /** Deletes a repository with every image in it. */
+  async deleteImageRepository(region: string, repository: string): Promise<void> {
+    await this.#registryDone('deleting an old image repository', await this.#apis.artifactRegistry.request('DELETE', this.#repositoryPath(region, repository)));
+  }
+
+  async imageRepositoryBytes(region: string, repository: string): Promise<number> {
+    return Number((await this.#ifOn(undefined, () => this.#apis.artifactRegistry.find(this.#repositoryPath(region, repository))))?.['sizeBytes'] ?? 0);
+  }
+
   /** Deletes one image with its tags, and returns once Google says it's done. */
   async deleteImageVersion(region: string, repository: string, image: string, digest: string): Promise<void> {
     const path = `${this.#repositoryPath(region, repository)}/packages/${encodeURIComponent(image)}/versions/${digest}`;
-    let operation = await this.#apis.artifactRegistry.request('DELETE', `${path}?force=true`);
-    const name = String(operation['name']);
-    for (let i = 0; operation['done'] !== true; i++) {
-      if (i > 60) throw new VendorError('Google Cloud, deleting an old image', 0, '', 'it took too long');
-      await this.#sleep(2000);
-      operation = await this.#apis.artifactRegistry.get(`/${name}`);
-    }
-    if (operation['error'] !== undefined) throw new VendorError('Google Cloud, deleting an old image', 0, String(operation['error'].code ?? ''), '');
+    await this.#registryDone('deleting an old image', await this.#apis.artifactRegistry.request('DELETE', `${path}?force=true`));
   }
 
   /** What Artifact Registry holds for the project, everywhere, in bytes. */
@@ -381,6 +459,17 @@ export class GoogleCloud {
           lifted: capState(b) === 'AWAITING_NEXT_PERIOD',
         }));
     });
+  }
+
+  /** Changes a cap's amount. Gives false when Google refuses because the cap is stopping use now. */
+  async raiseSpendCap(name: string, amount: number): Promise<boolean> {
+    try {
+      await this.#apis.budgets.request('PATCH', `/${name}?updateMask=amount`, { amount: { specifiedAmount: { units: String(amount) } } });
+      return true;
+    } catch (error) {
+      if (error instanceof VendorError && (error.code === 'FAILED_PRECONDITION' || error.status === 409)) return false;
+      throw error;
+    }
   }
 
   async makeSpendCap(amount: number): Promise<void> {
