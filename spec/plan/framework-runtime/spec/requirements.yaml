@@ -1,5 +1,43 @@
 # Requirement statements of the framework-runtime solution, as its
 # statement script prints them. Statements only, never cases.
+changes:
+  history-kept: >
+    What a record held before a change isn't lost. Each time
+    something a record itself holds changes, its history keeps what
+    it then held, when that was and which operation did it, and so
+    who ran that. A change made straight in the database is there
+    too, with no operation beside it. A removed record keeps what it
+    last held. The history covers every property that the record
+    itself stores and the entity's spec doesn't leave out, and
+    nothing else its table holds, such as the hash of a code. A
+    change to nothing it covers adds nothing. A service with a table
+    that keeps more or less than the spec asks for refuses to start.
+    For a record older than its history, the history begins with
+    what the record held just before its first change or its
+    removal. Whatever is kept can be read back exactly as it was,
+    and what can't is reported, never given wrong. The history is
+    walled off by tenant like any other tenant data, and the service
+    itself can add to it but never change or remove what is there,
+    so a handler's mistake can't rewrite it. For a record that every
+    tenant reads there is one history, and every tenant reads that
+    too: what the record held, when, and the ID of the run that
+    changed it, which names nobody. Who ran it is kept with the
+    tenant it was run from, like any change. Whoever owns the
+    database is trusted.
+  who-ran-what: >
+    For every change made through a service, its owner can find out
+    later who made it. Each mutation that succeeds leaves a record
+    of the caller, by user ID, tenant and roles, of the operation
+    and the time, and of the records it was given or gave back, by
+    their IDs. It is kept together with the change, so neither is
+    ever there without the other. Nothing else the caller sent is in
+    it, because that can be an invite code or somebody's address. A
+    query, a call that was refused or failed, and a repeat answered
+    from its idempotency key leave none. The service's author writes
+    nothing for this. The record is walled off by tenant like any
+    other tenant data, and the service itself can add to it but
+    never change or remove what is there, so a handler's mistake
+    can't rewrite it. Whoever owns the database is trusted.
 deploy:
   audience-is-address: >
     A hosted service's token audience is its public address followed
@@ -17,89 +55,145 @@ deploy:
     connected. Nobody copies a client ID or a secret into the
     client. Only the owner names clients, each by the address where
     it publishes its own description, as a client ID metadata
-    document. On a service that takes its tenancy groups from the
-    membership service, everyone let into that service can connect
-    the clients named for it, and each of them agrees for themself.
-    Connecting this way changes nothing about who may use the
-    service or what they may do: the person gets what they would
-    through the owner's app, and someone the service doesn't let in
-    still gets nothing. A client nobody named can't connect this
-    way: not by registering itself, and not by showing a description
-    of its own. What counts is the description as the setup showed
-    it to the owner when it first registered the client: a later
-    change to it, such as a new place to send the person back to,
-    has no effect until the owner accepts it, and then everyone who
-    had agreed to the client is asked again. The membership service
-    itself takes no client this way.
+    document. Everyone let into a service can connect the clients
+    named for it, and each of them agrees for themself. Connecting
+    this way changes nothing about who may use the service or what
+    they may do: the person gets what they would through any other
+    chat client, and someone the service doesn't let in still gets
+    nothing. A client nobody named can't connect this way: not by
+    registering itself, and not by showing a description of its own.
+    What counts is the description as the setup showed it to the
+    owner when it first registered the client: a later change to it,
+    such as a new place to send the person back to, has no effect
+    until the owner accepts it, and then everyone who had agreed to
+    the client is asked again. The membership service itself takes
+    no client this way.
   no-credential-kept: >
     Someone who later reads the setup's saved state, its output, its
     logs or any repo learns nothing that lets them sign in, call the
     service as anyone, change the Auth0 tenant or reach the
     database. Each credential the setup makes is readable only by
-    what uses it (the service, Auth0's Actions or the service's
-    script) and through the owner's own vendor accounts; the ones
-    the setup runs with are handed to it for one run and not kept.
+    what uses it (the service or Auth0's Actions) and through the
+    owner's own vendor accounts; the ones the setup runs with are
+    handed to it for one run and not kept. It makes none for
+    scripts, and never holds a script's sign-in or the private half
+    of its key.
   one-run-from-code: >
     The owner puts a service built on the runtime online, sign-in
     and database included, with one run that reads what it needs
     from the service itself. The owner doesn't copy a name, scope,
-    role or address from one place to another by hand, and the
-    service answers a signed-in caller when the run ends; one that
-    takes its tenancy groups from the membership service answers
-    whoever the owner has let into it by then. Running it again with
-    nothing changed changes nothing.
+    role or address from one place to another by hand. When the run
+    ends the service answers whoever the owner has let into it by
+    then, and the membership service, which goes online before any
+    other, answers the owner on its admin page. Running it again
+    with nothing changed changes nothing.
   only-intended-callers: >
-    After setup, only the callers the owner meant can get a token
-    the service accepts: the owner, through their own sign-in, the
-    service's script, through its own credential, and, for a service
-    that takes its tenancy groups from the membership service, the
-    people the owner let into that service. Anyone on the internet
-    can reach the sign-in pages and may sign up, register a client,
-    show a client's description or ask for a token. None of that
-    gets them a token the service lets in, or more roles or scopes
-    than the setup gave. On a service with the stub, the owner signs
-    in with one Google account, named in the service's settings and
-    changed there. Nothing else gets in as the owner because of its
+    After setup, only the people the owner meant can get a token the
+    service accepts: the owner, and, for any service but the
+    membership service, the people the owner let into it, and the
+    scripts whose keys the owner named for it. A person can do the
+    most on the admin page and in a script they signed in to do
+    admin work. Through a chat client, or a script that didn't ask,
+    they can do only what CHAT and the roles the service marks for
+    chat allow, of the roles they hold. A chat client gets no more
+    by asking: a sign-in that asks for a service's admin scope is
+    refused unless it returns to that service's admin page or to the
+    one address scripts return to on the person's own computer, and
+    renewing a sign-in never adds the scope. A script that someone
+    starts has no credential of its own: someone signs it in, in the
+    browser of the computer it runs on, and it then acts as that
+    person: it can do that much, and the rest of what the person's
+    roles allow only if the script asked to do admin work when it
+    signed in. A script that runs with nobody present has a key
+    instead, which the owner named in that one service's settings,
+    with the roles it has. It is no person and gets nothing from the
+    membership service. Anyone on the internet can reach the sign-in
+    pages and may sign up, register a client, show a client's
+    description or ask for a token. None of that gets them a token
+    the service lets in, or more roles or scopes than the setup
+    gave. Services share the apps people sign in through, and that
+    opens no way from one to another: a token for one service is
+    refused at every other, and a sign-in to one never hands
+    anything to another's address. The membership service can only
+    be signed in to from its own admin page, by the owner, with one
+    Google account named in its settings and changed there; nobody
+    else gets in. Nothing else gets in as the owner because of its
     address: not another Google account, and not a login of another
-    kind that gives the same email address. On a service that takes
-    its tenancy groups from the membership service, a way to sign in
+    kind that gives the same email address. On any other service, a
+    person the owner made an admin of that service gets every role,
+    only in the tenancy groups they belong to, and a way to sign in
     that was added to the owner's account on purpose also gets in.
-    On a service with the stub, the admin page gives every role to
-    the owner's login and to nobody else. On a service that takes
-    its tenancy groups from the membership service, it gives every
-    role to a person the owner made an admin of that service, only
-    in the tenancy groups they belong to. The owner gets in there
-    the same way, as a person the membership service knows; the
-    account named in the settings gives nothing there by itself.
-    After a run the owner can have the setup check this from
-    outside, and it reports what each of these got: the owner, the
-    script, a stranger who signs up, uses a social account, uses one
-    that gives the owner's email address, registers a client or
-    shows a description the owner didn't name, another app in the
-    Auth0 tenant, another Google account, and a password account
-    made with the owner's email address.
+    The owner gets in there the same way, as a person the membership
+    service knows; the account named in the membership service's
+    settings gives nothing there by itself. A service that an
+    earlier stub still serves keeps working unchanged through every
+    run for another service. Its own run takes the stub out before
+    the membership Action serves it, and fails if any of the stub is
+    left. After a run the owner can have the setup check this from
+    outside, and it reports what each of these got: the owner, a
+    stranger who signs up, uses a social account, uses one that
+    gives the owner's email address, registers a client or shows a
+    description the owner didn't name, another app in the Auth0
+    tenant, another Google account, a password account made with the
+    owner's email address, and a token in the name of a script's key
+    that another key signed.
+  paid-when-agreed: >
+    A service costs more than deploy.stays-free allows only when the
+    owner has approved that for the service, and any vendor can be
+    approved, not only the database's. Before approving, the owner
+    hears what a month is likely to cost and which cap is suggested.
+    No service is approved yet, so a run stops before changing
+    anything if the service's Neon organization is on a paid plan.
+    Nothing here changes a vendor's plan by itself. When the owner
+    approves a service, what the setup needs for it is added to this
+    plan first.
+  script-keys: >
+    A script that runs with nobody present has a key pair of its
+    own, made on the machine that runs it. The private half never
+    leaves that machine and is never shown. The owner puts the
+    public half in the settings of the one service it is for, with a
+    name, the roles it has, whether it may change things, the tenant
+    it acts in and, if wanted, the day it ends. The service then
+    lets in a token the script signs, for a few minutes at a time,
+    as that one caller, whatever else the token says. The caller is
+    not a person: it has an ID of its own, so what it did is told
+    apart from what the owner did, and it acts in a tenant of its
+    own unless the settings name a person's. It works while the
+    membership service is down, and nothing done there ends it.
+    Taking it out of the settings and running the setup ends it
+    within minutes. A run refuses a key it can't take, before it
+    changes anything. The membership service takes no such key.
   stays-free: >
-    Hosting services set up this way costs the owner nothing within
-    the vendors' free allowances. Where staying free means a service
-    stops answering until the vendor's allowance renews, it stops
-    answering rather than being charged for, though at Google the
-    stop can come late. There it is one monthly spend cap on Cloud
-    Run for the whole project, set below what the free allowance
-    covers. Google acts on it only after a reporting delay and bills
-    what was used before it acts, with no stated limit. The cap
-    doesn't cover network traffic out or reads of the stored
-    credentials, so use past their free allowances can still be
-    billed. Every service the owner sets up shares the same
-    allowances, so what one uses counts against the others.
+    Nobody hands the owner a big bill they didn't choose. This is
+    about every service the owner hasn't agreed to pay for
+    (deploy.paid-when-agreed). In ordinary use, hosting services set
+    up this way costs nothing or next to nothing. In the worst
+    month, with a stranger flooding the services or one of them
+    misbehaving, it costs about $5, and a few dollars more for each
+    service. A flood that reaches Google's spend cap makes every
+    service stop answering until the next month. Google acts late on
+    that cap and states no limit for how late, so the bill can pass
+    it by what is used in between. A run of the setup says what it
+    will add to the bill, and stops only if that is more than about
+    $5 a month or if a vendor's free plan has no more of something,
+    such as Auth0's apps. Every service the owner sets up shares the
+    same allowances and the same cap.
   stays-signed-in: >
-    The owner signs in to a service once and isn't made to do it
-    again more than once a year, however little a chat app is used
-    in that year. Coming back to the admin page never takes more
-    than choosing the account, while the browser is signed in to it,
-    and one click before that when Auth0 no longer remembers the
-    browser. Signing in can still be ended: when the owner takes an
-    app's access away, that app has to sign in again; and once an
-    app and someone holding a copy of its sign-in have both used it,
+    A person signs in to a service once from a chat client and isn't
+    made to do it there again for a year, however little that client
+    is used in that year. The same goes for a script that someone
+    signs in, which each computer or copy that runs it signs in for
+    itself, so that one copy never ends another's sign-in. Coming
+    back to the admin page never takes more than choosing the
+    account, while the browser is signed in to it, and one click
+    before that when Auth0 no longer remembers the browser. An admin
+    page that stays open and in use goes on working for days without
+    asking, and when a sign-in does end, what was typed isn't lost.
+    Signing in can still be ended. When a person's access through
+    the app that chat clients and scripts share is taken away, every
+    chat client and script they signed in through it has to sign in
+    again, not only one of them. And once a chat client or script
+    and someone holding a copy of its sign-in have both used it,
     both have to.
 memberships:
   invited-people-only: >
@@ -112,32 +206,62 @@ memberships:
     person types once, on a screen that asks for it when they first
     sign in to a service they can't use yet, whichever way they sign
     in. Either way the owner has chosen which services it opens, and
-    for each whether the person is an admin or a member of it. They
-    join the one tenancy group there is, without the owner having to
-    pick it. From then on the person is known by the account they
-    signed in with and not by its address, so someone who gets the
-    address later doesn't get in as them, and a login of any other
-    kind that gives the same address never does. A code works for
-    one person, and stops working after 30 days or when the owner
-    withdraws it; an address the owner added stops working the same
-    way if nobody has signed in with it. Anyone else gets no token,
-    and is told that they need an invite, but not whether a code or
-    an address was ever good.
+    for each whether the person is an admin or a member of it, and
+    any other roles a member gets there. They get a tenancy group of
+    their own, without the owner having to pick anything. The owner
+    can also name one other tenancy group on the invite. The person
+    is then put in it for the services the invite opens, can read
+    everything it already holds there, and works in it unless they
+    pick their own. From then on the person is known by the account
+    they signed in with and not by its address, so someone who gets
+    the address later doesn't get in as them, and a login of any
+    other kind that gives the same address never does. A code works
+    for one person, and stops working after 30 days, after 7 if it
+    names a tenancy group, or when the owner withdraws it; it
+    changes nothing at a service the person can already use; an
+    address the owner added stops working after 30 days, or when the
+    owner withdraws it, if nobody has signed in with it. Anyone else
+    gets no token, and is told that they need an invite, but not
+    whether a code or an address was ever good.
   one-sign-in: >
-    A person has one sign-in for all the services that use the
-    membership service: the same account and the same internal user
-    ID everywhere. The sign-in page offers Google first, then
-    Discord. Someone who doesn't want to use an account they already
-    have can make one with an email address and a password there
-    instead. Other providers, such as Microsoft, can be added later
-    without changing any service. Getting into another service
-    later, by a code or because the owner lets them in, adds that
-    service to the person they already are, and never makes a second
-    one. While the browser is still signed in, going to another
-    service asks for no password again, and for a code only if the
-    person may not use that service yet. Which services a person may
-    use is separate for each: a sign-in to one they may not use is
-    refused there and still works at the others.
+    A person has one sign-in for all the services: the same account
+    and the same internal user ID everywhere. The sign-in page
+    offers Google first, then Discord. Someone who doesn't want to
+    use an account they already have can make one with an email
+    address and a password there instead. Other providers, such as
+    Microsoft, can be added later without changing any service.
+    Getting into another service later, by a code or because the
+    owner lets them in, adds that service to the person they already
+    are, and never makes a second one. While the browser is still
+    signed in, going to another service asks for no password again,
+    and for a code only if the person may not use that service yet.
+    Which services a person may use is separate for each: a sign-in
+    to one they may not use is refused there and still works at the
+    others.
+  owner-reaches-membership-service: >
+    The membership service can't ask itself who its own callers are,
+    so for a sign-in to it the membership Action asks nobody. The
+    owner's own login, the one Google account named in the
+    membership service's settings, gets the one reserved household
+    there with every role that service declares, only through the
+    admin pages' app and only when the sign-in returns to that
+    service's own admin page. Every other sign-in to it is refused,
+    whichever app it comes through and whatever email address it
+    gives. So the owner gets in there while the membership service
+    can't read what it keeps about people, and while every other
+    service's sign-in is failing. The owner's login is refused there
+    while any other identity is linked to the owner's Auth0 user,
+    even one of the owner's own, because the Action can't tell which
+    of them signed in. If the Action's settings for the membership
+    service are missing or broken, every sign-in to it is refused
+    until the setup runs again. The owner's token carries an
+    internal user ID, never only the provider's own, and marks the
+    household as the default tenant, under the claim names and in
+    the shapes the service's token check reads. For its own calls
+    the membership Action signs a token that lasts a minute at most.
+    Only the membership service accepts it, always as the same
+    caller in the reserved household with the role SCRIPT and no
+    other, whatever the token says.
   several-ways-to-sign-in: >
     A person has one account, which is who they are to every
     service, with their profile, tenancy groups and history on it.
@@ -181,3 +305,58 @@ memberships:
     works once and for one day, only for a sign-in that belongs to
     no account yet. A way to sign in can be taken off an account
     again, but not the last one, and then it gets nobody in.
+sql:
+  reads-only-own-data: >
+    A service can offer an operation that runs SQL its caller wrote,
+    or their chat client did, and answers with the rows. The SQL
+    reads only what that person may read in the service: the records
+    of the tenancy group they are working in, and records every
+    tenant reads. The call can name any other group they are in, and
+    no group they aren't. It sees the entities the service lists for
+    this, each with the properties its entity spec gives and under
+    those names, and nothing else a table holds or the framework
+    keeps: no record's history, no record of who ran what. Whatever
+    the SQL says, it can't change any record or how the database is
+    built, turn into another person, or learn a value from another
+    person's data, in its answer, its errors or the plan of a query.
+    It may show how the database is built: the name and definition
+    of every table, column, view and function, with their comments,
+    and every login's name and settings. It may show that other
+    people's SQL is running, and the ID of the tenancy group each
+    such run is for; how many rows a table has in all and how busy
+    it is; and how long a query takes can show the same and no more.
+    None of that is anyone's data, so long as the service keeps
+    secrets and people's values out of its definitions, comments and
+    settings. Which roles may use the operation is declared like any
+    other's. Someone taken out of a group or the service can't read
+    it by SQL once their token is renewed. A service that doesn't
+    offer this has none of it.
+  stays-within-limits: >
+    SQL a person writes is one statement of limited length. It is
+    stopped at a fixed time, and past a fixed number of rows or size
+    of answer. The operation's description gives each limit, and the
+    caller is told which one was met. Only so many people's SQL runs
+    at once, and past that the caller is told to try again. A person
+    can run only so many in a day in each group they work in. While
+    it runs it can slow the service's own saving, and it can use up
+    the short history the database keeps for going back to an
+    earlier moment. It can't slow or stop another service's
+    database. At worst it stops its own service's database for
+    everyone in that service, which starts again by itself and loses
+    nothing that was saved, unless the month's free compute is used
+    up: then that database is down until the next month.
+tenancy:
+  shared-by-every-tenant: >
+    A service can declare an entity that every tenant reads. Its
+    spec says which roles may add to it and which may change or
+    remove what is there, and nobody else can, whatever a handler's
+    SQL says. Such a record belongs to no tenant. What one held
+    after each change, and when, is kept in one history that every
+    tenant reads. Who made a change is kept with the tenant it was
+    made from, and is seen by nobody outside it. A change made
+    straight in the database needs no tenant. A tenant's own record
+    can link to a shared one, never the other way round, and
+    removing a shared one never changes a tenant's. A table without
+    a tenant that isn't declared this way stays read-only to the
+    service. A service whose tables don't match what its specs
+    declare refuses to start.

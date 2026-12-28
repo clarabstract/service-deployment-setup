@@ -91,28 +91,33 @@ export declare const AUTH0_CLAIM_SUFFIXES: {
  *
  * Nothing a user or a client can set may decide any of these values,
  * with one exception: the names in the names claim, which people may
- * choose. A name is only text to show to people. It never decides who
- * the caller is, which tenants they belong to or what they may do.
- * Which tenant a name is given for is not theirs to set. Nothing else
- * may write a claim in the namespace.
+ * choose. A name is only text to show, as `TenantNames` says. It
+ * never decides who the caller is, which tenants they belong to or
+ * what they may do. Which tenant a name is given for is not theirs to
+ * set. Nothing else may write a claim in the namespace.
  *
  * The mapping reads one claim besides these: the standard `scope`, a
  * string of scope names separated by spaces. Auth0 writes it, from
  * what the client asked for, so it isn't namespaced. It says what the
  * client may do on the user's behalf and nothing about what the user
  * may do: it only ever gives scopes, never a user, a role or a
- * tenant. Whoever sets Auth0 up must see to it that a client gets a
- * scope only if it was granted that scope on this API, and that the
- * user's consent is skipped only for clients the service's owner
- * controls. No other claim of Auth0's says anything about the caller:
- * `sub`, `permissions`, `roles`, `groups` and `org_id` are never read
- * as a user, a role, a scope or a tenant.
+ * tenant. A service's admin scope decides which of the roles listed
+ * for the user count there, and adds none. Whoever sets Auth0 up must
+ * see to it that a client gets a scope only if it was granted that
+ * scope on this API, the admin scope above all, and that the user's
+ * consent is skipped only for clients the service's owner controls.
+ * No other claim of Auth0's says anything about the caller: `sub`,
+ * `permissions`, `roles`, `groups` and `org_id` are never read as a
+ * user, a role, a scope or a tenant.
  *
  * Leaves to `TokenCheck` reading the claims and picking the tenant,
- * and to its callers dropping the roles their schema doesn't declare.
+ * and to its callers dropping the roles that don't count. Who gets
+ * which values, the owner of the membership service included, is up
+ * to whatever writes the claims.
  *
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
  * @spec(partly: "framework-runtime:requirements.memberships.named-groups")
+ * @spec(partly: "framework-runtime:requirements.memberships.owner-reaches-membership-service")
  */
 export type Auth0CallerClaims<Namespace extends string> = {
   /** The internal user ID. */
@@ -139,15 +144,37 @@ export type Auth0CallerClaims<Namespace extends string> = {
 };
 
 /**
- * Tenants' names, by tenant ID: text a person chose, to show to
- * people as plain text and for nothing else. A tenant without a name
+ * Tenants' names, by tenant ID: text a person may have chosen, to
+ * show as plain text and for nothing else. A tenant without a name
  * isn't in it: show its ID instead. Two tenants may have the same
  * name, and a name may look like another tenant's ID, so where a
  * person picks a tenant, show its ID beside its name. Keep a name's
  * writing direction from reordering the text around it, as HTML's
- * `bdi` element does. Never decide anything by a name, never pick a
- * tenant by one, and never put one where a chat model reads it, such
- * as an MCP tool's description or its tenant argument's schema.
+ * `bdi` element does. Never decide anything by a name, and never pick
+ * a tenant by one.
+ *
+ * A chat model may be given a name in one place only: an MCP tool's
+ * tenant argument, as the label of the ID it belongs to, encoded as
+ * data. The ID stays the value. A name never goes in a tool's
+ * description or result, the server's instructions or anywhere else
+ * such a surface writes. Even there, leave out a name that breaks
+ * this rule, and give the ID alone. As the token gives it, the name:
+ *
+ * - is unchanged by Unicode normalisation (NFC), so the label is the
+ *   name as written;
+ * - is 1 to 40 code points;
+ * - holds only letters (the general category L), marks (Mn and Mc),
+ *   decimal digits (Nd), the space U+0020, and `-`, `'` and `.`
+ *   (U+002D, U+0027 and U+002E);
+ * - has each mark directly after a letter or another mark;
+ * - has no code point that Unicode has ignored by default
+ *   (Default_Ignorable_Code_Point), such as the blank letters U+115F,
+ *   U+1160, U+3164 and U+FFA0 and the variation selectors; and
+ * - has no space at either end.
+ *
+ * A surface's own test is never looser than this. `TokenCheck`
+ * doesn't apply the rule: it also passes on names that break it,
+ * which are for people alone.
  */
 export type TenantNames = {
   readonly [tenantId: WireId]: string | undefined;
@@ -166,7 +193,10 @@ export interface Auth0ClaimsMapping {
   readonly namespace: string;
 }
 
-/** An issuer whose tokens are accepted. */
+/**
+ * An issuer whose tokens are accepted, that publishes its keys and
+ * says in each token who the caller is.
+ */
 export interface TrustedIssuer {
   /**
    * The exact `iss` of its tokens, compared as written, trailing
@@ -185,15 +215,103 @@ export interface TrustedIssuer {
   readonly claims: Auth0ClaimsMapping;
 }
 
+/** The public half of a P-256 key, as a JWK. */
+export interface P256PublicKey {
+  readonly kty: 'EC';
+  readonly crv: 'P-256';
+  /** The point's coordinates, in base64url: 32 bytes each. */
+  readonly x: string;
+  readonly y: string;
+}
+
+/**
+ * An issuer whose tokens are accepted, and whose every token counts
+ * as the same caller, whatever else it says. It is for a program that
+ * signs its own calls to this one service, such as a script that runs
+ * with nobody present. Whoever holds the private key is this caller,
+ * so list it only in the settings of the service it calls. Its tokens
+ * last minutes at most, as `maxTokenSeconds` and `TokenCheck` say.
+ *
+ * An entry with any member of its own not listed here is refused when
+ * the check is set up, compared exactly, case included. The same
+ * holds inside `caller`. Inside `publicKey` it doesn't: `publicKey`
+ * says what happens there. So a `lastDay` that is misspelt, or put
+ * in `caller`, stops the service from starting, and never leaves a
+ * key without an end. The message names the member and never its
+ * value.
+ */
+export interface FixedCallerIssuer {
+  /**
+   * The exact `iss` of its tokens, under the same rules as a
+   * `TrustedIssuer`'s. Nothing is ever fetched from it.
+   */
+  readonly issuer: string;
+  /**
+   * The one key its tokens are checked against. Other members of the
+   * JWK are ignored, except `d`: a private key is refused. A token
+   * check copies the key and the `caller` when it is made, and a
+   * later change to the settings changes neither. So to change the
+   * key, make a new check from the changed settings: the old key
+   * works for as long as any service process still runs a check made
+   * with it. For both keys to work meanwhile, list the new one as
+   * another issuer, under an `issuer` of its own. No two issuers have
+   * the same key: the same point, whatever way `x` and `y` are
+   * written.
+   */
+  readonly publicKey: P256PublicKey;
+  /**
+   * Who each of its tokens speaks for. The IDs take the same form as
+   * in a claim. `roles` and `scopes` are lists of strings. Unlike in
+   * a token, anything else there is refused when the check is set up.
+   * One listed twice is given once in the result, and an empty list
+   * grants nothing. A `caller` with any member besides `userId`,
+   * `tenantId`, `roles` and `scopes` is refused too.
+   *
+   * The service then uses both just as it does a token's. So the
+   * scopes have to hold the ones the calls need, and the service's
+   * admin scope too, unless every role is CHAT or one that the schema
+   * marks for chat.
+   *
+   * The user needn't be a person. Give a program a `userId` of its
+   * own, never a person's, so that what it did is told apart from
+   * what a person did. Nothing here can check that.
+   */
+  readonly caller: Caller;
+  /**
+   * The longest a token may last, from its `iat` to its `exp`, in
+   * whole seconds from 1 to 300. Anything else is refused when the
+   * check is set up. Default: 60.
+   */
+  readonly maxTokenSeconds?: number;
+  /**
+   * The last day its tokens are accepted, as `YYYY-MM-DD`, a real
+   * date. The day ends at midnight UTC. From then on every one of its
+   * tokens is refused, one that hasn't expired included. A day that
+   * has passed is no reason to refuse the settings: the service still
+   * starts, and only this issuer's tokens stop working. Default: it
+   * has no end.
+   */
+  readonly lastDay?: string;
+}
+
 /** What `createTokenCheck` takes. All but the test hooks is JSON. */
 export interface TokenCheckSettings {
   /**
    * The service's one audience, a non-empty string. A token's `aud`
-   * must be it, or a list that contains it, compared as written.
+   * must be it, or a list that contains it, compared as written. For
+   * a `FixedCallerIssuer`, it's the audience itself, never a list.
    */
   readonly audience: string;
   /** At least one, and none listed twice. */
   readonly trustedIssuers: readonly TrustedIssuer[];
+  /**
+   * Issuers trusted besides those, each with the one caller all its
+   * tokens count as. None has the `issuer` of another here or in
+   * `trustedIssuers`. The list an entry is in says which kind it is:
+   * one here that has a `keysUrl` or `claims`, or one there that has
+   * a `publicKey` or a `caller`, is refused. Default: none.
+   */
+  readonly fixedCallerIssuers?: readonly FixedCallerIssuer[];
   /**
    * Exactly `development` or `test` names that mode. Anything else,
    * another case or no value included, is production. The environment
@@ -222,20 +340,31 @@ export interface TokenCheckSettings {
 /**
  * Sets up the token check for one service. Fetches nothing: an
  * issuer's keys are first fetched for the first token that names the
- * issuer.
+ * issuer, and a `FixedCallerIssuer`'s never are.
  *
  * @throws {TypeError} When the settings break a rule that
- * `TokenCheckSettings`, `TrustedIssuer` or `Auth0ClaimsMapping`
- * gives, such as no audience, no issuer, an http issuer in production
- * mode, keys on another origin than the issuer's, or a namespace of
- * Auth0's own. They are checked when this runs, types included,
- * because they may come from JSON.
+ * `TokenCheckSettings`, `TrustedIssuer`, `FixedCallerIssuer` or
+ * `Auth0ClaimsMapping` gives, such as no audience, no issuer, an http
+ * issuer in production mode, keys on another origin than the
+ * issuer's, a namespace of Auth0's own, a `publicKey` that isn't a
+ * point on P-256 or holds a private key, or a fixed caller whose user
+ * or tenant isn't an ID or whose roles or scopes aren't a list of
+ * strings, a `maxTokenSeconds` over 300, a `lastDay` that isn't a
+ * date, a member that `FixedCallerIssuer` or its `caller` doesn't
+ * list, or one key given to two issuers. They are checked when this
+ * runs, types included, because they may come from JSON. The message
+ * never repeats anything from `publicKey`.
  *
  * Only sets the check up: `TokenCheck` says what it does, and what it
- * leaves to its callers.
+ * leaves to its callers. Which services get a `FixedCallerIssuer`,
+ * and with which caller, is up to whoever writes the settings. So is
+ * making each program's key pair, and keeping the private half on the
+ * machine that signs.
  *
  * @spec(partly: "framework-runtime:requirements.auth.valid-token")
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
+ * @spec(partly: "framework-runtime:requirements.memberships.owner-reaches-membership-service")
+ * @spec(partly: "framework-runtime:requirements.deploy.script-keys")
  */
 export declare function createTokenCheck(
   settings: TokenCheckSettings,
@@ -260,9 +389,14 @@ export interface Caller {
    * tenant. An entry that isn't a string is left out: it is never
    * converted to a string, and never a reason to refuse the token or
    * the call. Every entry that is a string is passed on unchanged,
-   * whether or not a service declares it. When the token gives the
+   * whether or not a service declares it, and whether or not the
+   * scopes hold the service's admin scope. When the token gives the
    * roles as anything but a list, `roles` is an empty list. An empty
    * list grants nothing.
+   *
+   * So this is what the token lists, not yet what the caller may use.
+   * Nothing is decided by it, or shown as the caller's roles, before
+   * the drops that `TokenCheck` leaves to its callers.
    *
    * The names are in the token's order, and one listed twice, written
    * exactly the same, is given once.
@@ -306,15 +440,16 @@ export interface Authenticated {
  * The token and its user have passed every check here, and only the
  * tenant is missing. So a surface whose requests can name a tenant
  * outside the headers, as an MCP tool call does in an argument, may
- * read on. It can offer `tenants` as the choices, and gets the caller
- * from `authenticateInTenant` once a tenant is named. Until then no
+ * read on. It can offer `tenants` as the choices, labelled as
+ * `TenantNames` allows, and is given the caller from
+ * `authenticateInTenant` once a tenant is named. Until then no
  * operation runs, and one that names no tenant is answered as bad
  * input. Any other surface answers bad input at once, and runs no
  * operation. Only one that serves a page a person uses, such as the
  * admin page, may give `tenants` and `tenantNames` with that answer,
  * beside `message` and never in it, so that the person can choose one
- * and ask again with the header. Names never go where a chat model
- * could read them.
+ * and ask again with the header. Where a chat model could read the
+ * answer, no name goes in it.
  */
 export interface TenantNotNamed {
   readonly ok: false;
@@ -378,19 +513,41 @@ export type AuthenticateResult =
  * signed JWT in compact form of at most 8192 characters. All of this
  * holds, or the result is `unauthenticated`:
  *
- * - `iss` is a trusted issuer, exactly as written.
+ * - `iss` is a trusted issuer of either kind, exactly as written.
+ *   Only that issuer's own key or keys are tried.
  * - The signature is by a key that issuer publishes, named by the
  *   token's `kid`, using RS256, PS256, ES256, EdDSA or Ed25519. RSA
- *   keys have at least 2048 bits. Keys, or addresses of keys, in the
- *   token itself are ignored.
- * - `aud` is the service's audience, or a list that contains it.
+ *   keys have at least 2048 bits. For a `FixedCallerIssuer` it is by
+ *   its `publicKey`, using ES256 and no other algorithm, and a `kid`
+ *   is neither needed nor read. For either kind, keys, or addresses
+ *   of keys, in the token itself are ignored.
+ * - `aud` is the service's audience, or a list that contains it. For
+ *   a `FixedCallerIssuer` it is the audience itself as a string, and
+ *   never a list, not even a list of only that.
  * - `exp` and `iat` are there, and `exp` is in the future. `exp` is
  *   at most 24 hours and 5 minutes ahead, and at most that long after
  *   `iat`. The 5 minutes are for clocks that disagree.
  * - `nbf`, when it's there, isn't in the future.
  *
- * **Who the caller is.** Read from a valid token's claims, in this
- * order. The first that applies is the result:
+ * For a `FixedCallerIssuer`, these take the place of the last two:
+ *
+ * - `exp` and `iat` are there, and `exp` is after `iat`, by at most
+ *   the issuer's `maxTokenSeconds`.
+ * - `exp` is less than 60 seconds in the past, and `iat` at most 60
+ *   seconds in the future, for clocks that disagree. `nbf` is not
+ *   read: no value of it, of any type, changes the result.
+ * - The issuer's `lastDay`, if it has one, isn't over. This has no
+ *   leeway.
+ *
+ * **Who the caller is.** For a valid token of a `FixedCallerIssuer`,
+ * its `caller`, always. Nothing else in the token is read, not even a
+ * user, a tenant, a role or a scope. The token counts as listing one
+ * tenant, the caller's own, with no name and no default marked, and
+ * the request's tenant is picked from that as each check says. So a
+ * request that names another tenant is `notAllowed`.
+ *
+ * For any other issuer, it is read from a valid token's claims, in
+ * this order. The first that applies is the result:
  *
  * 1. The user claim is missing or isn't an ID: `unauthenticated`.
  * 2. No tenant is listed: `notAllowed`. A tenants claim that isn't a
@@ -442,8 +599,9 @@ export type AuthenticateResult =
  *   sets the writing direction (U+061C, U+200E, U+200F, U+202A to
  *   U+202E and U+2066 to U+2069).
  *
- * Every other name is passed on as written. Names are never compared
- * with anything, and nothing is looked up by one.
+ * Every other name is passed on as written, even one that a chat
+ * model mustn't be given, as `TenantNames` says. Names are never
+ * compared with anything, and nothing is looked up by one.
  *
  * **When keys are fetched.** An issuer's keys are fetched at most
  * once every 30 seconds, for whatever reason and whether or not it
@@ -456,7 +614,8 @@ export type AuthenticateResult =
  * redirects, and fails after 5 seconds, on any status but 200, on
  * more than 256 KiB, and on anything but a JWK Set. A token that is
  * refused whatever the keys are, for its issuer, its algorithm or a
- * missing `kid`, causes no fetch.
+ * missing `kid`, causes no fetch. Neither does any token of a
+ * `FixedCallerIssuer`, so whether one is good can always be told.
  *
  * The 30 seconds are elapsed time, which setting the system clock
  * doesn't change. A key's age counts from when its fetch began, and
@@ -471,15 +630,19 @@ export type AuthenticateResult =
  * Leaves to its callers: answering in each surface's own form,
  * reading no body before the result is an `Authenticated`, or a
  * `TenantNotNamed` where that type allows it, dropping the roles the
- * schema doesn't declare, checking that the caller has the scope and
- * role an operation needs, and showing the ID of a tenant that has no
- * name.
+ * schema doesn't declare, dropping all but CHAT and the roles the
+ * schema marks for chat when `scopes` lacks the service's admin
+ * scope, checking that the caller has the scope and role an operation
+ * needs, showing the ID of a tenant that has no name, and keeping
+ * from a chat model the names that `TenantNames` says it mustn't get.
  *
  * @spec(partly: "framework-runtime:requirements.auth.valid-token")
  * @spec(partly: "framework-runtime:requirements.auth.caller-from-token")
  * @spec(partly: "framework-runtime:requirements.auth.refused-before-body")
  * @spec(partly: "framework-runtime:requirements.auth.scope-by-effect")
  * @spec(partly: "framework-runtime:requirements.memberships.named-groups")
+ * @spec(partly: "framework-runtime:requirements.memberships.owner-reaches-membership-service")
+ * @spec(partly: "framework-runtime:requirements.deploy.script-keys")
  */
 export interface TokenCheck {
   /**
@@ -507,6 +670,13 @@ export interface TokenCheck {
    * `tenantId`. A tenant the token doesn't list is `notAllowed`. The
    * result is never `tenantNotNamed`.
    *
+   * It is for whoever holds the request's headers. Code that only
+   * learns which tenant is named, such as a surface, never gets the
+   * headers or this check. It gets a function, made for the one
+   * request, that takes `tenantId` and nothing else, gives back the
+   * caller or the refusal and nothing else of the result, and stops
+   * working when the request ends. Making it is the caller's job.
+   *
    * @throws {IssuerKeysUnavailableError} (by rejecting) When it can't
    * tell whether the token is good.
    */
@@ -514,7 +684,12 @@ export interface TokenCheck {
     headers: RequestHeaders,
     tenantId: string,
   ): Promise<AuthenticateResult>;
-  /** Each trusted issuer's `issuer`, in the settings' order. */
+  /**
+   * The `issuer` of each of the settings' `trustedIssuers`, in their
+   * order: where a person or a client can get a token. Those of
+   * `fixedCallerIssuers` aren't in it, because nobody can sign in
+   * there.
+   */
   readonly trustedIssuers: readonly string[];
 }
 

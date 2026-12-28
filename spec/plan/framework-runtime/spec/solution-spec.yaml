@@ -10,21 +10,38 @@ components:
     owns:
       - the service's address, worked out before anything exists
       - an optional custom domain, fixed before the first run
-      - the service's API and scopes in Auth0
-      - the owner's app, the script's app and what each may call
+      - the service's API and its read, write and admin scopes in
+        Auth0
+      - the two apps every service shares, and in each only what is
+        its own service's, which it adds and takes away without
+        touching another's
+      - which of the two may get a token for the service, which for
+        the membership service is the admin pages' app alone
+      - the addresses the chat and script app may return to, which are
+        one fixed address on the person's own computer for scripts, and
+        each chat client's address the owner lists
       - the MCP clients the owner names for any service but the
         membership service, each by the address of its own
         description, as that description stood when the setup first
         registered it or the owner last accepted a change; they then
         connect given only the service's address
-      - the admin UI's app, while the service has it on, which returns
-        only to the service's address
-      - telling the stub which app that is and which roles the service
-        declares
-      - the one Google account the service's settings name as the
-        owner's login, for the chat app and the admin UI's app alike
-      - how long a sign-in lasts, up to a year, and that using a copy
-        of it ends it
+      - the service's address as one the admin pages' app may return
+        to, while the service has its admin UI on
+      - refusing a service that declares a role whose name isn't a
+        plain name, before installing anything
+      - telling the membership Action which roles the service
+        declares, which scope is its admin scope, which app the admin
+        pages share, which address is its own to return to and which
+        address scripts return to, without changing what it was told
+        for any other service
+      - the one Google account the membership service's settings name
+        as the owner's login there
+      - the key the membership Action signs its own calls with, made
+        on the owner's computer, whose secret half only the Action
+        gets
+      - how long a sign-in lasts, which is up to a year for chat
+        clients and scripts and days for an open admin page, and that
+        using a copy of it ends it
       - the Auth0 tenant's Google sign-in, on Google client keys the
         owner hands it
       - which apps each way of signing in is open to, being the apps
@@ -33,20 +50,25 @@ components:
         third-party app in the tenant, none of which gets a token for
         a service without a grant the setup made for it there
       - tokens for the service only to apps the setup has granted it,
-        each with only the scopes meant for that app
-      - installing the membership stub's Actions for the service, or
-        adding the service to the membership Action, installed once
-        for all services, when its settings name a membership service
+        each with only the scopes meant for that app, which for a
+        client the owner named never include the admin scope
+      - adding the service to the membership Action, which is
+        installed once for all services
+      - moving a service off the earlier stub, which it takes out of
+        Auth0 in the same run
       - installing the screens the membership Action shows during a
         sign-in
       - the sign-in page's name, logo and colours, as the owner sets
         them
-      - which ways of signing in that page offers for a service that
-        uses the membership Action, being Google, Discord, and
+      - which ways of signing in that page offers for any service but
+        the membership service, being Google, Discord, and
         an email address with a password, each only once the owner has
         handed over what it needs
       - the Auth0 tenant's Discord sign-in, on client keys
-        the owner hands it, and its use of the owner's mail service
+        the owner hands it
+      - checking that the Auth0 tenant sends its mail through the
+        owner's mail service before a password is offered, without
+        changing that or asking for what it signs in with
       - the Auth0 tenant settings MCP sign-in needs
       - letting an app skip the user's consent only if every
         first-party app in the Auth0 tenant is the owner's
@@ -56,21 +78,33 @@ components:
       - what may go into that image, which is only what the service
         and its own packages list, and stopping at a file that looks
         like a secret
-      - the service's private image repository, which keeps the
-        running image and the last other one that worked
-      - refusing a run that would take the images the project stores
-        past the free storage
+      - one private image repository for all services, which keeps each
+        one's running image and the last other one that worked, and
+        their shared layers once
+      - saying what a run would add to the owner's monthly bill and
+        what the total would then be, and
+        stopping only when that is more than a few dollars
+      - printing the client ID a chat client is given, only for a
+        service that the ID's app may get tokens for
       - the Cloud Run service, scaled to zero, and its caps
       - the monthly spend cap on a Google Cloud project's Cloud Run
         use, one for the whole project and shared by every service in
-        it, never raised by a run
+        it, set by a run to $5 at most
       - the Neon project and the role that owns the tables
+      - for a service that offers people SQL of their own, refusing a
+        Neon project any other service uses, running the library's setup
+        for the one login that makes people's logins and views, which
+        can add nothing else to the database, and keeping that login's
+        credentials for that service alone
+      - which Postgres extensions such a service's database may have
+      - refusing a service whose Neon organization is on a paid plan,
+        for as long as the owner has approved no service to cost more
       - the service's login, made with SQL and a member of no other
         role, with no way past the wall, no right to make roles,
         databases, schemas or tables, temporary ones included, and
         only the table rights the service needs
-      - the pooled and direct database addresses for the service's
-        login, and a direct one for migrations
+      - the direct database address for the service's login, and one
+        for migrations
       - keeping the migration login from the running service
       - the service's credentials, kept where the service reads them
         and nowhere else
@@ -78,23 +112,44 @@ components:
         SQL files
       - running the service's own migrations, without running any of
         the service's code to do it
-      - making the runner's key table, and making every grant to the
-        service's login, so that no migration grants anything. The
-        grants are select, insert, update and delete on tenant tables
-        in the schemas the service names, and use of their sequences;
-        select only on those schemas' other tables and invoker-rights
-        views; on the key table what the runner states, never delete;
-        nothing on the migrations' own record; and PUBLIC's default
-        rights to call functions and use types in those schemas
-      - checking from outside who can get a token the service accepts
+      - making the runtime's own tables and functions, and the schema
+        they go in, before the service's migrations, which use them
+      - making every grant to the service's login, so that no
+        migration grants anything. The grants are select, insert,
+        update and delete on tenant tables in the schemas the service
+        names, and use of their sequences; on a table declared as read
+        by every tenant select, and of the other three what some role
+        may do; select only on those
+        schemas' other tables and invoker-rights views; on the
+        runtime's own tables what the runner states, never delete, and
+        on the record of who ran what, the record of people's SQL and
+        the history never update either; nothing on the migrations' own record; and PUBLIC's
+        default rights to call functions and use types in those
+        schemas and in the runtime's own
+      - saying at each run how full the service's database is, and
+        warning well before its free storage runs out
+      - checking from outside who can get a token the service accepts,
+        and that it refuses one signed with any other key in the name
+        of a script's key
+      - the settings that name a service's script keys, each with its
+        public half, roles, read or write, tenant and end day
+      - making a script key's own user ID, its own tenant and the name
+        its tokens go by, and printing what the script needs
+      - refusing a script key it can't take before it changes anything,
+        and any at all for the membership service
+      - reading back and printing which keys the running service takes,
+        saying of one that acts in a person's tenant that it can read
+        that person's data, and saying when one that was taken away has stopped working
+      - telling service authors to give a key the fewest roles its
+        script needs
     does-not:
       - change the service's handlers, schema or migrations
       - keep past a run a credential it runs with or a token it gets
         for its checks, or write any credential into its state
       - issue tokens
       - store memberships
-      - give a service roles that neither the membership stub nor the
-        membership Action gives
+      - make a script's key, or hold its private half
+      - give a service roles that the membership Action doesn't give
       - let in a client nobody named, whether it registers itself or
         only shows its own description
       - create the Auth0 tenant, the Google Cloud project, the Google
@@ -102,16 +157,26 @@ components:
         Neon account or the credentials it runs with
       - run the service's own build step, or make an image of a
         package compiled for one system
+      - change a vendor's plan, or agree to a price for the owner
+      - delete or replace a database's project
     requirements:
+      - requirements.memberships.owner-reaches-membership-service
       - requirements.memberships.invited-people-only
       - requirements.memberships.one-sign-in
       - requirements.memberships.several-ways-to-sign-in
+      - requirements.changes.who-ran-what
+      - requirements.changes.history-kept
       - requirements.deploy.one-run-from-code
+      - requirements.tenancy.shared-by-every-tenant
       - requirements.deploy.audience-is-address
       - requirements.deploy.only-intended-callers
       - requirements.deploy.connects-by-address
       - requirements.deploy.no-credential-kept
+      - requirements.deploy.script-keys
       - requirements.deploy.stays-free
+      - requirements.deploy.paid-when-agreed
+      - requirements.sql.reads-only-own-data
+      - requirements.sql.stays-within-limits
       - requirements.deploy.stays-signed-in
     why-separate: >
       A different rate of change: it follows three vendors' APIs and
@@ -119,29 +184,36 @@ components:
       imports it
 
 connections:
+  setup-makes-caller-sql-login:
+    from: components.service-deployment-setup
+    to: components.pg-caller-sql
+    uses:
+      - the SQL and rights its own login needs
+    contract-owner: components.pg-caller-sql
   setup-describes-service:
     from: components.service-deployment-setup
     to: components.service-surfaces-host
     uses: [describe a service without starting it]
     contract-owner: components.service-surfaces-host
-  setup-installs-stub:
-    from: components.service-deployment-setup
-    to: components.auth0-membership-stub
-    uses:
-      - the stub's code
-      - the secrets it reads
-      - the roles it gives
-      - the admin UI's app and the declared roles it is told
-      - the stub's installation rules
-    contract-owner: components.auth0-membership-stub
   setup-installs-membership-action:
     from: components.service-deployment-setup
     to: components.auth0-membership-action
     uses:
       - the Action's code and the screens it shows
-      - the secrets it reads
+      - the key it signs its calls with, and how the membership
+        service checks them
+      - the declared roles, the admin pages' app and the address to
+        return to, the admin scope and the scripts' address that it
+        is told for each service
       - its installation rules
     contract-owner: components.auth0-membership-action
+  setup-takes-script-keys:
+    from: components.service-deployment-setup
+    to: components.script-key-tokens
+    uses:
+      - the form of the public half its command prints
+      - sign a token with a key made for the check from outside
+    contract-owner: components.script-key-tokens
   setup-configures-auth0:
     from: components.service-deployment-setup
     to: components.auth0
@@ -150,13 +222,14 @@ connections:
       - name the clients that connect by their own description
       - install and bind Actions
       - change tenant settings
+      - read which mail service it sends through
       - get tokens to check the result
     contract-owner: components.auth0
   setup-hosts-service:
     from: components.service-deployment-setup
     to: components.google-cloud
     uses:
-      - keep the service's images in a private repository
+      - keep every service's images in one private repository
       - run the service's image with caps
       - store the service's credentials
       - pause Cloud Run use at a monthly spend cap
@@ -164,14 +237,16 @@ connections:
   setup-creates-database:
     from: components.service-deployment-setup
     to: components.postgres
-    uses: [create a project, roles and the service's login]
+    uses:
+      - create a project, roles and the service's login
+      - read an organization's plan
     contract-owner: components.postgres
   setup-makes-key-table:
     from: components.service-deployment-setup
     to: components.graphql-command-runner
     uses:
-      - the SQL that makes the key table
-      - the rights the service's login needs on it
+      - the SQL that makes the runtime's own tables and functions
+      - the rights the service's login needs on each of them
     contract-owner: components.graphql-command-runner
   setup-proves-tokens:
     from: components.service-deployment-setup
@@ -195,6 +270,6 @@ connections:
     from: components.service-deployment-setup
     to: components.admin-ui-surface
     uses:
-      - how the page signs in, which its app and the token issuer must
-        allow
+      - how the page signs in, which the admin pages' app and the token
+        issuer must allow
     contract-owner: components.admin-ui-surface

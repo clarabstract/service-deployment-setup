@@ -8,16 +8,31 @@ adds to the monthly bill, and checks from outside who can get in.
 ## Usage
 
     service-deployment-setup init <config>
+    service-deployment-setup add-script-key <config>
+        --role <role>... [--write] [--person-tenant <id>]
+        [--last-day <day>]
+    service-deployment-setup add-script-key <config> --replace
     service-deployment-setup apply <config> [--image <ref>]
         [--new-api] [--remake <credential>]... [--adopt]
         [--accept-client <address>]... [--check-other-api]
+        [--remove-return-address <address>]...
     service-deployment-setup confirm-sign-in <config>
     service-deployment-setup confirm-client <config> <address>
 
-`init` writes a starter config file. `apply` does the whole setup in
-one run, and is run again for every change to the code or a setting.
+`init` writes a starter config file. `add-script-key` puts the public
+half of a script's key in it. `apply` does the whole setup in one run,
+and is run again for every change to the code or a setting.
 `confirm-sign-in` and, for each client the owner names,
 `confirm-client` are the checks that need a person at a browser.
+
+The membership service, which decides who gets into the others, goes
+online first, and its run installs the membership Action. Every other
+service is then added to that one Action. Two Auth0 apps are shared by
+all services: the admin pages' app, which every admin page signs in
+through, and the chat and script app, which chat clients and scripts
+that a person starts sign in through. A run makes either when it needs
+it and it isn't there. A service adds and takes away only what is its
+own in them.
 
 `apply` works in this order. Everything up to step 3 only reads, so a
 refusal there has changed nothing, with two exceptions. For a preview,
@@ -33,23 +48,26 @@ Hook or Action runs, as Google Cloud: closing the service says.
    descriptions, refuse what Exit codes `2` and `3` list, and say what
    the run would add to the monthly bill.
 4. Set up Auth0, and read it back.
-5. Set up the database, run the service's migrations, make the key
-   table and the service's login, grant its rights and read them
-   back.
+5. Set up the database: make the service's login and the runtime's own
+   tables, run the service's migrations, grant the login its rights
+   and read them back.
 6. Upload the image, unless it is there already, store the
    credentials, set the spend cap, and start a revision if the image,
    a setting or a credential differs from the running revision's, or
-   the database is marked as changed.
+   the database is marked as changed. Once that revision serves, give
+   the Action its key, for the membership service, or its entry for a
+   service that moves from an earlier version.
 7. Check from outside.
 
-The database is marked as changed before a migration is applied, the
-key table is made or a grant changes, and the mark goes only once a
-new revision has started. So a run that stopped in between is made
-good by the next one, even if that one finds nothing left to change.
-If step 4 or 5 fails, no revision is started. If the upload in step 6
-fails, as when Docker Hub doesn't answer, the migrations stay applied,
-no revision is started and the one before keeps serving. If the new
-revision doesn't start, the one before it keeps serving.
+The database is marked as changed before a migration is applied, one
+of the runtime's tables or functions is made, moved or changed, or a
+grant changes, and the mark goes only once a new revision has started.
+So a run that stopped in between is made good by the next one, even if
+that one finds nothing left to change. If step 4 or 5 fails, no
+revision is started. If the upload in step 6 fails, as when Docker Hub
+doesn't answer, the migrations stay applied, no revision is started
+and the one before keeps serving. If the new revision doesn't start,
+the one before it keeps serving.
 
 The address is `https://<name>-<number>.<region>.run.app`, from
 `service.name`, the Google Cloud project's number and
@@ -80,6 +98,18 @@ The owner sees to these, which the setup doesn't do:
 - A custom domain is verified for the owner's Google account before
   the first run. During that run the setup prints the DNS records the
   domain needs, and the owner adds them.
+- The membership service is online before any other service, and the
+  owner has let people into a service there. A new service is listed
+  there once somebody has tried to sign in to it.
+- The tenant has no second Google connection, and Auth0's protection
+  against guessed passwords and its throttling of suspicious addresses
+  stay on, as they are in a new tenant.
+- A tenant that offers a password sends its mail through a mail
+  service of the owner's, which the owner sets in Auth0, with its
+  password. The setup never asks for that one or changes the setting.
+  That mail service has a sending limit or an alert. Auth0's mail for
+  resetting a password is on, and its email code lifetime is 5 minutes
+  or less, which the setup can't read.
 - There is a Google OAuth client of type web application, of the
   owner's own, whose only redirect address is
   `https://<auth0.domain>/login/callback`. Its consent screen lets in
@@ -95,18 +125,25 @@ The owner sees to these, which the setup doesn't do:
 
 | Name | Required | Default | Meaning | Serves |
 | --- | --- | --- | --- | --- |
-| `init` | one of the four | none | Writes `<config>` with every key, its explanation, and three new IDs for `owner.user-id`, `owner.household-id` and `script.user-id`. Refuses with code `2` if the file exists. Needs no environment and contacts nobody | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `apply` | one of the four | none | Sets the service up, or brings it in line with the config and the code. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `confirm-sign-in` | one of the four | none | The sign-in check on the real tenant. The owner signs in through the owner's app, the setup refreshes that token, then someone signs in with a second Google account that isn't the owner's. While the service has its admin UI on, both then sign in on the admin page too, the owner in a private window, and the owner tries signing out there. Last, the owner confirms that their Auth0 user has no linked identity at all, not even one they control, and that nothing on the tenant links accounts automatically. The owner answers each question by picking from a list, as Writes says. Of the environment it uses only `GOOGLE_OAUTH_ACCESS_TOKEN` | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
-| `confirm-client` | one of the four | none | The check of one client the owner named, on the real tenant, made once for each. The owner connects the client and says which pages Auth0 showed, as Writes says. Of the environment it uses only `AUTH0_CLIENT_ID` and `AUTH0_CLIENT_SECRET` | @spec(framework-runtime:requirements.deploy.connects-by-address) @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `init` | one of the five | none | Writes `<config>` with every key and its explanation, as for an ordinary service. The four keys that the membership service needs, the three of `owner` and `membership-action.user-id`, are commented out, the IDs with a new one each, and a comment says to take them in for the membership service, and otherwise only the two IDs, for a service that already keeps things under them. Refuses with code `2` if the file exists. Needs no environment and contacts nobody | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `add-script-key` | one of the five | none | Adds a script's key to `<config>`, under `service.script-keys`, and keeps the file's comments. It reads from standard input the line that `make-script-key` of script-key-tokens printed, and takes the key's name and its public half from it. It makes a new ID for the script's user and, unless `--person-tenant` is given, a new ID for a tenant of the script's own. Ends with code `2`, and changes nothing, for an entry that `apply` would refuse without contacting anybody, as the service's script keys says, or when the name is there already and `--replace` isn't given. Needs no environment and contacts nobody. The service takes the key once `apply` has run | @spec(framework-runtime:requirements.deploy.script-keys) |
+| `apply` | one of the five | none | Sets the service up, or brings it in line with the config and the code. With nothing changed it changes nothing, apart from what its checks make and delete again | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `confirm-sign-in` | one of the five | none | The sign-in check on the real tenant. The owner signs in through the chat and script app, as a script that does admin work would, and the setup renews that sign-in once. Then someone tries with a second Google account that the owner has let into nothing. While the service has its admin UI on, both then sign in on the admin page too, the owner in a private window, and the owner tries signing out there. For the membership service, which takes no sign-in through the chat and script app, only the admin page is tried. Last, the owner confirms that nothing on the tenant links accounts automatically. The owner answers each question by picking from a list, as Writes says. On a service other than the membership service, the owner has to be let in as its admin first. Of the environment it uses only `GOOGLE_OAUTH_ACCESS_TOKEN` | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `confirm-client` | one of the five | none | The check of one client the owner named, on the real tenant, made once for each. The owner connects the client and says which pages Auth0 showed, as Writes says. Of the environment it uses only `AUTH0_CLIENT_ID` and `AUTH0_CLIENT_SECRET` | @spec(framework-runtime:requirements.deploy.connects-by-address) @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `<address>` | with `confirm-client` | none | The client to check, written as in `service.named-clients` | @spec(framework-runtime:requirements.deploy.connects-by-address) |
 | `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project`, in `google.region` or in Google's `us` location. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. One in `service-images` is under this service's name, or the run ends the same way. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in the login's address, or `script`, the script's. May be given once for each. The old one stops working at once, and a new revision starts, so with `database` the service fails its calls until that revision serves | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
-| `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its account, its ID and, where the vendor records it, when it was made, and what it didn't find and would make new, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other. Every setting the setup sets is written again on what was taken in and read back, so nothing found there is kept because it was there before, and every check runs. It makes both credentials again, as `--remake database --remake script` would, so the owner has to fetch the script's new one. What becomes of clients registered by address is under Writes. What `state-dir` already records isn't taken in twice. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--role <role>` | with `add-script-key`, once for each role | none | A role the script has, by its name in the service's schema. Give it only the ones the script needs. A role made for that script is better than `SCRIPT`. Not allowed with `--replace` | @spec(framework-runtime:requirements.deploy.script-keys) |
+| `--write` | no | off | With `add-script-key`: the script may change things, and not only read | @spec(framework-runtime:requirements.deploy.script-keys) |
+| `--person-tenant <id>` | no | a new tenant of the script's own | With `add-script-key`: the script works in this tenant, in wire form, which is a person's or another script's. It can then read and, with `--write`, change what is there, as far as its roles allow | @spec(framework-runtime:requirements.deploy.script-keys) |
+| `--last-day <day>` | no | the key has no end | With `add-script-key`: the last day the key works, as `YYYY-MM-DD`. It works to the end of that day, UTC | @spec(framework-runtime:requirements.deploy.script-keys) |
+| `--replace` | no | off | With `add-script-key`: puts a new public half in the entry of that name, and leaves the rest of the entry as it is. No other option goes with it: the owner changes the rest in the file. Ends with code `2` if there is no entry of that name. The old key works until an `apply` has put the new settings in place, and the script is refused between making the new key and that moment. To swap without that gap, make the new key under another name, add it, run `apply`, and take the old entry out once the script uses the new one | @spec(framework-runtime:requirements.deploy.script-keys) |
+| `--remake <credential>` | no | none | Makes a credential again even though it works, such as after a suspected leak: `database`, the password in the login's address, or, for the membership service alone, `signing-key`, the key the membership Action signs its calls with. May be given once for each. With `database` the old one stops working at once, and the service fails its calls until the new revision serves. With `signing-key` the old one stops working once that revision serves, and sign-ins to every other service say to try again until the Action has the new one, moments later | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `--adopt` | no | off | For a lost or incomplete `state-dir`: takes back what an earlier run made for this service. It looks only in the accounts the config names, and only for the exact names the setup gives things. It lists what it found, each with its account, its ID and, where the vendor records it, when it was made, and what it didn't find and would make new, and takes nothing until the owner types `yes`; any other answer ends the run with code `3`. OpenTofu's own import then takes them in, and the setup never writes OpenTofu's state itself. From there it is an `apply` like any other. Every setting the setup sets is written again on what was taken in and read back, so nothing found there is kept because it was there before, and every check runs. It makes the login's address again, as `--remake database` would, and for the membership service the signing key too. What services share isn't taken in, since it belongs to none of them: the two shared apps, the membership Action and its form, Google and Discord sign-in, and the image repository. The service's own entry in the Action is. What becomes of clients registered by address is under Writes. What `state-dir` already records isn't taken in twice. Not allowed with `--new-api` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--accept-client <address>` | no | none | The owner's yes to a named client as it is now: to a description that has changed, to a client whose settings in Auth0 aren't as Writes has them, or to one that must be accepted, as the client records say. May be given once for each client, and together with `--adopt`. Before anything is changed, the run shows the client's record, or that there is none, the client as it is in Auth0, its description of today, each setting that differs, the names of the other APIs in the tenant where this cuts the client off, and that Auth0 can still refuse the new description after that. It takes nothing until the owner types `yes`; any other answer ends the run with code `3`. Everyone who had agreed to the client is then asked again, and `confirm-client` is needed again. There is nothing to accept, nothing is done, and stdout says so, if the client equals its record and its description of today, has every setting and its grant, and needn't be accepted. An address that isn't in `service.named-clients` is refused with code `2`, and a client this can't put right with code `3`, before the question, as Writes says | @spec(framework-runtime:requirements.deploy.connects-by-address) |
+| `--remove-return-address <address>` | no | none | The owner's word that no service uses this return address any more. The run takes it off the chat and script app, which all services share. Refused with code `2` while this config still lists it, or for the scripts' address. May be given more than once | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `--check-other-api` | no | off | Has the check from outside call the service with a token for another API also when it has passed before and nothing it depends on has changed, as Writes says | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
-| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and if the region changed the old Cloud Run service, are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. `confirm-sign-in` is needed again, and so is `confirm-client` for each named client | @spec(framework-runtime:requirements.deploy.audience-is-address) |
+| `--new-api` | no | off | The owner's word that the audience may change. Without it, a run that would change the audience is refused. With it, a new API is made in Auth0. The old API and its grants, and if the region changed the old Cloud Run service, are deleted last, once every check has passed, so a run that fails leaves them. From then on every client has to sign in again, for the new audience. To the membership service a new audience is a new service, so for any other service the owner has to let people into it again there. For the membership service itself, every sign-in to the others says to try again until the run has ended. `confirm-sign-in` is needed again, and so is `confirm-client` for each named client | @spec(framework-runtime:requirements.deploy.audience-is-address) |
 
 ## Environment
 
@@ -122,14 +159,16 @@ code gets any of them.
 | `GOOGLE_OAUTH_ACCESS_TOKEN` | with `apply`, and wanted by `confirm-sign-in` | A short-lived access token of the owner's, such as `gcloud auth print-access-token` prints. For the spend cap it needs only `resourcemanager.projects.get`, `billing.resourcebudgets.read`, `billing.resourcebudgets.write` and `billing.resourcebudgets.configureSpendCap` on the project, and never Billing Account Administrator. `confirm-sign-in` uses it only to read, close and open the service, as Writes says. Without it, it says before the first sign-in that it couldn't close the service if a stranger gets in. While a failed sign-in record is newer than the sign-in record it has to have one that works, and ends with code `2` otherwise, saying that the service may be open and that an `apply` closes it | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `NEON_API_KEY` | with `apply` | A Neon API key that may make projects in `neon.organization` | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `GOOGLE_SIGN_IN_CLIENT_SECRET` | with `apply`, while the Auth0 tenant's Google sign-in doesn't have the client ID `auth0.google-client-id` names | The secret of that Google client. The setup hands it to Auth0's Google sign-in, which keeps it, and nowhere else. It goes there by a write-only route or the setup's own call, so it is in no OpenTofu state, plan, value or output, and only the process that sends it gets it. Needed on the first run and after a change of client; without it such a run ends with code `2`. If it is given on another run it is written again, which is how a new secret is put in. A wrong one isn't noticed until someone signs in | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
+| `DISCORD_SIGN_IN_CLIENT_SECRET` | with `apply`, while the service offers Discord and the Auth0 tenant's Discord sign-in doesn't have the client ID `auth0.discord-client-id` names | The secret of that Discord application. It is handled as the Google one above is | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 | `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `AUTH0_DEBUG` | no | Debug logging, which can print credentials. The setup removes them from what it starts | @spec(framework-runtime:requirements.deploy.no-credential-kept) |
 
 ## Reads
 
 Dotted names are keys of the config file. A key is required unless its
-line gives a default. An unknown key is refused. So is
-`google.spend-cap`, which earlier versions of the setup had, and
-stderr then says that the cap is fixed now and the line can go. An ID
+line gives a default. An unknown key is refused. So are
+keys that only earlier versions of the setup had: `google.spend-cap`,
+`owner.redirect-urls`, `script.user-id` and `script.access`. stderr
+then says what took their place, or that the line can go. An ID
 in wire form is 26 characters from `0-9` and `a-z` without `i`, `l`,
 `o` and `u`, the first of them `0` to `7`. `service.name`,
 `google.project`, `neon.organization` and `auth0.domain` can't change
@@ -164,21 +203,67 @@ after the first run, as code `3` says.
   started it. The setup names none by itself. The client must sign in
   without a secret or key of its own (`token_endpoint_auth_method`
   `none`), since Auth0's free plan takes no other. A client that can't
-  be named still connects through the owner's app, given its client
-  ID. So does one that returns to a port of the person's own computer,
-  as Claude Code does, if Auth0 refuses the port: Auth0 doesn't say
-  whether it takes one the description leaves out. Default: none.
+  be named still connects through the chat and script app, given its
+  client ID. So does one that returns to a port of the person's own
+  computer, as Claude Code does, if Auth0 refuses the port: Auth0
+  doesn't say whether it takes one the description leaves out.
+  Default: none.
   @spec(framework-runtime:requirements.deploy.connects-by-address)
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `service.is-membership-service`: `true` for the service that decides
-  who gets into the owner's other services, `false` for any other. No
-  client can be named for that service: with one in
-  `service.named-clients` the run ends with code `2`. It ends so too
-  if a client is named and this key is missing, since the setup can't
-  tell by itself. With no client named the key may be left out, and
-  counts as `false`. `init` writes it commented out.
-  @spec(framework-runtime:requirements.deploy.connects-by-address)
+  who gets into the owner's other services, `false` for any other.
+  Required, since the setup can't tell by itself. `init` writes
+  `false`. For the membership service the run ends with code `2` if
+  the config names a client, a script key, a chat return address or a
+  way of signing in, or if the service has its admin UI off or doesn't
+  declare `SCRIPT`. For any other it does if
+  `membership-action.user-id` is there. It can't change after the
+  first run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.deploy.connects-by-address)
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
+- `service.shown-name`: what people call the service, which the
+  membership service lists it by and the sign-in form shows: 1 to 64
+  characters with no control character or line break, and no white
+  space at either end. Default: the name in the service's description.
+  @spec(partly: "framework-runtime:requirements.memberships.invited-people-only")
+- `service.sign-in-ways`: the ways of signing in that the service
+  offers, one or more of `google`, `discord` and `password`, which is
+  an email address with a password. Not for the membership service,
+  which takes Google alone. Default: `google` alone. The two shared
+  apps serve every service, so a way that one service offers is on the
+  sign-in page of all of them. Nobody gets in by that alone: the
+  membership Action decides each sign-in. A service that offers
+  `password` needs the three `auth0.mail` keys. It is refused with
+  code `2` while `real-message-arrived` isn't `true`, and with code
+  `3` while the membership service's own run hasn't set the Action to
+  send messages.
+  @spec(framework-runtime:requirements.memberships.one-sign-in)
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+- `service.script-keys`: the keys of scripts that run with nobody
+  present, at most eight. `add-script-key` writes an entry, and taking
+  one out and running `apply` ends that key. Each has: `name`, 1 to 64
+  characters, lower case letters, digits and hyphens, the first a
+  letter; `public-key`, the public half as `make-script-key` prints
+  it, with `kty` `EC`, `crv` `P-256`, `x` and `y` and nothing else;
+  `user-id`, the script's own ID, in wire form; exactly one of
+  `own-tenant-id`, a tenant made for the script, and
+  `person-tenant-id`, one that is somebody else's; `roles`, at least
+  one; `access`, `read` or `read-and-write`, by default `read`; and,
+  if wanted, `last-day`, the last day it works, as `YYYY-MM-DD`: it
+  works to the end of that day, UTC. A key is for the owner's own
+  scripts, and works while the membership service is down. The run
+  ends with code `2`, before anything is changed, for an entry not in
+  this form; a role the service doesn't declare; a name or a user ID
+  given twice; a user ID that is `owner.user-id`; the same key under
+  two names, however `x` and `y` are written; a point that isn't on
+  the curve; an `own-tenant-id` that is another entry's
+  `own-tenant-id` or `owner.household-id`, while a `person-tenant-id`
+  may be either; a `last-day` that has passed; a ninth key; or any key
+  for the membership service. If what is given as a public half holds
+  a private one, stderr says that this key has to be thrown away and a
+  new one made, and repeats none of it.
+  @spec(framework-runtime:requirements.deploy.script-keys)
 - `state-dir`: folder for the setup's saved state, relative to the
   config file, for this service alone. Refused with code `2` if it is
   inside a git working tree, `service.folder` or the folder of a
@@ -198,8 +283,11 @@ after the first run, as code `3` says.
   one stays where it is.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
 - `neon.organization`: the ID of the Neon organisation the project is
-  made in. Refused unless Neon's API says it is on the free plan.
+  made in. Refused with code `3`, before anything is changed, unless
+  Neon's API says it is on the free plan. No service is approved to
+  cost more yet, so no key or option allows a paid one.
   @spec(framework-runtime:requirements.deploy.stays-free)
+  @spec(framework-runtime:requirements.deploy.paid-when-agreed)
 - `auth0.domain`: the Auth0 tenant's domain. The issuer is
   `https://<auth0.domain>/`.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
@@ -213,12 +301,13 @@ after the first run, as code `3` says.
   didn't install and may leave running while tokens are issued. Naming
   one is the owner's statement that it writes no claim in the
   namespace, adds no scope, links no accounts and doesn't change a
-  login's primary user. Another service's copy of the stub has to be
-  named too. A Rule named here is still refused with code `3` when a
-  named client would need it off. Also IDs of connections, other than
-  Google sign-in, that are open to every third-party app in the
-  tenant. Naming one is the owner's statement that this is meant.
-  Default: none.
+  login's primary user. The stub Actions of another service that
+  hasn't moved to the membership Action yet have to be named too. The
+  membership Action needn't be. A Rule named here is still refused
+  with code `3` when a named client would need it off. Also IDs of
+  connections, other than Google sign-in, that are open to every
+  third-party app in the tenant. Naming one is the owner's statement
+  that this is meant. Default: none.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `auth0.google-client-id`: the client ID of the owner's Google
   client, which ends in `.apps.googleusercontent.com`. It is no
@@ -229,43 +318,90 @@ after the first run, as code `3` says.
   open to that no run of the setup made. Naming one is the owner's
   statement that they sign in through it. Default: none.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `owner.google-account-id`: the one Google account that signs in as
-  the owner, in every app of the service, by the number Google gives
-  the account (`sub`), digits only. An email address is refused,
-  since another login can have the same one. `init` says in a comment
-  how to find the number. The owner's Auth0 user is
-  `google-oauth2|<number>`. To change the account, the owner changes
-  this and runs `apply`. From then on the old account gets no token
-  the service lets in, though one it already has works until it ends,
-  an hour at most. `confirm-sign-in` is needed again.
+- `auth0.discord-client-id`: the client ID of the owner's Discord
+  application, digits only. It is no secret. Needed while the service
+  offers Discord, and every config that has it names the same one.
+  Default: none.
+  @spec(framework-runtime:requirements.memberships.one-sign-in)
+- `auth0.chat-return-addresses`: the exact addresses chat clients
+  return to after a sign-in through the chat and script app. Each is
+  `https`, or `http` on a loopback address or on `localhost`, written
+  in lower case, with an exact port, with no wildcard. No other name
+  is taken for `http`, one that ends in `.localhost` included.
+  `localhost` is there for apps that return to nothing else, such as
+  Claude Code. The scripts' own address,
+  `http://127.0.0.1:8976/callback`, can't be listed, nor the same on
+  `localhost`. For each address, `apply` warns that whoever controls
+  it is trusted, for every service but the membership service and for
+  every person let in, with what that person may do through chat, and
+  with giving a sign-in only to the person who started it, and that
+  the second isn't documented for Claude. For each http one it also
+  warns that a program on that machine listening on its port could
+  receive a sign-in code, and for one on `localhost` that a program
+  listening at either `127.0.0.1` or `[::1]` could, and that a browser
+  that looks the name up goes wherever that machine says `localhost`
+  is. The app is shared, so an address that one service lists works
+  for all of them, and taking it out of a config leaves it on the app,
+  as Auth0: the chat and script app says. `init` writes none. Default:
+  none.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `auth0.mail`: three keys about the mail Auth0 sends for this tenant:
+  `host`, the owner's mail server; `from-address`, the address it
+  sends as; and `real-message-arrived`, `true` once a message from
+  Auth0 has arrived, which is the owner's word, since the setup can't
+  see it. All three or none. A service that offers `password` is
+  refused with code `2` while the last isn't `true`. Needed for
+  `password`. In the membership service's config they also let the
+  sign-in form send messages, once the last is `true`, which a Discord
+  account whose address isn't verified needs too. Default: none, and
+  then the form sends no message.
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+- `auth0.sign-in-page`: how Auth0's sign-in page looks, for the whole
+  tenant: `name`, `logo-address`, an `https` address of a picture,
+  `main-colour` and `background-colour`, each a `#` and six hex
+  digits. Each may be left out, and is then left as it is in Auth0.
+  The membership service's run also puts the logo at the top of the
+  message the sign-in form sends, for which its address has to be in
+  the form that the membership Action's contract gives for
+  `logoAddress`, or the run ends with code `2`. Configs that give one
+  give the same, since the last run wins.
+  @spec(partly: "framework-runtime:requirements.memberships.one-sign-in")
+- `owner.google-account-id`: for the membership service alone: the one
+  Google account that signs in as the owner there, by the number
+  Google gives the account (`sub`), digits only. An email address is
+  refused, since another login can have the same one. `init` says in a
+  comment how to find the number. The owner's Auth0 user is
+  `google-oauth2|<number>`, which needn't exist yet. Every other
+  service's run reads it from the membership Action's settings, for
+  `confirm-sign-in` alone, and refuses the key in its own config. To
+  change the account, the owner changes this and runs `apply`. From
+  then on the old account gets no token the membership service lets
+  in, though one it already has works until it ends, an hour at most.
+  `confirm-sign-in` is needed again.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
 - `owner.user-id`: the owner's internal user ID, in wire form.
+  Required for the membership service, whose owner gets this ID there.
+  For any other it is the ID the owner has as a person in the
+  membership service, and `confirm-sign-in` fails if their token has
+  another. Without it, that check shows the ID the token has and
+  compares nothing. A service that kept things under an ID of its own
+  before it moved to the membership Action gives that one here, and
+  the owner gives it to their person in the membership service, or
+  they won't find what it holds.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `owner.household-id`: the household's tenant ID, in wire form.
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
+- `owner.household-id`: the tenant ID of the owner's household, in
+  wire form. For the membership service, the one reserved household
+  there. For any other, the owner's own tenancy group, under the same
+  rules as `owner.user-id`.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `owner.redirect-urls`: the exact addresses the owner's app may
-  return to after sign-in, one at least. Each is `https`, or `http` on
-  a loopback address or on `localhost`, written in lower case, with an
-  exact port, with no wildcard. No other name is taken for `http`, one
-  that ends in `.localhost` included. `localhost` is there for apps
-  that return to nothing else, such as Claude Code.
-  `http://127.0.0.1:8976/callback` can't be listed, nor the same on
-  `localhost`. For each http address listed, `apply` warns that a
-  program on that machine listening on its port could receive a
-  sign-in code without a prompt, and for one on `localhost` also that
-  a program listening at either `127.0.0.1` or `[::1]` could receive
-  it, and that a browser that looks the name up goes wherever that
-  machine says `localhost` is.
-  `init` writes no http address here.
-  @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `script.user-id`: the script's internal user ID, in wire form. It
-  differs from `owner.user-id`.
-  @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `script.access`: `read` or `read-and-write`, which of the service's
-  two scopes the script's app is granted. Default: `read`, so a script
-  that changes anything needs `read-and-write`. The owner's app always
-  gets both.
-  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
+- `membership-action.user-id`: for the membership service alone, and
+  required there: the user ID that the membership Action's own calls
+  count as, in wire form. It is nobody else's: the run ends with code
+  `2` if it equals `owner.user-id`.
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
 - `the service's description`: the `DeploymentDescription` that
   `describeDeployment` of service-surfaces-host's contract returns for
   the service in `service.folder`, from the copy of that package
@@ -280,10 +416,16 @@ after the first run, as code `3` says.
   `maxDatabaseConnections` isn't a whole number of at least 1, if
   `audiencePath` isn't `/mcp`, if `adminUi` is neither `null` nor
   gives the `signInReturnPath` `/admin/`, if one of the settings under
-  Google Cloud: the Cloud Run service isn't there, if the service
-  requires a setting besides them, or if it names the schema
-  `service_deployment_setup`. The service has its admin UI on when
-  `adminUi` isn't `null`, and nothing in the config says so again.
+  Google Cloud: the Cloud Run service isn't there,
+  `fixedCallerIssuers` only when this run would set it, if the service
+  requires a setting besides them, if a role's name isn't 1 to 64
+  ASCII letters, digits or `_` with a letter first, if there are more
+  than 64 roles or `CHAT` isn't among them, if `scopes` doesn't give a
+  read, a write and an admin scope with three different names, if
+  `schemas` is empty, if `runtimeSchema` isn't `service_runtime`, or
+  if `schemas` names `service_deployment_setup`, `service_runtime` or
+  `record_history`. The service has its admin UI on when `adminUi`
+  isn't `null`, and nothing in the config says so again.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `the service's files`: for the image, unless `--image` is given.
   From `service.folder`, the files npm would publish. Nothing is
@@ -375,41 +517,72 @@ after the first run, as code `3` says.
   statement or one that can't run in a transaction fails there, with
   code `4`, and the rights and functions are read back.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `the key table's SQL`: `IDEMPOTENCY_KEY_TABLE_SQL` of
-  graphql-command-runner's contract, from the copy of the runner that
-  the setup itself depends on at a fixed version. The copy in
+- `the runtime's SQL`: `IDEMPOTENCY_KEY_TABLE_SQL` and
+  `OPERATION_RUN_TABLE_SQL` of graphql-command-runner's contract, and
+  what `installHistorySql` of pg-record-history's gives for the
+  service's login and the setting `app.tenant_id`, from the copies
+  that the setup itself depends on at a fixed version. A copy in
   `service.folder` is never loaded into a process that has a variable
   under Environment. The SQL is trusted as the migration files are,
   because it runs as the same role.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `contracts.auth0-membership-stub.cli`: the stub's one file, its
-  runtime and triggers, the names of its secrets and the roles
-  `CHAT` and `SCRIPT`, from the version of the stub the setup
-  depends on. While the admin UI is on, the run ends with code `2` if
-  the owner's claims with every role the description names would be
-  over the size the stub allows.
+  @spec(partly: "framework-runtime:requirements.changes.who-ran-what")
+  @spec(partly: "framework-runtime:requirements.changes.history-kept")
+- `contracts.auth0-membership-action.cli`: the Action's one file, its
+  form and flows, its runtime and trigger, the name of its secret, the
+  form of its settings and what whoever installs it sees to, from the
+  version of the Action the setup depends on. For the membership
+  service, the run ends with code `2` if the owner's claims with every
+  role the description names would be over the 4096 bytes that
+  jwt-tenant-auth's contract allows.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
 - `Auth0 settings`: on every `apply`, after step 4, read back from
-  Auth0: the API's access policies, role setting, token dialect,
-  consent setting and every grant on it, asked for by the API and not
-  app by app, so that a default permission for third-party apps shows;
-  of each app the setup made, its kind, grant types, redirect and
-  logout addresses, web origins and origins for CORS, refresh token
-  settings and the connections it is enabled on; of Google sign-in,
-  its client ID, what it asks Google for, that it has Google ask which
-  account to use, the apps it is open to and whether it is open to
-  third-party apps; every other connection that is open to those;
-  every app in the tenant that registered itself; of each named
-  client, all that Writes gives it, its grant, and, once it has lost
-  its access, that nobody's agreement to it for this API is left; the
-  tenant settings under Writes; the Actions bound to `post-login` and
-  `credentials-exchange`, and all enabled Rules and Hooks; and each
-  stub Action's code, runtime, trigger version, deployed state and
-  secret names. If Auth0 returns the Google client's secret with
-  these, the setup holds it in memory only: it is never written,
-  printed, kept in a record or read through OpenTofu. Code `5` says
-  what fails the run.
+  Auth0: the API's access policies, scopes, role setting, token
+  dialect, offline access, consent setting and every grant on it, and
+  every grant on the membership service's API, asked for by the API
+  and not app by app, so that a default permission for third-party
+  apps shows; of the two shared apps, their kind, grant types,
+  redirect and logout addresses, web origins and origins for CORS,
+  refresh token settings and every connection they are enabled on; of
+  Google sign-in, its client ID, what it asks Google for, that it has
+  Google ask which account to use, the apps it is open to and whether
+  it is open to third-party apps; of Discord sign-in and the password
+  one, while a service offers it, what Writes gives it; every other
+  connection that is open to those; every app in the tenant that
+  registered itself; of each named client, all that Writes gives it,
+  its grant, and, once it has lost its access, that nobody's agreement
+  to it for this API is left; the tenant settings under Writes; the
+  Actions bound to `post-login` and `credentials-exchange`, and all
+  enabled Rules and Hooks; the membership Action's code, runtime,
+  trigger version, deployed state and the names of its secrets, where
+  only a run of the membership service that is about to set
+  `MEMBERSHIP_SIGNING_KEY` may find it missing, and reads it again
+  once it has, and its form and flows; and, while a service offers a
+  password, the mail provider, as its own item says. If Auth0 returns
+  the Google client's secret with these, the setup holds it in memory
+  only: it is never written, printed, kept in a record or read through
+  OpenTofu. Code `5` says what fails the run.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `the tenant's mail provider`: in step 3 of every `apply` of a
+  service that offers a password, and of the membership service while
+  it has the `auth0.mail` keys. The setup asks Auth0 only for the
+  provider's name, whether it is on, its host and its from-address.
+  The run ends with code `3` unless it is an SMTP server of the
+  owner's own that is on, with the host and the from-address the
+  config gives. It never turns a password off. The setup never asks
+  for or takes the mail password, never writes the provider, and its
+  Auth0 app may read it and not change it. stdout and the saved state
+  get only that it passed and the from-address.
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `what protects passwords`: in step 3 of every `apply` of a service
+  that offers a password: that Auth0's protection against guessed
+  passwords and its throttling of suspicious addresses are on, for
+  sign-ups too, and that Auth0's own mail asking people to verify an
+  address is off. Otherwise the run ends with code `3`, and stderr
+  says where in Auth0 each is. The setup changes none of them.
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
 - `the named clients' descriptions`: on every `apply`, in step 3, each
   as Auth0 reads it from its address (Auth0's preview, which registers
   nothing). What counts of it is the name, the return addresses, the
@@ -465,6 +638,15 @@ after the first run, as code `3` says.
   over. At 10 for each instance that is more than 22. Otherwise the
   run ends with code `4` and no migration runs.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `how full the database is`: on every `apply`, at the end of step 5,
+  from Neon: how much the project stores, against the 1 GB that Neon's
+  free plan gives each project. stdout says both. From 700 MB on it
+  starts with a warning, which says that at the limit the service can
+  add and change nothing until something is removed, and that who ran
+  what and the history are only ever added to. It never fails the run.
+  If Neon doesn't say, stdout says so.
+  @spec(framework-runtime:requirements.deploy.stays-free)
+  @spec(partly: "framework-runtime:requirements.changes.history-kept")
 - `the login's address`: from Secret Manager, on every `apply`, to try
   whether it still works and to see that it is the direct address of
   the project's endpoint, as Neon gives it, with no `-pooler` in the
@@ -475,43 +657,63 @@ after the first run, as code `3` says.
   trying it, it keeps only the error's code. Only a child process that
   needs it gets it.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
-- `the script's credential`: from Secret Manager, on every `apply`,
-  for the check from outside. It is held in memory only, with no
-  second copy anywhere, and only a child process that needs it gets
-  it.
+- `the keys the service takes`: on every `apply`, once the new
+  revision serves, or of the one that serves when none was started,
+  from Google Cloud: which issuers and keys it trusts. They have to be
+  the tenant's own, the script keys in the config, each with its name,
+  user ID, roles, access, tenant and last day, and for the membership
+  service the Action's key, and nothing else. If it trusts an issuer
+  or a key that isn't one of these, that is a way in for a stranger,
+  as Google Cloud: closing the service says. If one of these is
+  missing or differs, the run ends with code `5`. stdout lists the
+  script keys as read back.
+  @spec(framework-runtime:requirements.deploy.script-keys)
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 
 ## Writes
 
 - `stdout`: for a person, and its wording may change. `apply` puts
-  first whether the stub is proven or unproven, and next each named
-  client that must be accepted, with the reason and `--accept-client`.
-  Then the address and audience, the audience being the MCP address a
-  client is given, and the admin page's address while it is on; the
-  client ID to paste into a chat client, which is the owner's app's,
-  only once that app's grant on this service's API has been read back;
-  where the owner finds the script's credential, and the scopes the
-  script's app has; each first-party app in the Auth0 tenant, and each
-  third-party app there that this config doesn't name; how many of the
-  ten apps of Auth0's free plan the tenant has; for the named clients,
-  what the item on them below says; each item in `auth0.known-items`;
-  each app Google sign-in is open to, with its name, its ID and
-  whether it is this service's, marked as made by the setup or listed
-  in the config, and any other Google connection the tenant has; each
-  connection that is open to every third-party app; what was made or
-  changed, each tenant setting, new keys for its Google sign-in and a
-  closed or reopened service included; the image and its size, and,
-  unless `--image` is given, what went into it: one line for the
-  service and one for each package that isn't a downloaded one, with
-  its files and folders at the top level and the number of files in
-  each folder, then one line with the number of downloaded packages;
-  each check and how it ended, with the list of callers the check from
-  outside gives; with `--adopt`, if the service is open and there is
-  no sign-in record, that an earlier failed sign-in result may have
-  been lost with the folder, that a stranger may still get in until
-  `confirm-sign-in` passes, and that the owner should run it now; the
-  address the check from outside called; and the warning for each http
-  address in `owner.redirect-urls`. It never holds a credential, a
+  first whether sign-in to this service is proven or unproven, and
+  next each named client that must be accepted, with the reason and
+  `--accept-client`. Then the address and audience, the audience being
+  the MCP address a client is given, and the admin page's address
+  while it is on; the client ID to paste into a chat client, which is
+  the chat and script app's, only once that app's grant on this
+  service's API has been read back, so never for the membership
+  service; for a script that a person starts, that same client ID, the
+  scripts' address, the issuer, the audience and the three scopes; for
+  each script key, its issuer name and the audience, which are what
+  the script needs, its roles, access, tenant and last day, and for
+  one in somebody else's tenant that whoever holds the key can read,
+  or with `read-and-write` change, that tenant's data as far as the
+  roles allow; each key that was taken out, and when the last revision
+  that took it stopped getting requests; every return address the chat
+  and script app has, with a mark on each this config doesn't list;
+  which ways of signing in are on, which services offer each, and that
+  no service's safety depends on that; each first-party app in the
+  Auth0 tenant, and each third-party app there that this config
+  doesn't name; how many of the ten apps of Auth0's free plan the
+  tenant has; for the named clients, what the item on them below says;
+  each item in `auth0.known-items`; each app Google sign-in is open
+  to, with its name, its ID and whether it is this service's, marked
+  as made by the setup or listed in the config, and any other Google
+  connection the tenant has; each connection that is open to every
+  third-party app; what was made or changed, each tenant setting, new
+  keys for its Google sign-in and a closed or reopened service
+  included; the image and its size, and, unless `--image` is given,
+  what went into it: one line for the service and one for each package
+  that isn't a downloaded one, with its files and folders at the top
+  level and the number of files in each folder, then one line with the
+  number of downloaded packages; each check and how it ended, with the
+  list of callers the check from outside gives; with `--adopt`, if the
+  service is open and there is no sign-in record, that an earlier
+  failed sign-in result may have been lost with the folder, that a
+  stranger may still get in until `confirm-sign-in` passes, and that
+  the owner should run it now; how full the database is; the address
+  the check from outside called; and the warnings for each address in
+  `auth0.chat-return-addresses`. `add-script-key` says that the
+  service takes the key once `apply` has run, and with `--replace`
+  that the old key works until then. It never holds a credential, a
   token, an authorization code or a PKCE verifier.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
   @spec(framework-runtime:requirements.deploy.connects-by-address)
@@ -540,28 +742,30 @@ after the first run, as code `3` says.
   account, and the setup counts only this one. So if another project
   there uses them too, the bill is higher than stdout says.
   @spec(framework-runtime:requirements.deploy.stays-free)
-- `<config>`: by `init` only.
+- `<config>`: by `init`, which makes it, and by `add-script-key`,
+  which changes the entry of one script key and nothing else.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `state-dir`: the OpenTofu state and its backup, a lock while a run
   is using it, the config of the last `apply` that passed every check
   it could make without calling the service, which an `apply` that
   finds a way in for a stranger takes away before it closes the
   service, the last pass of the call with a token for another API, the
-  sign-in record, the failed sign-in record and the client records. Of
-  a config taken away so, the addresses of the clients it names stay
-  until an `apply` writes that config again. They count only for what
-  the client records say of the last `apply`, never for
-  `confirm-sign-in` or `confirm-client`. No credential is in any of
-  them, nor in a plan file, encrypted or not.
+  sign-in record, the failed sign-in record, the client records and,
+  for the membership service, a mark that the Action's key is being
+  replaced, which holds no key. Of a config taken away so, the
+  addresses of the clients it names stay until an `apply` writes that
+  config again. They count only for what the client records say of the
+  last `apply`, never for `confirm-sign-in` or `confirm-client`. No
+  credential is in any of them, nor in a plan file, encrypted or not.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `the sign-in record`: by `confirm-sign-in`, in `state-dir`, only
   when every part of the check passed. It holds the date and what it
-  was passed for: `owner.google-account-id`, `owner.user-id`,
-  `owner.household-id`, the owner's app, the admin UI's app or that
-  there is none, the roles the description names, the namespace, the
-  audience and the stub's code. `apply` reports the stub as proven
-  only while all of these are still the same and no failed sign-in
-  record is newer.
+  was passed for: the owner's Auth0 user, the user ID and the tenant
+  their token had, the client IDs of the two shared apps, whether the
+  admin UI is on, the roles and the admin scope the description names,
+  the namespace, the audience and the Action's code outside its
+  settings. `apply` reports sign-in as proven only while all of these
+  are still the same and no failed sign-in record is newer.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `the failed sign-in record`: by `confirm-sign-in`, in `state-dir`,
   when the second login's token holds a claim in the namespace or the
@@ -672,52 +876,105 @@ after the first run, as code `3` says.
   @spec(framework-runtime:requirements.deploy.connects-by-address)
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: the API`: its identifier is the audience. Its scopes are the
-  two the description gives. User access and client access are both
-  `require_client_grant`. Auth0's roles are off for it
-  (`enforce_policies` false), and its token dialect is
-  `rfc9068_profile`. Access tokens are signed with RS256 and last one
-  hour. Consent is skipped only as
-  `auth0.all-first-party-apps-are-mine` says.
-  @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `Auth0: the owner's app`: a public app with no secret. Its grant
-  types are authorization code with PKCE and refresh token. It may
-  return to `owner.redirect-urls`. While the stub is unproven it may
-  also return to `http://127.0.0.1:8976/callback`, for
-  `confirm-sign-in`. The next `apply` after the sign-in record is
-  written removes that address. A refresh token lasts 31,557,600
-  seconds, a year, counted from the sign-in, and doesn't end sooner
-  for want of use. Each use replaces it. The one just replaced still
-  works for 10 seconds, for an app that sends its token twice because
-  an answer got lost or two requests went at once. Using a replaced
-  one after that ends every refresh token of that sign-in, so once an
-  app and someone with a copy have both used it, both have to sign in
-  again. Only a copy used within those 10 seconds isn't noticed then.
-  Taking the app's access away in Auth0 ends them too. It has no
-  multi-resource refresh token policy. The one connection it is
-  enabled on is Google sign-in.
+  three the description gives: read, write and admin. User access and
+  client access are both `require_client_grant`, but on the membership
+  service's API client access is `deny_all`. Offline access is
+  allowed, without which nobody's sign-in could be renewed. Auth0's
+  roles are off for it (`enforce_policies` false), and its token
+  dialect is `rfc9068_profile`. Access tokens are signed with RS256
+  and last one hour. Consent is skipped only as
+  `auth0.all-first-party-apps-are-mine` says, which has to be `true`
+  while the admin UI is on, or the run ends with code `2`: the page
+  renews its sign-in with no page of Auth0's to ask on.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
   @spec(framework-runtime:requirements.deploy.stays-signed-in)
-- `Auth0: the admin UI's app`: only while the admin UI is on. A public
-  single-page app with no secret. Its one grant type is authorization
-  code with PKCE: no implicit or password grant, and no refresh token,
-  so no multi-resource refresh token policy either. The one address it
-  may return to, after signing in and after signing out, is the
-  address followed by `/admin/`, with no wildcard. After signing out
-  the page comes back there with a `state` in the query, which isn't
-  registered: Auth0 says it leaves the query out when it compares the
-  address, and `confirm-sign-in` tries it. The app has no allowed web
-  origin and no allowed origin for CORS. The one connection it is
-  enabled on is Google sign-in. With no refresh token, the page goes
-  back to Auth0 once its token ends, after an hour at most. When Auth0
-  no longer remembers the browser, the person clicks on to Google and
-  chooses the account, with nothing to type while the browser is
-  signed in to Google. When the service has turned its admin UI off,
-  the next `apply`, in step 4, first stops telling the stub about the
-  app and the roles, then deletes the app's grant, then the app, so
-  the revision still running can't sign anyone in on its page. Reading
-  Auth0 back then fails the run if any of them is still there.
+- `Auth0: the chat and script app`: one for all services. A public,
+  native, first-party app with no secret. Its grant types are
+  authorization code with PKCE and refresh token, and no device code.
+  It may return to `http://127.0.0.1:8976/callback`, the one address
+  scripts return to, and to the addresses that configs list in
+  `auth0.chat-return-addresses`. A run adds the ones its own config
+  lists. It takes none off, since it can't tell whether another
+  service needs it: only `--remove-return-address` does. A return
+  address there in a form `auth0.chat-return-addresses` refuses, such
+  as one with a wildcard, `http` on a name that isn't a loopback one,
+  or the scripts' address on `localhost`, is a way in that the setup
+  didn't make. A refresh token lasts 31,557,600 seconds, a year,
+  counted from the sign-in, and doesn't end sooner for want of use.
+  Each use replaces it. The one just replaced still works for 10
+  seconds, for an app that sends its token twice because an answer got
+  lost or two requests went at once. Using a replaced one after that
+  ends every refresh token of that sign-in, so once an app and someone
+  with a copy have both used it, both have to sign in again. Only a
+  copy used within those 10 seconds isn't noticed then. Taking a
+  person's access through this app away in Auth0 ends every chat
+  client and script they signed in through it. It has no
+  multi-resource refresh token policy. It is never given access to the
+  membership service.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
   @spec(framework-runtime:requirements.deploy.stays-signed-in)
+- `Auth0: the admin pages' app`: one for all services, made by the
+  first run of a service whose admin UI is on. A public, first-party
+  single-page app with no secret. Its grant types are authorization
+  code with PKCE and refresh token: no implicit, password, client
+  credentials or device code grant. For each service whose admin UI is
+  on it may return to that service's address followed by `/admin/`,
+  after signing in and after signing out, in full and with no
+  wildcard, and to nothing else. After signing out the page comes back
+  there with a `state` in the query, which isn't registered: Auth0
+  says it leaves the query out when it compares the address, and
+  `confirm-sign-in` tries it. The app has no allowed web origin and no
+  allowed origin for CORS. A refresh token lasts 604,800 seconds, 7
+  days, from the sign-in, and 259,200 seconds, 3 days, without use.
+  Each use replaces it, and using a replaced one ends every refresh
+  token of that sign-in, with the same 10 seconds as for the chat and
+  script app. It has no multi-resource refresh token policy. So a page
+  that stays open and in use works for a week. After that, or once the
+  page was closed, the person signs in again, and when Auth0 no longer
+  remembers the browser they click on to Google and choose the
+  account. A run gives the app its grant on this API first, then the
+  page's address, then puts the address in the Action's entry. When
+  the service has turned its admin UI off, the next `apply`, in step
+  4, takes the page's address out of the Action's entry, then the
+  app's grant on this API away, then the address off the app, so the
+  revision still running can't sign anyone in on its page.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.deploy.stays-signed-in)
+- `Auth0: what services share`: the two apps, the membership Action,
+  the form and the connections belong to no service, and no OpenTofu
+  state owns one of them as a whole. A run writes only its own
+  service's part: its return addresses, grants and entry in the
+  Action. It reads the whole back after writing. If a part that isn't
+  its own changed meanwhile, the run ends with code `5` and names it.
+  On every run each return address of the admin pages' app has to be
+  that of an API with a grant for users of that app. One that is the
+  admin page of an API in the tenant without that grant was left
+  behind by a run: a run of any other service ends with code `5`,
+  names the API and closes nothing. That service's own `apply` doesn't
+  fail for it and puts it right in step 4. Any other is a way in that
+  the setup didn't make, as Google Cloud: closing the service says.
+  Each shared app is deleted only when no API in the tenant has a
+  grant for it, by a run that took the last one away. A run that makes
+  one first takes it off every connection, since Auth0 puts a new app
+  on some by itself, and only then gives it a return address or a
+  grant.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: the ways of signing in`: a run turns on, for both shared
+  apps, the ways its config offers, and for the membership service
+  Google alone. Google counts as offered while the membership Action
+  is installed, so no run takes the apps off it. Which service offers
+  which way is kept in that service's entry in the Action, under
+  `waysToSignIn`, which the Action ignores. Any run can read there
+  what every other service offers. When a service stops offering a
+  way, its next run takes that out of its entry, and takes both apps
+  off that connection if no other entry offers it. Otherwise it stays
+  on, and stdout names the services that still offer it. A connection
+  that a shared app is on though no entry offers it ends the run with
+  code `5`, which names it. The setup leaves it on, since somebody
+  turned it on by hand or by mistake and the owner should see it.
+  @spec(framework-runtime:requirements.memberships.one-sign-in)
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: Google sign-in`: the tenant's connection with both the name
   and the strategy `google-oauth2`, made if there is none. It gets the
   client ID `auth0.google-client-id` and its secret in place of
@@ -728,27 +985,49 @@ after the first run, as code `3` says.
   `select_account`), which `confirm-sign-in` tries, and which an app
   that sends a `login_hint` may undo, so that someone who came in with
   the wrong account can pick another. That holds for every app in the
-  tenant that signs in through it. Every option it has is written by
-  the setup, so none found on one taken over is kept, such as a list
-  of other Google clients whose tokens it accepts. It is open to every
-  third-party app in the tenant only as Auth0: tenant settings says,
-  since Auth0 lets a named client use no other kind of connection.
-  None of those apps gets a token for a service without a grant the
-  setup made for it there. One that is already there is taken over
-  without `--adopt`, since Auth0 can make it with the tenant. The
-  setup opens it to the apps it makes for this service that people
-  sign in through, and never opens it to another first-party app or
-  closes it to one that isn't its own. It takes the apps it makes off
-  every other connection, which Auth0 puts a new app on by itself, and
-  the script's app and the check's temporary one off this one too. It
-  takes a named client off every connection, as Auth0: the named
-  clients says, and changes no other connection otherwise. Each app it
-  makes is marked in Auth0's client metadata as made by the setup, so
-  that another service's run knows it and doesn't refuse it here. The
-  mark counts for nothing else. It is the whole tenant's, so no run
-  deletes it, and a change of its keys holds for every service in the
-  tenant.
+  tenant that signs in through it. The user's profile is synced at
+  each login. Every option it has is written by the setup, so none
+  found on one taken over is kept, such as a list of other Google
+  clients whose tokens it accepts. It is open to every third-party app
+  in the tenant only as Auth0: tenant settings says, since Auth0 lets
+  a named client use no other kind of connection. None of those apps
+  gets a token for a service without a grant the setup made for it
+  there. One that is already there is taken over without `--adopt`,
+  since Auth0 can make it with the tenant. The setup opens it to the
+  two shared apps, and never opens it to another first-party app or
+  closes it to one that isn't its own. It takes the check's temporary
+  app off every connection. It takes a named client off every
+  connection, as Auth0: the named clients says, and changes no other
+  connection otherwise. Each app it makes is marked in Auth0's client
+  metadata as made by the setup, so that another service's run knows
+  it. The mark counts for nothing else. It is the whole tenant's, so
+  no run deletes it, and a change of its keys holds for every service
+  in the tenant.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
+- `Auth0: Discord sign-in`: made by the first run of a service that
+  offers it: a custom OAuth 2 connection named `discord`, with the
+  client ID `auth0.discord-client-id` and its secret. It asks Discord
+  for the scopes `identify` and `email`. It takes `email_verified`
+  from Discord's own `verified` field and never sets it to true by
+  itself, and syncs the user's profile at each login. Every option is
+  written and read back by each run of a service that offers it, the
+  code that reads the profile included, so none found there is kept.
+  No run deletes the connection. A change of its keys holds for every
+  service in the tenant.
+  @spec(framework-runtime:requirements.memberships.one-sign-in)
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+- `Auth0: password sign-in`: the tenant's own database connection,
+  `Username-Password-Authentication`, made if there is none. A run
+  opens it to the two shared apps only when its service offers a
+  password, after what protects passwords and the mail provider have
+  been read and passed. If either fails on a later run, that run ends
+  with code `3` and leaves the way on. Of the connection's own options
+  the setup writes none.
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+- `Auth0: the sign-in page`: the tenant's name, logo and two colours,
+  as `auth0.sign-in-page` gives them, and nothing else about how it
+  looks. Only what differs is written.
+  @spec(partly: "framework-runtime:requirements.memberships.one-sign-in")
 - `Auth0: the named clients`: one third-party app for each address in
   `service.named-clients`, registered by the setup as an
   administrator, from the client's own description. Auth0 has one such
@@ -786,19 +1065,20 @@ after the first run, as code `3` says.
   its own `skip_non_verifiable_callback_uri_confirmation_prompt` not
   on, which the setup reads and never changes; no multi-resource
   refresh token policy; and refresh tokens that last, and are replaced
-  and ended, as the owner's app's are. The stub is never told of it,
-  so through it the owner has the role `CHAT` alone, as through the
-  owner's app. A client gets its grant only once it has been read back
-  and equals what stdout showed and these settings, and only once
-  nobody's agreement to it for this API is left: the setup looks, and
-  deletes any it finds. Where this contract speaks of the apps the
-  setup makes, it doesn't mean a named client. So a named client
-  carries no mark of the setup's, is enabled by name on no connection,
-  reaches Google sign-in only because that is open to every
-  third-party app, and isn't listed among that connection's apps. If
-  one that this run connects or accepts is found enabled by name on a
-  connection, step 4 takes it off, before any grant is made, and
-  stdout says so. That needs no `--accept-client`, and the client
+  and ended, as the chat and script app's are. Through it a person's
+  token lists the same roles as through any other app. But its grant
+  never has the admin scope, so the service counts `CHAT` alone and
+  the roles it marks for chat. A client gets its grant only once it
+  has been read back and equals what stdout showed and these settings,
+  and only once nobody's agreement to it for this API is left: the
+  setup looks, and deletes any it finds. Where this contract speaks of
+  the apps the setup makes, it doesn't mean a named client. So a named
+  client carries no mark of the setup's, is enabled by name on no
+  connection, reaches Google sign-in only because that is open to
+  every third-party app, and isn't listed among that connection's
+  apps. If one that this run connects or accepts is found enabled by
+  name on a connection, step 4 takes it off, before any grant is made,
+  and stdout says so. That needs no `--accept-client`, and the client
   keeps its access and its record. On Google sign-in, Exit code `3`
   comes first, unless `auth0.other-google-apps` lists the client. It
   does count towards the ten apps of Auth0's free plan.
@@ -866,7 +1146,8 @@ after the first run, as code `3` says.
   Auth0's dashboard, `apply` takes the access away in the same way, a
   proven record set to unproven first, and makes the grant afresh in
   the same run, with `--new-api` on the new API only. That doesn't
-  fail the run. It isn't done for a client that must be accepted, nor
+  fail the run, unless the grant had the admin scope, as Auth0: the
+  grants says. It isn't done for a client that must be accepted, nor
   for one that may return to a loopback address while Auth0 is set not
   to ask for the confirmation: those get no grant, and what this item
   says of them holds. stdout says how the grant differed, that
@@ -899,28 +1180,102 @@ after the first run, as code `3` says.
   no page for that. The setup never makes, copies or skips an
   agreement.
   @spec(framework-runtime:requirements.deploy.connects-by-address)
-- `Auth0: the script's app`: its one grant type is client credentials,
-  and it is enabled on no connection. The setup makes its secret, when
-  Google Cloud: the credentials says.
-  @spec(framework-runtime:requirements.deploy.only-intended-callers)
-- `Auth0: the grants`: one on the API for each app the setup makes and
-  each client named for this service, unless that one must be
-  accepted, listing its scopes by name. The owner's app gets, for
-  users, both of the service's scopes, and so do the admin UI's app
-  and each named client. The script's app gets, for itself, what
-  `script.access` says. No other app gets a grant or a default
-  permission.
+- `Auth0: the grants`: on this service's API, each listing its scopes
+  by name, for users only and with no default permission. The admin
+  pages' app gets one with read, write and admin while the service has
+  its admin UI on. The chat and script app gets one with read, write
+  and admin, but none on the membership service. Each client named for
+  this service, unless it must be accepted, gets one with read and
+  write, and never admin. No other app gets one. On every run of every
+  service the setup also reads the grants on the membership service's
+  API: any but the admin pages' app's there ends the run with code
+  `5`, or closes the service when this run is the membership service's
+  own. A named client's grant that has the admin scope is put right as
+  one that isn't as it should be, and that run ends with code `5`.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
   @spec(framework-runtime:requirements.deploy.connects-by-address)
-- `Auth0: the membership stub`: two Actions holding the stub's file
-  unchanged, bound and run as its contract says. Each gets only the
-  secrets its handler needs, from the audience, the namespace, the
-  config and the apps' IDs. While the admin UI is on, the one for
-  logins is also told the admin UI's app's ID and the name of every
-  role in the description, for the owner's login through that app
-  alone, and only once that app's settings have been read back as
-  Writes has them. While it is off, it is told neither. A binding the
-  setup didn't make is never removed, replaced or reordered.
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
+- `Auth0: the membership Action`: one Action for the whole tenant,
+  bound once to `post-login`. Its code is the package's file unchanged
+  but for the settings block, on the runtime and trigger version its
+  contract gives, with all changes deployed. The first run of the
+  membership service installs it, with its form and two flows. A run
+  for another service ends with code `3` while it, or its secret,
+  isn't there. Every run brings the code, the form and the flows to
+  the version the setup depends on, and reads them back. The settings
+  block is data anyone who can read the Action can read. A run adds,
+  changes or removes one entry of `services`, the one for its own
+  audience: `service.shown-name`, the audience, the namespace, every
+  role the description names, the admin scope, the admin pages' app,
+  the admin page's address while it is on, the scripts' address and
+  `waysToSignIn`. Only the membership service's run writes
+  `MEMBERSHIP_AUDIENCE` and `membershipService`: its namespace and
+  roles, the admin pages' app, its admin page's address, the owner's
+  Auth0 user, `owner.user-id` and `owner.household-id`, the issuer,
+  its address, the form's ID, as `sendsMessages` whether
+  `real-message-arrived` is `true`, and as `logoAddress` the logo of
+  `auth0.sign-in-page`, if there is one. After deploying, the run
+  reads the block back. If an entry that isn't its own, or for another
+  service the owner's part, differs from before, it ends with code
+  `5`. If the block can't be read, every run ends with code `3` but
+  one of the membership service with `--adopt`, which writes it
+  afresh: every other service then refuses its callers until its own
+  next `apply` has added it again, and the list shown before the `yes`
+  says so. A binding the setup didn't make is never removed, replaced
+  or reordered.
+  @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
+  @spec(framework-runtime:requirements.memberships.invited-people-only)
+  @spec(framework-runtime:requirements.memberships.one-sign-in)
+  @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+- `the Action's key`: the P-256 key the membership Action signs its
+  own calls with. The membership service's run makes the pair in
+  memory. The public half goes into that service's settings, as the
+  one fixed caller the Action is: `membership-action.user-id` in
+  `owner.household-id`, with the role `SCRIPT` and the write and admin
+  scopes, under the issuer `https://auth0-membership-action.invalid/`.
+  Once the revision with it serves, the private half goes into the
+  Action's secret `MEMBERSHIP_SIGNING_KEY`, and nowhere else. It is
+  never printed, recorded or in OpenTofu's state. A new pair is made
+  only when the secret isn't there, when `state-dir` has the mark that
+  a run stopped while replacing it, or with `--remake signing-key` or
+  `--adopt`. With `--remake signing-key`, stdout gives the time the
+  last revision that took the old key stopped getting requests, as for
+  a script key, and stderr says the same as there if the run ends
+  sooner. A run that changes the Action's code or settings never sends
+  the secret again. No other service's run makes one or gets either
+  half.
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
+  @spec(framework-runtime:requirements.deploy.no-credential-kept)
+- `the move from an earlier version`: a service that an earlier
+  version of the setup put online with the membership stub moves in
+  the first `apply` of this version, in this order. In step 4 both of
+  the service's stub Actions are unbound and deleted, and the run ends
+  with code `5` if any of the stub is left. Then its own three apps,
+  their grants and, in Secret Manager, the script's credential are
+  deleted. Once the new revision serves, the service's entry goes into
+  the membership Action and is read back. A way of signing in that the
+  service offers besides Google is turned on right after that, not in
+  step 4, and a password only once its mail provider and what protects
+  passwords have passed. A run that stopped in between is finished by
+  the next `apply` in the same order: until a revision started by this
+  version serves, no run puts the service's entry into the Action. The
+  entry waits because the revision before it counts every role
+  whatever the scopes are. In between, and after a run that stops in
+  between, a sign-in gets no token the service lets in. The service
+  keeps its address, its data and its audience. What the owner has to
+  do next is said in stdout, in order: try to sign in to the service,
+  which is refused and makes it known to the membership service; let
+  their own address in there as the service's admin; sign in to the
+  service, which makes their account; give that account and their
+  tenancy group there the IDs in `owner.user-id` and
+  `owner.household-id`, and sign in again, before adding anything; run
+  `confirm-sign-in`; give each chat client the new client ID, unless
+  it is a named client; and move each script to a sign-in of a person
+  or to a key. If a step fails, nobody gets in and the data stays as
+  it is. A token the stub wrote works for up to an hour more. The stub
+  of a service that hasn't moved yet isn't touched by any other run,
+  for which it has to be in `auth0.known-items`.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `Auth0: tenant settings`: the resource parameter compatibility
   profile is turned on if it is off. That is for the whole tenant, and
@@ -945,44 +1300,56 @@ after the first run, as code `3` says.
   both off, before it deletes a client, but only if that leaves no
   such client in the tenant. One that stays because another service's
   API has a grant for it keeps both on. No other tenant setting is
-  changed. The run is refused if dynamic client registration is on; if
-  Auth0 takes unknown clients by their descriptions
+  changed. The run is refused if Auth0's setting that revoking a
+  refresh token deletes the grant is on (Refresh Token Revocation
+  Deletes Grant), since signing one script out would then sign out
+  every chat client and script of that person; if dynamic client
+  registration is on; if Auth0 takes unknown clients by their
+  descriptions
   (`client_id_metadata_document_dynamic_registration_supported`); if
   an app in the tenant registered itself, since it keeps working after
   either is turned off; or if the tenant has a default audience. If an
   app that registered itself has a grant on this service's API, or
   that API has a default permission for third-party apps, the service
-  is closed instead, in step 3 already. For a client that may return
-  to a loopback address, Auth0 has to ask the person to confirm each
-  sign-in, so the tenant's
-  `skip_non_verifiable_callback_uri_confirmation_prompt` may not be on
-  either. The setup reads it on every run and never changes it.
+  is closed instead, in step 3 already. For the scripts' address, and
+  any other loopback one, Auth0 has to ask the person to confirm each
+  sign-in. So `skip_non_verifiable_callback_uri_confirmation_prompt`
+  may be on neither for the tenant nor for the chat and script app.
+  The setup reads both on every run and never changes them. If either
+  is on, the run is refused with code `3`, unless a named client that
+  may return to a loopback address has access to lose, as a named
+  client's access taken away says: that comes first.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
   @spec(framework-runtime:requirements.deploy.connects-by-address)
 - `Neon: the project`: one for the service, with one database, one
   endpoint that scales to zero, and the role that owns the tables. No
   run deletes or replaces it. That role's password is fetched for the
-  run and used only for the migrations and the setup's own SQL. The
-  setup's own connections use the endpoint's direct address, and check
-  the server's certificate and name too, as `verify-full` does.
+  run and used only for the migrations, the runtime's SQL and the
+  setup's own. The setup's own connections use the endpoint's direct
+  address, and check the server's certificate and name too, as
+  `verify-full` does.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `Neon: the service's login`: made with SQL, with a password the
-  setup makes. It owns nothing, is in no other role, and has no
-  `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`.
-  Every run sets `idle_in_transaction_session_timeout` and
-  `statement_timeout` to `60s` on it, so the server ends a transaction
-  held open and a statement that runs longer than any request may. It
-  has no other setting of its own, and the role that owns the tables
-  gets neither. `TEMPORARY` on the database is revoked from `PUBLIC`.
-  After the migrations of every run, in one transaction, all its
-  rights in the schemas the description names are revoked and these
-  are granted: on ordinary and partitioned tables that have
-  `tenant_id`, select, insert, update and delete, and use of their
-  sequences; on the others, select only; on views with
-  `security_invoker` on, select only; on the key table, although it
-  has `tenant_id`, only select, insert and update; on other views,
+- `Neon: the service's login`: made with SQL before the migrations,
+  with a password the setup makes. It owns nothing, is in no other
+  role, and has no `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`
+  or `REPLICATION`. Every run sets
+  `idle_in_transaction_session_timeout` and `statement_timeout` to
+  `60s` on it, so the server ends a transaction held open and a
+  statement that runs longer than any request may. It has no other
+  setting of its own, and the role that owns the tables gets neither.
+  `TEMPORARY` on the database is revoked from `PUBLIC`. After the
+  migrations of every run, in one transaction, all its rights in the
+  schemas the description names are revoked and these are granted: on
+  ordinary and partitioned tables that have `tenant_id`, select,
+  insert, update and delete, and use of their sequences; on each table
+  the description lists in `sharedTables`, which is the one in the
+  first of the named schemas that has a table of that name, select,
+  and each of insert, update and delete only if the list lets some
+  role, or everyone, do that; on the others, select only; on views
+  with `security_invoker` on, select only; on other views,
   materialized views, foreign tables and the migrations' record,
-  nothing. Besides those it has only `CONNECT` on the database,
+  nothing. On the runtime's own tables it has what the runtime's
+  tables says. Besides those it has only `CONNECT` on the database,
   `USAGE` on the named schemas and what `PUBLIC` has by default on
   Postgres's own catalogues and built-in functions. It never has
   `TRUNCATE`, `REFERENCES`, `TRIGGER` or `MAINTAIN`, and can't grant
@@ -1002,45 +1369,76 @@ after the first run, as code `3` says.
   anything in it. The first file that fails stops the run, and the
   files before it stay applied.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `Neon: the key table`: the runner's `idempotency_key` table, in the
-  first schema the description names. If there is none, it is made
-  after the migrations, as the role that owns the tables, with
-  `search_path` set to that schema. One that is already there is kept
-  with its rows, whoever made it: the setup never alters, drops or
-  makes it again, also when the setup's copy of the runner is a later
-  version with other SQL. The service's own startup check judges
-  whether the table fits its runner. If it doesn't, the new revision
-  refuses to start, which is code `4`, and stderr names the table as
-  the reason. The setup has no way to bring an older table up to date.
+- `Neon: the runtime's tables`: made before the service's migrations,
+  which may use them, as the role that owns the tables. The schema
+  `service_runtime` holds the runner's `idempotency_key` and
+  `operation_run`, each made with `search_path` set to that schema.
+  The schema `record_history` holds what pg-record-history makes, in
+  every service, whether or not a table keeps history. A description
+  that names either schema is refused. The login gets `USAGE` on both.
+  On `idempotency_key` it gets select, insert and update. On
+  `operation_run`, the record of who ran what, it gets insert and
+  nothing else, so the service can't read it back. On the history it
+  gets exactly what `installHistorySql` grants: select on its tables,
+  insert on `record_version` and `shared_record_version`, and the
+  functions named there. It never gets update or delete on a record of
+  the past. After the migrations of every run these rights are revoked
+  and granted again with the others, and read back, since a migration
+  can change them by mistake. The run ends with code `5` if either
+  schema, or anything in it, has another owner than the tables. A
+  table that is already there is kept with its rows. An
+  `idempotency_key` that an earlier version of the setup made in a
+  service's schema is moved here with its rows. From then until the
+  new revision serves, the one before it fails each call that carries
+  an idempotency key. If the run ends before the new revision serves,
+  for any reason, it moves the table back. If one of these tables sits
+  in a schema of the service's too after the migrations, the run ends
+  with code `5` and names it, since the service would go on using that
+  one. After a run that was killed, the next `apply` does, if it
+  doesn't get as far as a new revision. A runtime table or history of
+  another version than the setup's isn't changed: the history's own
+  SQL refuses it, which is code `4`, and the service's startup check
+  judges the rest. If one doesn't fit, the new revision refuses to
+  start, which is code `4` too, and stderr names it as the reason.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `Google Cloud: the credentials`: two in Secret Manager, the address
-  of the service's login and the script's credential. The address is
-  the direct one of the project's one Neon endpoint, which goes round
-  Neon's pooler. It is a Postgres URL that the setup writes itself,
-  not Neon's own text: one host, and `sslmode=verify-full` as its only
-  query parameter. Each is made on the first run and kept by later
-  ones. It is made again only if it is missing or no longer works, or
-  `--remake` names it or `--adopt` is given. It no longer works when
-  Neon refuses the login's password, the address isn't the endpoint's
-  direct one, or Auth0 refuses the script's secret. Any other failure
-  to try it, such as a vendor that doesn't answer, ends the run and
+  @spec(framework-runtime:requirements.changes.who-ran-what)
+  @spec(partly: "framework-runtime:requirements.changes.history-kept")
+- `Neon: records every tenant reads`: the setup makes no table a
+  shared one and no policy on it: the service's migrations do. It
+  gives the login the rights that the description's `sharedTables` ask
+  for, and no more, and reads them back. A listed table that none of
+  the service's schemas has after the migrations ends the run with
+  code `4`. A table with no `tenant_id` that isn't listed stays select
+  only.
+  @spec(partly: "framework-runtime:requirements.tenancy.shared-by-every-tenant")
+- `Google Cloud: the credentials`: one in Secret Manager, the address
+  of the service's login. It is the direct one of the project's one
+  Neon endpoint, which goes round Neon's pooler. It is a Postgres URL
+  that the setup writes itself, not Neon's own text: one host, and
+  `sslmode=verify-full` as its only query parameter. It is made on the
+  first run and kept by later ones. It is made again only if it is
+  missing or no longer works, or `--remake database` or `--adopt` is
+  given. It no longer works when Neon refuses the login's password or
+  the address isn't the endpoint's direct one. Any other failure to
+  try it, such as a vendor that doesn't answer, ends the run and
   remakes nothing. Then the old one stops working at once, with every
   database session of the login ended too, by restarting the endpoint
   if need be, and the old version is destroyed before the new one is
-  added, so each has one active version at most. Google gives six
-  active versions free, so a project's first three services stay
-  within them, and what a further one costs is said and not refused.
-  The direct address that an earlier version of the setup stored is
-  kept as the login's address. The pooled address it stored beside
-  that has the same login and password, so no new password is made for
-  it. Any run deletes it once the revision that serves doesn't read
-  it, and stdout then says that no earlier revision can start any
-  more, nor any image made before the service had one address, with
-  `--image` either, and that there is no way back until a later run
-  with another image has passed every check. Until the pooled address
-  is deleted, stdout says that it is still stored and which revision
-  reads it.
+  added, so there is one active version at most. Google gives six
+  active versions free, so a project's first six services stay within
+  them, and what a further one costs is said and not refused. The
+  direct address that an earlier version of the setup stored is kept
+  as the login's address. The pooled address it stored beside that has
+  the same login and password, so no new password is made for it. Any
+  run deletes it once the revision that serves doesn't read it, and
+  stdout then says that no earlier revision can start any more, nor
+  any image made before the service had one address, with `--image`
+  either, and that there is no way back until a later run with another
+  image has passed every check. Until the pooled address is deleted,
+  stdout says that it is still stored and which revision reads it. The
+  setup stores nothing for a script, and never has one's private key.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
+  @spec(framework-runtime:requirements.deploy.script-keys)
 - `Google Cloud: the image`: put together on the owner's computer,
   with no Docker and no build service: the base image, the service's
   files and its packages on top, `NODE_ENV=production`, and the file
@@ -1093,26 +1491,49 @@ after the first run, as code `3` says.
 - `Google Cloud: the service's account`: an identity for this service
   alone, never the Compute Engine default one, with no role on the
   project and no access to the image repository. It may read the
-  login's address and nothing else, so not the script's credential.
+  login's address and nothing else.
   @spec(framework-runtime:requirements.deploy.no-credential-kept)
 - `Google Cloud: the Cloud Run service`: the image by the digest of
   what this run uploaded, found there already or was given with
   `--image`, run as the service's account, in production mode, open to
   unauthenticated requests, because the service checks tokens itself.
-  No instance when idle and one at most, with 1 vCPU and 512 MiB, paid
-  for only during requests, 80 requests at a time and 60 seconds for
-  each. It gets these settings, each in the variable the description
-  gives for it: `databaseUrl`, the login's address; `publicAddress`,
-  the address; `trustedIssuers`, a JSON list of one `TrustedIssuer` of
-  jwt-tenant-auth's contract, with the issuer, its keys' address and
-  the namespace; and, only while the admin UI is on, `signInApp`, a
-  JSON object of `issuer`, the same string as there, and `clientId`,
-  the admin UI's app's. It gets no port setting, so the service
-  answers HTTP/1.1 on the port Cloud Run gives it, and a client that
-  needs HTTP/2, such as native gRPC, can't call it. The login's
-  address is read from Secret Manager and the others are plain values.
-  With a custom domain, a Cloud Run domain mapping too.
+  No revision has an address of its own. No instance when idle and one
+  at most, with 1 vCPU and 512 MiB, paid for only during requests, 80
+  requests at a time and 60 seconds for each. It gets these settings,
+  each in the variable the description gives for it: `databaseUrl`,
+  the login's address; `publicAddress`, the address; `trustedIssuers`,
+  a JSON list of one `TrustedIssuer` of jwt-tenant-auth's contract,
+  with the issuer, its keys' address and the namespace; only while
+  there is a script key or the service is the membership service,
+  `fixedCallerIssuers`, as Google Cloud: the script keys says; and,
+  only while the admin UI is on, `signInApp`, a JSON object of
+  `issuer`, the same string as there, and `clientId`, the admin pages'
+  app's. It gets no port setting, so the service answers HTTP/1.1 on
+  the port Cloud Run gives it, and a client that needs HTTP/2, such as
+  native gRPC, can't call it. The login's address is read from Secret
+  Manager and the others are plain values. With a custom domain, a
+  Cloud Run domain mapping too.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `Google Cloud: the script keys`: in the setting
+  `fixedCallerIssuers`, a JSON list of one `FixedCallerIssuer` of
+  jwt-tenant-auth's contract for each key in the config, and nothing
+  for a service with none. Its `issuer` is
+  `https://script-keys.invalid/<name>`, an address that can't exist,
+  from the key's name. Its `publicKey` is the public half. Its
+  `caller` has the key's `user-id`, its one tenant, its `roles`, and
+  as `scopes` the service's read scope, its write scope with
+  `read-and-write`, and its admin scope, without which only `CHAT` and
+  the roles marked for chat would count. `lastDay` is `last-day`. A
+  token lasts 60 seconds at most. None of it is a secret. A changed
+  list starts a new revision. A key that was taken out works until
+  that revision has taken over and the one before it gets no more
+  requests, which stdout gives the time of. The run fails with code
+  `5` if that can't be read. When a run that would take a key out ends
+  before its revision has taken over, stderr says that the key still
+  works, and that closing the service in Google Cloud ends it at once.
+  A request that was already running then may still finish, within its
+  60 seconds.
+  @spec(framework-runtime:requirements.deploy.script-keys)
 - `Google Cloud: closing the service`: the Cloud Run service is set to
   take no traffic from the internet, and the run ends with code `5`,
   when a check finds a way in for a stranger. `apply` does so when
@@ -1120,57 +1541,61 @@ after the first run, as code `3` says.
   or the read-back of Auth0 finds a grant, Action, Rule or Hook that
   is neither the setup's nor in `auth0.known-items`, an app the setup
   made, which a named client never counts as, with a return address,
-  web origin or grant type that Writes doesn't give it, a default
-  permission for third-party apps, or a named client's access that it
-  has seen in this run and can't take away. A grant of an app that
-  registered itself, such a default permission, or an enabled Rule, an
-  enabled Hook or an Action bound to `post-login` or
-  `credentials-exchange` that is neither the setup's nor in
-  `auth0.known-items`, closes the service in step 3 already. The run
-  then ends with code `5`, whatever else step 3 would refuse with code
-  `2` or `3`, so that no other refusal can leave the service open.
-  Only a changed `service.name`, `google.project`, `neon.organization`
-  or `auth0.domain` is refused before that, since the setup would be
-  looking in the wrong accounts. In step 3 an Action counts as the
-  setup's if `state-dir` records it or it has the name the setup gives
-  its own, and the read-back judges it in full. All this comes before
-  a setting is turned on for a preview and, with `--adopt`, before the
-  question. Step 4 doesn't run then, and stderr says so: that access
-  this run was to take away may still be in Auth0, that the next
-  `apply` that gets to step 4 takes it away before the service can
-  open, and that an option such as `--remake` or `--accept-client` has
-  to be given again. `confirm-sign-in` does so when it writes the
-  failed sign-in record. If it can't, for want of a token or
-  otherwise, it says plainly that the service is open to a stranger
-  and that the owner has to close it. A closed service is opened by an
-  `apply`, for the checks that call it, once every other check has
-  passed, or by `confirm-sign-in`, as below. It is closed again before
-  the run ends if any check fails. While the failed sign-in record is
-  newer than the sign-in record, `apply` doesn't open the service,
-  closes it if it is open, makes no call to it, says why and ends with
-  code `5`. Only `confirm-sign-in` opens it then, and only while such
-  a record stands. It first closes the service if it is open, and the
-  sign-ins up to the second login's token are checked with it closed.
-  Once the service's own token check has given `unauthenticated` for
-  that token, and it holds no claim in the namespace, it opens the
-  service for the admin page, or, with the admin UI off, once the
-  whole check has passed. If every part passes, the service stays
-  open, with no `apply` in between, and stdout says that the check
-  from outside hasn't called it since it was closed and that the owner
-  should run `apply`. That holds only if the standing record says that
-  the service was open. Otherwise something other than a sign-in may
-  have closed it, which only the check from outside can clear. Then a
-  `confirm-sign-in` that passes closes the service again before it
-  ends, or with the admin UI off never opens it, writes the sign-in
-  record, and says in stdout that an `apply` now opens the service.
-  With the admin UI off the record is written before the service is
-  opened, so if the opening fails, the run ends with code `5` and says
-  that an `apply` opens it. If any part fails or can't run, or the
-  owner stops the command with Ctrl+C or ends the input at a prompt,
-  it closes the service again before it ends. If it can't, it says
-  plainly that the service is open and that the owner has to close it,
-  and ends with code `5`. If the command is killed while the service
-  is open, the record still stands, so the next `apply` or
+  web origin or grant type that Writes doesn't give it, though a
+  return address of the chat and script app that this config doesn't
+  list is only shown in stdout if some config could list it, and one
+  of the admin pages' app that a run left behind only fails the run,
+  as Auth0: what services share says, a default permission for
+  third-party apps, or a named client's access that it has seen in
+  this run and can't take away, or the running service trusts an
+  issuer or a key beyond those that the keys the service takes allows.
+  A grant of an app that registered itself, such a default permission,
+  or an enabled Rule, an enabled Hook or an Action bound to
+  `post-login` or `credentials-exchange` that is neither the setup's
+  nor in `auth0.known-items`, closes the service in step 3 already.
+  The run then ends with code `5`, whatever else step 3 would refuse
+  with code `2` or `3`, so that no other refusal can leave the service
+  open. Only a changed `service.name`, `google.project`,
+  `neon.organization` or `auth0.domain` is refused before that, since
+  the setup would be looking in the wrong accounts. In step 3 an
+  Action counts as the setup's if `state-dir` records it or it has the
+  name the setup gives its own, and the read-back judges it in full.
+  All this comes before a setting is turned on for a preview and, with
+  `--adopt`, before the question. Step 4 doesn't run then, and stderr
+  says so: that access this run was to take away may still be in
+  Auth0, that the next `apply` that gets to step 4 takes it away
+  before the service can open, and that an option such as `--remake`
+  or `--accept-client` has to be given again. `confirm-sign-in` does
+  so when it writes the failed sign-in record. If it can't, for want
+  of a token or otherwise, it says plainly that the service is open to
+  a stranger and that the owner has to close it. A closed service is
+  opened by an `apply`, for the checks that call it, once every other
+  check has passed, or by `confirm-sign-in`, as below. It is closed
+  again before the run ends if any check fails. While the failed
+  sign-in record is newer than the sign-in record, `apply` doesn't
+  open the service, closes it if it is open, makes no call to it, says
+  why and ends with code `5`. Only `confirm-sign-in` opens it then,
+  and only while such a record stands. It first closes the service if
+  it is open, and the sign-ins up to the second login are checked with
+  it closed. Once the second login has passed, as the sign-in check
+  says, it opens the service for the admin page, or, with the admin UI
+  off, once the whole check has passed. If every part passes, the
+  service stays open, with no `apply` in between, and stdout says that
+  the check from outside hasn't called it since it was closed and that
+  the owner should run `apply`. That holds only if the standing record
+  says that the service was open. Otherwise something other than a
+  sign-in may have closed it, which only the check from outside can
+  clear. Then a `confirm-sign-in` that passes closes the service again
+  before it ends, or with the admin UI off never opens it, writes the
+  sign-in record, and says in stdout that an `apply` now opens the
+  service. With the admin UI off the record is written before the
+  service is opened, so if the opening fails, the run ends with code
+  `5` and says that an `apply` opens it. If any part fails or can't
+  run, or the owner stops the command with Ctrl+C or ends the input at
+  a prompt, it closes the service again before it ends. If it can't,
+  it says plainly that the service is open and that the owner has to
+  close it, and ends with code `5`. If the command is killed while the
+  service is open, the record still stands, so the next `apply` or
   `confirm-sign-in` closes it. If `confirm-sign-in` finds the service
   closed and no such record, an `apply` found a way in or never
   finished, and `confirm-sign-in` doesn't open it. A service that
@@ -1208,107 +1633,134 @@ after the first run, as code `3` says.
 - `Google Cloud: APIs`: turns on the ones it needs in the project,
   and turns none off.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
-- `the check from outside`: on every `apply`. The script's credential
-  gets a token. The service's own token check finds in it
-  `script.user-id`, `owner.household-id` as the default tenant and the
-  role `SCRIPT` alone, and a call made with it is let in. A call is
-  `GET /`, which runs no operation and needs no role, scope or
-  surface: `404` with no body is let in, `401` is refused, and
-  anything else fails the check. The `404` counts only if the call
-  with no token gets its `401` in the same run. Each of these is
-  refused: a call with no token, a call with a token for another API,
-  an app with no grant asking for a token, the script's app asking for
-  a scope it wasn't granted (the write scope, or with `read-and-write`
-  one the API doesn't have), and registering a client. A scope counts
-  as refused when Auth0 gives no token, or one without that scope, and
-  any token it gives holds no scope beyond the app's grant, or the
-  check fails. The app with no grant is the setup's own Management API
-  app (`AUTH0_CLIENT_ID`). Its refusal counts only if that app's
-  credential got the setup's Management API token from Auth0 in the
-  same run, or the check couldn't run. The setup never makes a grant
-  on a service's API for that app. A token Auth0 gives it for the
-  service is a stranger let in, and is sent nowhere. The call with a
-  token for another API is made when `state-dir` holds no pass of it
-  for this service's issuer, audience and token-check hash, when
-  `apply` is run with `--check-other-api`, or with `--image`, since
-  the setup can't see what is in that image. Every other refusal is
-  tried on every `apply`. For that call alone it makes a temporary app
-  and API in Auth0. The token-check hash is one SHA-256 over npm's
-  records of what it installed that the image is made from, and every
-  file of jwt-tenant-auth and service-surfaces-host as they go into
-  the image, each by its path and content, sorted by path. A pass is
-  recorded in `state-dir` with its date, the issuer, the audience and
-  that hash, though not with `--image`. A call that failed or couldn't
-  run records nothing. The setup sends the service no token but the
-  script's and the temporary app's. It deletes everything the check
-  made, a registered client too, however the check ends. The `401` to
-  the call with no token has a body of 1 KiB at most, or the check
-  fails. It uses at most four of the 1,000 machine tokens a month of
-  Auth0's free plan. A check that can't run, as when those are used
-  up, has failed. stdout ends the check with one line for each of
-  these callers, saying what they got and how that is known: the
-  owner, the script, a stranger who signs up, one who uses a social
-  account, one whose account gives the owner's email address, one who
-  registers a client, one whose client shows a description the owner
-  didn't name, another app in the Auth0 tenant, another Google
+- `the check from outside`: on every `apply`. A call is `GET /`, which
+  runs no operation and needs no role, scope or surface: `404` with no
+  body is let in, `401` is refused, and anything else fails the check.
+  Each of these is refused: a call with no token; a call with a token
+  for another API; for each script key, and on the membership service
+  for the Action's key, a call with a token that carries that key's
+  issuer name, this audience and good times, but is signed with a key
+  the setup makes for this check and forgets; an app with no grant
+  asking for a token; and registering a client. Such a token goes out
+  as `signToken` of script-key-tokens' contract would make it. One
+  that is let in is a way in for a stranger. The app with no grant is
+  the setup's own Management API app (`AUTH0_CLIENT_ID`). Its refusal
+  counts only if that app's credential got the setup's Management API
+  token from Auth0 in the same run, or the check couldn't run. The
+  setup never makes a grant on a service's API for that app. A token
+  Auth0 gives it for the service is a stranger let in, and is sent
+  nowhere. The call with a token for another API is made when
+  `state-dir` holds no pass of it for this service's issuer, audience
+  and token-check hash, when `apply` is run with `--check-other-api`,
+  or with `--image`, since the setup can't see what is in that image.
+  Every other refusal is tried on every `apply`. For that call alone
+  it makes a temporary app and API in Auth0. The token-check hash is
+  one SHA-256 over npm's records of what it installed that the image
+  is made from, and every file of jwt-tenant-auth and
+  service-surfaces-host as they go into the image, each by its path
+  and content, sorted by path. A pass is recorded in `state-dir` with
+  its date, the issuer, the audience and that hash, though not with
+  `--image`. A call that failed or couldn't run records nothing.
+  `apply` has no token the service should let in, since it holds
+  neither a person's sign-in nor a script's key. So it can't show that
+  anybody gets in: `confirm-sign-in` shows it for the owner, and a
+  script's own first call for its key. stdout says so. The setup
+  deletes everything the check made, a registered client too, however
+  the check ends. The `401` to the call with no token has a body of 1
+  KiB at most, or the check fails. It uses at most two of the 1,000
+  machine tokens a month of Auth0's free plan. A check that can't run,
+  as when those are used up, has failed. stdout ends the check with
+  one line for each of these callers, saying what they got and how
+  that is known: the owner, a token in the name of each script key
+  that another key signed, a stranger who signs up, one who uses a
+  social account, one whose account gives the owner's email address,
+  one who registers a client, one whose client shows a description the
+  owner didn't name, another app in the Auth0 tenant, another Google
   account, and a password account made with the owner's email address.
-  The script, the app with no grant and the registering are tried in
-  this run. The token for another API is tried in this run, or stdout
-  says that it wasn't, gives the date it last passed, and names
-  `--check-other-api`. A run that skips it for a recorded pass hasn't
-  failed. The owner and the other Google account are as
-  `confirm-sign-in` last found them, or not tried yet. The rest follow
-  from the settings read back, and stdout says that they weren't
-  tried. For a client nobody named that is on purpose, because Auth0
-  also refuses an address it can't read, so a refusal would prove
-  nothing. While a custom domain isn't ready, the calls go to the
-  run.app address, and after that to the domain.
+  The tokens in a script key's name, the app with no grant and the
+  registering are tried in this run. The token for another API is
+  tried in this run, or stdout says that it wasn't, gives the date it
+  last passed, and names `--check-other-api`. A run that skips it for
+  a recorded pass hasn't failed. The owner and the other Google
+  account are as `confirm-sign-in` last found them, or not tried yet.
+  The rest follow from the settings read back, and stdout says that
+  they weren't tried. For a client nobody named that is on purpose,
+  because Auth0 also refuses an address it can't read, so a refusal
+  would prove nothing. While a custom domain isn't ready, the calls go
+  to the run.app address, and after that to the domain.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
   @spec(framework-runtime:requirements.deploy.connects-by-address)
-- `the sign-in check`: by `confirm-sign-in`. The service's own token
-  check finds in the owner's first token and in the refreshed one
-  `owner.user-id`, `owner.household-id` as the default tenant and the
-  role `CHAT` alone, for this audience. While the admin UI is on, the
-  stub has already been told its app and the roles by then, so this
-  also shows that they don't reach the owner's app. If Auth0 denies
-  the owner's sign-in or the refresh, as the stub makes it do while
-  the owner's Auth0 user has a linked identity, the check fails, and
+  @spec(framework-runtime:requirements.deploy.script-keys)
+- `the sign-in check`: by `confirm-sign-in`. For any service but the
+  membership service, the owner signs in through the chat and script
+  app at the scripts' address, asking for the read, write and admin
+  scopes and for a refresh token, and the setup renews once. The
+  service's own token check has to find in both tokens the same user
+  and default tenant, those of `owner.user-id` and
+  `owner.household-id` if the config has them, every role the
+  description names and no other, and all three scopes, for this
+  audience. The setup calls the service once with the first token, as
+  the check from outside calls it, and it has to be let in, unless the
+  service is closed, when stdout says that this wasn't tried. If Auth0
+  denies the owner's sign-in or the renewal, the check fails, and
   stderr gives the reason Auth0 returned, for a sign-in only from an
   answer whose `state` matches, with control characters removed and
-  cut to 300 characters. For the second login's token the check gives
-  `unauthenticated`, and the token holds no claim whose name starts
-  with the namespace. A second login that is the owner's, or that gets
-  no token, fails the check. Both sign in with Google. While the admin
-  UI is on, the setup opens the service if a failed sign-in record
-  kept it closed. Whoever signed in second then opens the admin page
-  in the same browser window and signs in there, and the owner picks
-  whether the page refused them or let them in. If they were let in,
-  the setup writes the failed sign-in record and closes the service.
-  Then the owner closes every private window, opens the admin page in
-  a new one, signs in there as themselves and picks whether the page
-  offers the service's operations, one that `CHAT` may not run among
-  them if the service has such a one. No other check sees the roles in
-  that app's token. It is a new private window because the page offers
-  whoever it refuses no way to sign out, so the first window would
-  sign the second login in again. Last, in that private window, the
-  owner presses sign out on the page and then sign in, and picks that
-  signing out worked only if all of this happened: the tab came back
-  to the admin page by itself; the page said they are signed out, and
-  not that they may still be known in this browser; and signing in
-  then stopped at Auth0's sign-in page, the one that offers Google,
-  without going on to Google or back to the admin page. An error page
-  of Auth0's counts as none of these. Otherwise the owner picks that
-  it didn't, which means Auth0 refused the way back or still remembers
-  the browser, and stderr says so. It fails the check and leaves the
-  stub unproven, but closes only a service this check opened, and
-  writes no failed sign-in record. After signing out worked, the owner
-  goes on to Google from there and picks whether Google showed the
-  account to choose or went straight on. Nothing more is needed of the
-  owner there. If it went straight on, stdout says that Google doesn't
-  ask which account to use, so someone who picked the wrong one may
-  not get to pick again. That doesn't fail the check, since it lets
-  nobody in. When the check ends, the setup says that the first window
-  still holds the second login's Auth0 session, and that opening
+  cut to 300 characters. Until the owner has let themselves into the
+  service as an admin, Auth0 shows them a page that asks for an invite
+  code and the setup gets no answer. So while it waits, the owner can
+  pick that such a page came. The check then fails, and stderr says to
+  let themselves in in the membership service, which has listed the
+  service since that try, and to run this again. The setup waits 10
+  minutes for a sign-in, and the check fails if none has come by then.
+  Then somebody tries with a second Google account, in a private
+  window. The setup says beforehand that it has to be one the owner
+  has let into nothing, and to type no code. It passes when Auth0
+  answers `access_denied` in an answer whose `state` matches, when the
+  owner picks that a page asked for an invite code, or said the
+  address has to be verified, and offered no way on without a code, or
+  when a token comes for which the check gives `unauthenticated` and
+  that holds no claim whose name starts with the namespace. A page
+  that can be skipped is no result: the person goes on, and what comes
+  back is judged. An answer that has reached the setup by the time the
+  owner picks is judged in place of the pick. stdout gives the reason
+  Auth0 returned, treated as the owner's is. If it is the Action's try
+  again text, that is no result and the sign-in is tried again. Any
+  other token is a way in for a stranger, also when the account turns
+  out to be someone the owner has let in, which the setup can't tell.
+  A second login that is the owner's fails the check. For the
+  membership service none of this is done, since no token for it may
+  come through that app. There the admin page's steps are the whole
+  check. While the admin UI is on, the setup opens the service if a
+  failed sign-in record kept it closed. Whoever signed in second then
+  opens the admin page in the same browser window and signs in there,
+  and the owner picks whether the page refused them or let them in. If
+  they were let in, the setup writes the failed sign-in record and
+  closes the service. Then the owner closes every private window,
+  opens the admin page in a new one, signs in there as themselves and
+  picks whether the page offers the service's operations, one that
+  needs the admin scope among them if the service has such a one. No
+  other check sees the roles in that app's token. It is a new private
+  window because the page offers whoever it refuses no way to sign
+  out, so the first window would sign the second login in again. Last,
+  in that private window, the owner presses sign out on the page and
+  then sign in, and picks that signing out worked only if all of this
+  happened: the tab came back to the admin page by itself; the page
+  said they are signed out, and not that they may still be known in
+  this browser; and signing in then stopped at Auth0's sign-in page,
+  the one that offers Google, without going on to Google or back to
+  the admin page. An error page of Auth0's counts as none of these.
+  Otherwise the owner picks that it didn't, which means Auth0 refused
+  the way back or still remembers the browser, and stderr says so. It
+  fails the check and leaves sign-in unproven, but closes only a
+  service this check opened, and writes no failed sign-in record.
+  After signing out worked, the owner goes on to Google from there and
+  picks whether Google showed the account to choose or went straight
+  on. Nothing more is needed of the owner there. If it went straight
+  on, stdout says that Google doesn't ask which account to use, so
+  someone who picked the wrong one may not get to pick again. That
+  doesn't fail the check, since it lets nobody in. When the check
+  ends, the setup says that the first window still holds the second
+  login's Auth0 session, and that opening
   `https://<auth0.domain>/v2/logout` there ends it. The owner picks
   each answer from a list, with the arrow keys or a number and then
   Enter. The first choice in each list is never a result: it says that
@@ -1322,24 +1774,25 @@ after the first run, as code `3` says.
   Windows, in a private window for the second sign-in and the admin
   page. The owner's admin page opens only once they have picked that
   every private window is closed. The browser gets none of the
-  credentials under Environment. The admin UI's app returns only to
+  credentials under Environment. The admin pages' app returns only to
   the page, so the setup never receives its token: for that app the
   service's own token check is the one answering the page, and what
   the owner picks is its result. It listens on `127.0.0.1` only, and
   only while it waits for a sign-in, and fails if it can't have port
   8976. Each sign-in has a fresh `state`, which it checks. If the
   owner's first token has another subject than the owner's Auth0 user,
-  the check fails, and stderr gives both Google account numbers and
-  says that the config may name someone else's account. Before the
-  first sign-in it tries `GOOGLE_OAUTH_ACCESS_TOKEN` by reading the
-  Cloud Run service, and says so if it couldn't close it. The second
-  login asks for no refresh token. The owner's latest refresh token is
-  revoked when the check ends, however it ends. If that fails, it says
-  so and where in Auth0 to do it. Before the first sign-in it tells
-  the owner that, if Auth0's Refresh Token Revocation Deletes Grant
-  setting is on, this also ends their other refresh tokens for the
-  same app and audience, such as a working chat sign-in.
+  which the setup reads from the Action's settings, the check fails,
+  and stderr gives both Google account numbers and says that the
+  membership service's config may name someone else's account. For a
+  service with a way to sign in besides Google, the owner still uses
+  Google here. Before the first sign-in it tries
+  `GOOGLE_OAUTH_ACCESS_TOKEN` by reading the Cloud Run service, and
+  says so if it couldn't close it. The second login asks for no
+  refresh token. The owner's latest refresh token is revoked when the
+  check ends, however it ends. If that fails, it says so and where in
+  Auth0 to do it.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
+  @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
 - `the client check`: by `confirm-client`. It first reads the client,
   its settings, its grant and, for a client that may return to a
   loopback address, whether Auth0 is set to ask for the confirmation.
@@ -1399,30 +1852,38 @@ after the first run, as code `3` says.
   `createTokenCheck`, the run ends with code `2`. It gets the
   audience, the issuer, the namespace and the keys at
   `https://<auth0.domain>/.well-known/jwks.json` from the setup, never
-  from the description, and no `Tenant-Id` header. `createTokenCheck`
-  is first run on these before step 4 of `apply`, and settings it
-  refuses end the run with code `2`. It finds a caller only when its
-  result is `ok`. It runs in a child process that gets one access
-  token, through standard input, and never a refresh token, a secret
-  or a variable under Environment, and that ends with the check.
-  Decoding a token never replaces the token check. For the script's
-  token and both of the owner's, after the check finds the caller, the
-  setup decodes the token and sees that the household is marked as the
-  default tenant, and that the claims in the namespace are the three
-  of the stub's contract, with the expected values, and no others. The
-  second login's token, received straight from Auth0 in this run, must
-  give `unauthenticated` from the check. The setup also decodes it and
-  sees that its issuer is the tenant's, its audience includes the
-  service's, it hasn't expired, its subject isn't
-  the owner's Auth0 user, and no claim's name starts with the
-  namespace. If the keys can't be fetched, it tries again, and if they
-  still can't the check couldn't run. A token, an authorization code
-  or a PKCE verifier is only ever held in memory: it is in no file,
-  argument, environment variable, OpenTofu value or output.
+  from the description, and no `Tenant-Id` header. It also gets the
+  fixed callers that this run gives the service, script keys included.
+  `createTokenCheck` is first run on these before step 4 of `apply`,
+  and settings it refuses end the run with code `2`. It finds a caller
+  only when its result is `ok`. It runs in a child process that gets
+  one access token, through standard input, and never a refresh token,
+  a secret or a variable under Environment, and that ends with the
+  check. Decoding a token never replaces the token check. For both of
+  the owner's tokens, after the check finds the caller, the setup
+  decodes the token and sees that one tenant is marked as the default,
+  and that the claims in the namespace are those of the membership
+  Action's contract: the user, the tenants and the roles, and the
+  tenants' names if there are any, and no others. The second login's
+  token, received straight from Auth0 in this run, must give
+  `unauthenticated` from the check. The setup also decodes it and sees
+  that its issuer is the tenant's, its audience includes the
+  service's, it hasn't expired, its subject isn't the owner's Auth0
+  user, and no claim's name starts with the namespace. If the keys
+  can't be fetched, it tries again, and if they still can't the check
+  couldn't run. A token, an authorization code or a PKCE verifier is
+  only ever held in memory: it is in no file, argument, environment
+  variable, OpenTofu value or output.
   @spec(framework-runtime:requirements.deploy.only-intended-callers)
 - `nothing else`: no change to the service's code, schema or
   migrations, and nothing written to any repo.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `SQL that people write`: nothing yet. The setup makes no login,
+  limit or setting for a service that lets people write SQL of their
+  own. Such a service asks for a setting the setup doesn't know, so
+  its run ends with code `2`.
+  @spec(partly: "framework-runtime:requirements.sql.reads-only-own-data")
+  @spec(partly: "framework-runtime:requirements.sql.stays-within-limits")
 
 ## Exit codes
 
@@ -1438,10 +1899,10 @@ client this service has an accepted description of, and
 
 | Code | Meaning | Serves |
 | --- | --- | --- |
-| `0` | `init`: the file was written. `apply`: the service is online and every check passed. The stub may still be unproven, which stdout says, and then `confirm-sign-in` is the next step, and so may a named client, with `confirm-client`. A named client that must be accepted may be without access, which stdout says near its top. `confirm-client`: the client is proven, or was already, and then nobody is asked anything. `confirm-sign-in`: every part passed, or the stub was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare both `CHAT` and `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a client is named and `service.is-membership-service` isn't there. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting or a plan isn't as it has to be; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; the run would add more than 5 US dollars a month to the bill, as What a run costs says, and the owner didn't type `yes`; the Auth0 tenant would go past its free plan's 5 Actions, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back, the image repository all services share aside; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
-| `4` | A migration failed, a schema the description names isn't there after the migrations, the database takes too few connections, as Reads says, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, the owner's app or the admin UI's app has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its app, its grant or what the stub was told of them is still there, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, a stub Action isn't exactly as installed, or any of these can't be read. From the database: the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service's account has a role or access that Reads says it can't have, the service runs as another account, the image repository's access list has a member, or the login's address isn't the direct one. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
+| `0` | `init`: the file was written. `apply`: the service is online and every check passed. `add-script-key`: the entry was written. Sign-in may still be unproven, which stdout says, and then `confirm-sign-in` is the next step, and so may a named client, with `confirm-client`. A named client that must be accepted may be without access, which stdout says near its top. `confirm-client`: the client is proven, or was already, and then nobody is asked anything. `confirm-sign-in`: every part passed, or sign-in was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare `CHAT`, or, for the membership service, `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a script's key can't be used, as Reads says. For `add-script-key`, also that the name is there already and `--replace` isn't given, or the other way round, or that another option was given with it. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a plan, the mail provider or what protects passwords isn't as it has to be; the membership Action or its secret isn't there and this isn't the membership service, or its settings can't be read, unless the membership service's run is given `--adopt`; a service offers a password while the Action isn't set to send messages; `service.is-membership-service` differs from the first run's, or says `true` while the Action names another service; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; the run would add more than 5 US dollars a month to the bill, as What a run costs says, and the owner didn't type `yes`; the Auth0 tenant would go past its free plan's 5 Actions and forms together, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back, what all services share aside; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
+| `4` | A migration failed, a schema or a shared table the description names isn't there after the migrations, the database takes too few connections, as Reads says, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, one of the two shared apps has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its grant, its page's return address or its part of the Action's entry is still there, a shared app is on a connection that no service offers, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client's grant had the admin scope, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, the membership Action, its settings, its form or its flows aren't exactly as installed, a part of what services share that isn't this run's changed meanwhile, some of a stub is left after a move, or any of these can't be read. From the database: the schema of the runtime's tables or of the history has another owner, one of the runtime's tables is in a schema of the service's too, the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service trusts an issuer or a key it shouldn't, which also closes the service, or not one it should, it can't be read when the revision before stopped getting requests, the service's account has a role or access that Reads says it can't have, the service runs as another account, the image repository's access list has a member, or the login's address isn't the direct one. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |

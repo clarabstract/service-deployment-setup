@@ -8,14 +8,19 @@ import type {
   ServiceDefinition,
   Surface,
 } from 'graphql-command-runner';
-import type { FailureLogger, TrustedIssuer } from 'jwt-tenant-auth';
+import type {
+  FailureLogger,
+  FixedCallerIssuer,
+  TrustedIssuer,
+} from 'jwt-tenant-auth';
 
 /**
  * What handlers and start files need from graphql-command-runner,
  * unchanged, so that a service depends on this package alone and its
  * `BadInputError` is the class the runner it is started with knows.
- * `IDEMPOTENCY_KEY_TABLE_SQL` is for whatever creates the runtime's
- * own table, since the service's own migrations leave it out.
+ * `IDEMPOTENCY_KEY_TABLE_SQL` and `OPERATION_RUN_TABLE_SQL` are for
+ * whatever creates the runtime's own tables, since the service's own
+ * migrations leave them out.
  *
  * Only passes them on: what each one does is in
  * graphql-command-runner's contract. The last two classes are ones
@@ -27,6 +32,7 @@ export {
   BadInputError,
   newId,
   IDEMPOTENCY_KEY_TABLE_SQL,
+  OPERATION_RUN_TABLE_SQL,
   ServiceDefinitionError,
   StartupCheckError,
   type Handler,
@@ -72,11 +78,29 @@ export interface HostedServiceDefinition extends ServiceDefinition {
   readonly adminUi?: boolean;
   /**
    * The names of the schemas that handlers' unqualified names resolve
-   * in, handed to the runner as given. Only the runner checks them,
-   * so a list it can't use stops `startService` with a
-   * `ServiceDefinitionError` that lists `schemas_invalid`, and
-   * `describeDeployment` gives it back unchecked. Default:
-   * `['public']`.
+   * in. Default: `['public']`.
+   *
+   * The host hands them to the runner in this order, with
+   * `service_runtime` added at the end. That schema is for the
+   * runtime's own tables, `idempotency_key` and `operation_run`. A
+   * list that names it is refused, and so is one that names
+   * `record_history`, pg-record-history's own. Names are compared
+   * exactly, case included, as they are used. An empty list is
+   * refused too, and so is a value that isn't a list: with the
+   * runtime's schema added, the runner could take either, and the
+   * service's names would resolve in the runtime's schema alone.
+   *
+   * As pg-tenant-guard's `TenantScope` says, a schema that doesn't
+   * exist is skipped. The first schema that has a table of a name is
+   * the one used. So where one of the service's own schemas has the
+   * runtime's tables, as in a test database, those are used. A table
+   * of the service's own by one of those names stops the service
+   * wherever the runner needs its own, as `StartupCheckError` says.
+   *
+   * Only the runner checks the rest, so a list it can't use stops
+   * `startService` with a `ServiceDefinitionError` that lists
+   * `schemas_invalid`, and `describeDeployment` gives it back
+   * unchecked.
    */
   readonly schemas?: readonly string[];
   /**
@@ -115,6 +139,12 @@ export interface ServiceSettings {
    * `postgresql://` URL, which mean the same, with the service's own
    * login, one that owns no tables. One pool of at most 10
    * connections to it runs the startup check and every operation.
+   *
+   * Each service has a database of its own. Two services must never
+   * share one, since they would share the runtime's tables: each
+   * other's remembered results, and one record of who ran what
+   * that can't be told apart afterwards. Nothing here can tell, so
+   * whoever sets the address sees to that.
    *
    * It has to reach Postgres itself and not a connection pooler such
    * as PgBouncer. Nothing here can tell the two apart, so whoever
@@ -172,6 +202,20 @@ export interface ServiceSettings {
    * or longer issuers than that are refused.
    */
   readonly trustedIssuers: readonly TrustedIssuer[];
+  /**
+   * The issuers whose every token counts as one fixed caller, such as
+   * a script that runs with nobody present, under the rules of
+   * jwt-tenant-auth's `TokenCheckSettings`. They are handed to the
+   * token check unchanged. Who such a caller is, with which tenant,
+   * roles and scopes, comes from here alone. Default: none, and an
+   * empty list is the same.
+   *
+   * An entry the token check refuses stops the service, one with a
+   * member it doesn't know included. One whose `lastDay` has passed
+   * doesn't: the service starts, and only that issuer's tokens are
+   * refused.
+   */
+  readonly fixedCallerIssuers?: readonly FixedCallerIssuer[];
   /**
    * The app at one of the `trustedIssuers` that the admin UI's page
    * signs people in with, under the rules of admin-ui-surface's
@@ -257,6 +301,7 @@ export interface ServiceSettings {
  * | `DATABASE_URL` | `databaseUrl` | as is |
  * | `PUBLIC_ADDRESS` | `publicAddress` | as is |
  * | `TRUSTED_ISSUERS` | `trustedIssuers` | a JSON list |
+ * | `FIXED_CALLER_ISSUERS` | `fixedCallerIssuers` | a JSON list |
  * | `HTTP1_PORT` | `http1Port` | digits |
  * | `HTTP2_PORT` | `http2Port` | digits |
  * | `MAX_REQUEST_BODY_BYTES` | `maxRequestBodyBytes` | digits |
@@ -320,6 +365,30 @@ export interface SettingDescription {
 }
 
 /**
+ * A table that every tenant reads, and who may change it, from its
+ * entity spec's `written-by`. The three lists are those of
+ * pg-tenant-guard's `SharedTable`, and `nobody` in the spec is an
+ * empty list. The service's login needs the right to insert, update
+ * or delete only where the list isn't empty.
+ *
+ * Unlike a `SharedTable` it names no schema, because only the
+ * database can tell. The table is in the first of the description's
+ * `schemas` that has one of its name. So whoever makes a
+ * `SharedTable` of this adds the `schema`, which would otherwise be
+ * `public`.
+ */
+export interface SharedTableDescription {
+  /** The table's exact name: the entity's key in snake_case. */
+  readonly name: string;
+  /** The roles that may add rows, or any caller of any tenant. */
+  readonly insert: readonly string[] | 'everyone';
+  /** The roles that may change rows. */
+  readonly update: readonly string[];
+  /** The roles that may remove rows. */
+  readonly delete: readonly string[];
+}
+
+/**
  * What a deployment setup needs to know of a service. All of it is
  * plain JSON, so it can be printed by one process and read by
  * another. It holds no setting's value.
@@ -327,10 +396,16 @@ export interface SettingDescription {
 export interface DeploymentDescription {
   /** The service's `name`, such as `media-wishlist`. */
   readonly name: string;
-  /** The service's scopes, as the runner names them. */
+  /**
+   * The service's scopes, as the runner names them. `admin` decides
+   * which of a caller's roles count. It is for whatever sets up
+   * sign-in and the callers of `fixedCallerIssuers`, and is never
+   * shown to a chat client.
+   */
   readonly scopes: {
     readonly read: string;
     readonly write: string;
+    readonly admin: string;
   };
   /** The values of the schema's `Role` enum, in order. */
   readonly roles: readonly {
@@ -353,31 +428,61 @@ export interface DeploymentDescription {
   readonly surfaces: readonly Surface[];
   /**
    * `null` when the service's admin UI is off, whether by its own
-   * switch or because GraphQL is off. Otherwise the setup makes the
-   * sign-in app that the setting `signInApp` names.
+   * switch or because GraphQL is off. Otherwise the setting
+   * `signInApp` names the app its page signs people in with, and the
+   * setup sees to it that there is one. The admin pages of several
+   * services may share one app, which then belongs to none of them.
    *
    * That app is a public one, with no secret. The setup lets it use
-   * the authorization code flow with PKCE and nothing else: no
-   * implicit or password grant, and no refresh token.
-   * As admin-ui-surface's `SignInDetails` says, the page asks for the
-   * service's audience and both of its `scopes`, and signs in only at
-   * an issuer whose authorization and token endpoints are on the
-   * issuer's own origin.
+   * the authorization code flow with PKCE and refresh tokens, and
+   * nothing else: no implicit or password grant. Its refresh tokens
+   * rotate: each is replaced when it is used, and using an old one
+   * later ends every token that came from the same sign-in. The page
+   * keeps its refresh token in memory only.
+   * As admin-ui-surface's `SignInDetails` says, the page always asks
+   * for the service's audience, all three of its `scopes`,
+   * `openid` and `offline_access`, and signs in only at an issuer
+   * whose endpoints are on the issuer's own origin.
    *
    * `signInReturnPath` is what follows the origin of `publicAddress`
-   * in the one address that app may send a person back to, for
-   * signing in and after signing out. Build it as
-   * `new URL(publicAddress).origin + signInReturnPath`, and allow no
-   * other address and no wildcard. For `https://wishlist.example.org`
-   * it is `https://wishlist.example.org/admin/`.
+   * in the one address of this service that the app may send a person
+   * back to, for signing in and after signing out. Build it as
+   * `new URL(publicAddress).origin + signInReturnPath`. The app
+   * allows that one address for each service that shares it, and no
+   * other and no wildcard. For `https://wishlist.example.org` it is
+   * `https://wishlist.example.org/admin/`.
    */
   readonly adminUi: { readonly signInReturnPath: '/admin/' } | null;
   /**
-   * The database schemas the service uses, or `['public']`: exactly
-   * the list, in the same order, that `startService` hands to the
-   * runner. They aren't checked here.
+   * The database schemas of the service's own, in its order, or
+   * `['public']`. Neither `runtimeSchema` nor `record_history` is
+   * ever one of them. They aren't checked further here.
    */
   readonly schemas: readonly string[];
+  /**
+   * The schema for the runtime's own tables, the same for every
+   * service. `startService` hands the runner `schemas` and then this
+   * one. Whoever makes the tables makes the schema too, and runs
+   * their SQL with `search_path` set to it alone. The service's
+   * login gets `USAGE` on the schema, on each table the rights the
+   * runner states, and nothing more there: never the rights a
+   * tenant table of the service's own gets.
+   *
+   * The service's own schemas come first. So a table of the runtime's
+   * that already sits in one of them stays the one used until it is
+   * moved here with its rows. The setup never leaves one there beside
+   * one here, since the service would go on using the old one and
+   * nothing would say so. It looks for that on every run, after the
+   * migrations, and stops when it finds both.
+   */
+  readonly runtimeSchema: 'service_runtime';
+  /**
+   * Each table that every tenant reads: one for each entity whose
+   * spec has `belongs-to: every-tenant`, in the order of
+   * `entitySpecs`. The rest of the service's tables without a
+   * `tenant_id` are read-only to it. Empty when there is none.
+   */
+  readonly sharedTables: readonly SharedTableDescription[];
   /**
    * The most database connections one copy of the service holds at
    * once, from its start to its stop: 10. So a setup can see to it
@@ -415,7 +520,9 @@ export interface DeploymentDescription {
  *   the definition has a problem that the runner's `describeService`
  *   finds.
  * @throws {ServiceConfigurationError} `surfaces`, `adminUi` or
- *   `connectService` breaks a rule `HostedServiceDefinition` gives.
+ *   `connectService` breaks a rule `HostedServiceDefinition` gives,
+ *   or `schemas` isn't a list, is empty, or names `service_runtime`
+ *   or `record_history`, and that problem's `name` is `schemas`.
  *
  * Doing something with the description, and running the service's
  * migrations, which it says nothing about, are the setup's.
@@ -499,11 +606,17 @@ export declare class ServiceConfigurationError extends Error {
  * @throws {ServiceConfigurationError} (by rejecting) A setting breaks
  *   a rule that `ServiceSettings` gives, such as no
  *   `databaseUrl` or no port, an issuer breaks a rule of the
- *   token check's, or `surfaces`, `adminUi` or `connectService`
- *   breaks a rule that `HostedServiceDefinition` gives. So does a
- *   production service whose admin UI is on and that has no
- *   `signInApp`. That problem's `name` is `signInApp`, and so it is
- *   in every mode for one that isn't an object. For one that breaks a
+ *   token check's, `surfaces`, `adminUi` or `connectService`
+ *   breaks a rule that `HostedServiceDefinition` gives, or `schemas`
+ *   isn't a list, is empty, or names `service_runtime` or
+ *   `record_history`, and that problem's `name` is `schemas`. For an
+ *   issuer the problem's `name` is the list the entry is in,
+ *   `trustedIssuers` or `fixedCallerIssuers`. It is
+ *   `fixedCallerIssuers` too for an `issuer` that is in both lists.
+ *   A production service whose admin UI is on and that has no
+ *   `signInApp` is refused too. That problem's `name` is
+ *   `signInApp`, and so it is in every mode for one that isn't an
+ *   object. For one that breaks a
  *   rule it is `signInApp.issuer` or `signInApp.clientId`. For
  *   sign-in details over 2048 bytes it is `signInApp`, and for a
  *   login discovery document over 2048 bytes, `trustedIssuers`,
@@ -599,6 +712,30 @@ export interface RequestFailureRecord {
  *   written in the form that "The form of a refusal" gives for the
  *   path.
  *
+ * The caller of a token from one of `fixedCallerIssuers` is a caller
+ * like any other. No surface is told which kind it has, and no
+ * answer, refusal or document of the service shows that there are
+ * such issuers. A token that names one of them and isn't signed by
+ * its key gets the same answer, message included, as a token that
+ * names an issuer the service doesn't trust. The token check gives
+ * both the same refusal, as jwt-tenant-auth's `TokenCheck` says.
+ * The host adds nothing that tells them apart: it never reads what
+ * a token says, and what it and the surfaces answer comes from the
+ * token check's result alone. How long an answer takes is no part
+ * of this: an issuer's name is no secret, and knowing that a key
+ * exists gives nothing without its private half.
+ *
+ * No surface gets the token check itself, or anything the request
+ * held in an `Authorization` header. Before the host hands a request
+ * on, it takes every such header off it, wherever Node keeps them,
+ * the raw list included. Where there was at least one it leaves a
+ * single `Authorization` header with an empty value, so that a
+ * refusal can still depend on whether one was sent. A surface tells
+ * that by the header being there, whatever its value, and never by
+ * the value. A request served without a token is left with none.
+ * The host keeps the token for that request's own tenant function
+ * alone, and lets go of it when the request ends.
+ *
  * The admin UI's page files and sign-in details are the one case
  * where a surface gets a request with none of the three. For a
  * request under "Served without a token" on the admin UI's paths, the
@@ -619,7 +756,9 @@ export interface RequestFailureRecord {
  * gives, and returns the caller there or a refusal. It is bound to
  * the request's own token, already checked. It never shows the token
  * or its claims, and once the request has ended it gives no caller.
- * A `Tenant-Id` header that names another tenant is bad input.
+ * A check that fails there is an internal error, logged as any other
+ * failed token check. A `Tenant-Id` header that names another tenant
+ * is bad input.
  *
  * **Which surface answers.** A request goes to a surface by its path:
  *
@@ -697,11 +836,14 @@ export interface RequestFailureRecord {
  * }
  * ```
  *
- * The servers are the trusted issuers, as written and in the
- * settings' order. The body sent is this JSON in UTF-8, in this
- * order, with no space between its parts. The MCP surface is given
- * the document's full address, at the public address, for its
- * challenges. Nothing in it ever comes from the request.
+ * The servers are the `trustedIssuers`, as written and in the
+ * settings' order, and never one of `fixedCallerIssuers`. The scopes
+ * are the read and the write scope. The admin scope is never among
+ * them, nor in anything else the host gives the MCP surface to show.
+ * The body sent is this JSON in UTF-8, in this order, with no space
+ * between its parts. The MCP surface is given the document's full
+ * address, at the public address, for its challenges. Nothing in it
+ * ever comes from the request.
  *
  * **Served without a token.** Only GET and HEAD of these, which the
  * host knows by itself. No surface can add to them:
@@ -730,9 +872,12 @@ export interface RequestFailureRecord {
  * one counter for each copy of the service, which counts every answer
  * that sends a page file without a token, `index.html` at any address
  * included. A browser that already has a file may be told instead
- * that it hasn't changed, which sends no file and isn't counted. The
- * host adds no counter of its own and serves no page file itself.
- * Nothing else answered without a token has a body over 2 KiB.
+ * that it hasn't changed, which sends no file and isn't counted.
+ * Over the limit only `index.html`, which is at most 2 KiB, is still
+ * sent, bounded like the answers below by the charge for each
+ * request. The host adds no counter of its own and serves no page
+ * file itself. Nothing else answered without a token has a body over
+ * 2 KiB.
  *
  * **The host's own answers.** A caller who asks for a path nothing
  * serves, or for the discovery document's with another method, gets
@@ -829,12 +974,15 @@ export interface RequestFailureRecord {
  * **Failures.** When a surface fails without answering, the caller
  * gets a 500 with `{"message": "Unexpected error."}`, and one that
  * had begun its answer has it cut off. Either is logged once, as a
- * `RequestFailureRecord`. An operation's failure is logged once too,
- * at `error`, with the runner's `FailureRecord` as the details. A
- * token check that fails is logged as jwt-tenant-auth's
- * `callerOrRefusal` does. A request that isn't well-formed, or is
- * over a limit, is logged at `warn` at most, by a fixed code and
- * never with what was sent.
+ * `RequestFailureRecord`. A surface that has already dealt with its
+ * answer may still report a failure to the host, as the MCP surface
+ * does by rejecting. The host catches that, logs it once in the same
+ * form and writes nothing more to that answer. The service goes on.
+ * An operation's failure is logged once too, at `error`, with the
+ * runner's `FailureRecord` as the details. A token check that fails
+ * is logged as jwt-tenant-auth's `callerOrRefusal` does. A request
+ * that isn't well-formed, or is over a limit, is logged at `warn` at
+ * most, by a fixed code and never with what was sent.
  *
  * The same logger goes to every surface. Every line that goes
  * through it is cleaned, whichever part wrote it: anything in the
