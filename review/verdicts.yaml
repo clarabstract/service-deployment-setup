@@ -21,3 +21,6 @@ verdicts:
   - note: "writes.Google Cloud: the spend cap"
     verdict: accept
     verdict-of: iedz47xSdCCBQy7j
+  - note: "writes.Google Cloud: the Cloud Run service"
+    verdict: accept
+    verdict-of: 8rcX82hNd2uEpmw9
