@@ -544,6 +544,49 @@ test('a part at the admin page that fails, or that nobody answers, fails the che
   }
 });
 
+test('an earlier sign-in record goes when nobody confirms that nothing links accounts, and nothing is closed', async () => {
+  for (const [how, answers, stops] of [['an answer', ['some'], false], ['no answer', [], false], ['a stop', [], true]] as [string, string[], boolean][]) {
+    const w = await makeWorld();
+    await w.apply();
+    browser(w, OWNER, SECOND);
+    held(w);
+    w.answers = ['none'];
+    assert.equal((await w.confirm()).code, 0);
+    // It passed for other settings, and after a failure that it cleared.
+    const record = w.record('sign-in.json');
+    writeFileSync(`${w.stateDir}/sign-in.json`, JSON.stringify({ ...record, passedFor: { ...record.passedFor, roles: 'OTHER' } }));
+    writeFileSync(`${w.stateDir}/failed-sign-in.json`, JSON.stringify({ date: '2026-01-01T00:00:00.000Z', found: 'x', serviceWasOpen: true }));
+    browser(w, OWNER, SECOND);
+    held(w);
+    w.answers = answers;
+    if (stops) w.onQuestion = () => w.stop.abort();
+    const result = await w.confirm();
+    assert.equal(result.code, 5, how);
+    assert.match(result.err, stops ? /Stopped before the sign-in check ended/ : /nothing on the tenant links accounts/);
+    assert.equal(w.record('sign-in.json'), undefined, how);
+    assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
+    w.stop = new AbortController();
+    const next = await w.apply();
+    assert.equal(next.code, 0, next.err);
+    assert.match(next.out, /^Sign-in: UNPROVEN/);
+    assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
+  }
+});
+
+test('a check that fails before that question leaves an earlier sign-in record', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  browser(w, OWNER, SECOND);
+  held(w);
+  w.answers = ['none'];
+  assert.equal((await w.confirm()).code, 0);
+  const record = w.record('sign-in.json');
+  writeFileSync(`${w.stateDir}/sign-in.json`, JSON.stringify({ ...record, passedFor: { ...record.passedFor, roles: 'OTHER' } }));
+  browser(w, OWNER, OWNER);
+  assert.equal((await w.confirm()).code, 5);
+  assert.equal(w.record('sign-in.json').passedFor.roles, 'OTHER');
+});
+
 test('Auth0’s own reason is shown when it denies the owner', async () => {
   const w = await makeWorld();
   await w.apply();

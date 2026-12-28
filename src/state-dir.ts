@@ -286,6 +286,11 @@ export class StateDir {
   writeSignIn(record: SignInRecord): void {
     this.#write('signIn', record);
   }
+  /** Afterwards sign-in is unproven. A failed sign-in that a later one had cleared goes first, or it would stand again and close the service. */
+  removeSignIn(): void {
+    if (this.standingFailure() === undefined) rmSync(path.join(this.folder, RECORDS.failedSignIn), { force: true });
+    rmSync(path.join(this.folder, RECORDS.signIn), { force: true });
+  }
 
   failedSignIn(): FailedSignInRecord | undefined {
     return this.#read<FailedSignInRecord>('failedSignIn');

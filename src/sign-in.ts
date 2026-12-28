@@ -360,6 +360,8 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
       await tryAdminPage();
     }
     const openDashboard = (): Promise<void> => showPage(AUTH0_DASHBOARD, false);
+    // Before the question, so that one left open by a killed command counts as not confirmed too.
+    state.removeSignIn();
     showStep('nothing links accounts automatically', [
       "In Auth0's dashboard, look through Actions, Triggers and Extensions.",
       'See that nothing there links the accounts of people by itself, such as by their email address. The membership Action links none.',
