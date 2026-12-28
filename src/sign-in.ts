@@ -26,7 +26,11 @@ const NEEDS_TOKEN =
   'An earlier sign-in check failed, so the service has to stay closed until this one passes, and only this command opens it. It needs a ' +
   "GOOGLE_OAUTH_ACCESS_TOKEN that works for that, and there isn't one. Set a new one and run it again. Until then the service may be open: an apply closes it.";
 
-/** `confirm-sign-in`: the one check that needs a person at a browser. */
+/**
+ * `confirm-sign-in`: the one check that needs a person at a browser.
+ *
+ * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+ */
 export async function confirmSignIn(file: string, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
   const config = readConfig(file);
   const state = new StateDir(config.stateDir);
@@ -57,7 +61,8 @@ export async function confirmSignIn(file: string, world: World, report: Report, 
     report.line("WARNING: GOOGLE_OAUTH_ACCESS_TOKEN isn't set. If a stranger gets in, this command can't close the service, and you would have to.");
   } else {
     try {
-      for (const region of last.regions) isClosed = (await google.service(region, last.serviceName))?.ingress === CLOSED || isClosed;
+      // In a region the service is leaving, a move closes it for good.
+      isClosed = (await google.service(config.google.region, last.serviceName))?.ingress === CLOSED;
       // Open only for the checks of an apply that was cut short isn't open: that apply never passed.
       wasOpen = !isClosed && !state.openedForChecks;
     } catch {

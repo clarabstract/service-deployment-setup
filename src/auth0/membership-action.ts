@@ -41,7 +41,6 @@ export interface MembershipPart {
   readonly address: string;
   readonly signInFormId: string;
   readonly sendsMessages: boolean;
-  readonly logoAddress?: string;
 }
 
 export interface ActionSettings {

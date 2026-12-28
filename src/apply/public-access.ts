@@ -2,7 +2,11 @@ import type { Region } from '../config.ts';
 import type { Report } from '../report.ts';
 import { CLOSED, OPEN, type GoogleCloud } from '../vendors/google.ts';
 
-/** Whether the internet reaches the service, in every region it is in. */
+/**
+ * Whether the internet reaches the service, in every region it is in.
+ *
+ * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+ */
 export class PublicAccess {
   readonly #google: GoogleCloud;
   readonly #name: string;
@@ -20,6 +24,12 @@ export class PublicAccess {
     this.#report.line(`Opened the service in ${region} to the internet.`);
   }
 
+  /** Stops all traffic from the internet in one region, which Google then has to show. */
+  async closeIn(region: Region): Promise<void> {
+    await this.#google.setIngress(region, this.#name, CLOSED);
+    this.#report.line(`Closed the service in ${region}: it takes no traffic from the internet.`);
+  }
+
   /**
    * Stops all traffic from the internet, in every region. Gives undefined
    * when none gets in any more, and otherwise what the owner has to do.
@@ -30,8 +40,7 @@ export class PublicAccess {
       try {
         const service = await this.#google.service(region, this.#name);
         if (service === undefined || service.ingress === CLOSED) continue;
-        await this.#google.setIngress(region, this.#name, CLOSED);
-        this.#report.line(`Closed the service in ${region}: it takes no traffic from the internet.`);
+        await this.closeIn(region);
       } catch {
         stillOpen.push(region);
       }

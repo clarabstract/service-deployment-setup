@@ -52,7 +52,11 @@ function scriptKeysOf(document: Document): YAMLSeq {
   return made;
 }
 
-/** Puts the public half of a script's key in the config, and keeps the rest of the file with its comments. */
+/**
+ * Puts the public half of a script's key in the config, and keeps the rest of the file with its comments.
+ *
+ * @spec(framework-runtime:requirements.deploy.script-keys)
+ */
 export async function addScriptKey(options: AddScriptKeyOptions, world: World): Promise<string> {
   let file: string;
   let source: string;

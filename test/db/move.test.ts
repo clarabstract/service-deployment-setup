@@ -2,6 +2,7 @@
 // membership stub, to the membership Action: its order, what stays, and what
 // a run that stops halfway leaves for the next one.
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { CHAT_APP } from '../../src/auth0/apps.ts';
 import { ROLES } from '../support/cluster.ts';
@@ -10,6 +11,8 @@ import { DISCORD_CLIENT, IDS, OWNER, type FakeWorld } from '../support/fake-worl
 import { worlds } from '../support/worlds.ts';
 
 const makeWorld = worlds('move');
+const OPEN = 'INGRESS_TRAFFIC_ALL';
+const CLOSED = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
 const TENANT = '0195f000-0000-7000-8000-000000000001';
 
 const query = async (w: FakeWorld, sql: string): Promise<any[]> => {
@@ -216,4 +219,125 @@ test('the stub of another service that hasnâ€™t moved is left alone, and has to 
   const result = await other.apply();
   assert.equal(result.code, 0, result.err);
   assert.equal(stubs(w).length, 2);
+});
+
+const oldRegion = (w: FakeWorld) => w.service('us-west1')!;
+/** The same, on its way to another region. */
+async function leavingItsRegion(): Promise<FakeWorld> {
+  const w = await earlier();
+  w.configure({ region: 'us-east1', owner: { 'user-id': IDS.user } });
+  return w;
+}
+const EAST = 'us-east1';
+
+test('the service in a region it leaves is closed before the entry goes in, and deleted after the last checks', async () => {
+  const w = await leavingItsRegion();
+  let closedAtEntry: string | undefined;
+  w.auth0.onWrite = (what) => { if (/^PATCH actions\/actions\/|^PATCH actions\//.test(what)) closedAtEntry = oldRegion(w).ingress; };
+  let atTheChecks: string | undefined;
+  w.misbehave = () => { atTheChecks ??= w.service('us-west1')?.ingress; return undefined; };
+  const result = await w.apply('--new-api');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(closedAtEntry, CLOSED);
+  assert.equal(atTheChecks, CLOSED, 'still there while the checks run');
+  assert.equal(w.service('us-west1'), undefined);
+  assert.deepEqual(entries(w), [w.audience(EAST)]);
+});
+
+test('when the service in the old region can’t be closed, no entry goes in', async () => {
+  const w = await leavingItsRegion();
+  w.google.faults.ingressFails = true;
+  const failed = await w.apply('--new-api');
+  assert.equal(failed.code, 5, failed.err);
+  assert.match(failed.err, /The service in us-west1, which this one replaces, runs an earlier version's revision and couldn't be closed/);
+  assert.deepEqual(entries(w), []);
+  assert.equal(await keyTable(w), 'service_runtime');
+  w.google.faults.ingressFails = false;
+  const next = await w.apply('--new-api');
+  assert.equal(next.code, 0, next.err);
+  assert.match(next.out, /has moved to the membership Action/);
+  assert.deepEqual(entries(w), [w.audience(EAST)]);
+});
+
+test('an old region closed by a run that failed later doesn’t make the next run a move', async () => {
+  const w = await leavingItsRegion();
+  w.google.ingressChanges.length = 0;
+  w.misbehave = () => new Response(null, { status: 500 });
+  assert.equal((await w.apply('--new-api')).code, 5);
+  assert.deepEqual(entries(w), [w.audience(EAST)]);
+  assert.equal(oldRegion(w).ingress, CLOSED);
+  assert.equal(w.google.ingressChanges.filter((what) => what.startsWith('us-west1')).length, 1);
+  // The next one stops halfway, and leaves the entry, which people sign in by, where it is.
+  let least = 1;
+  w.auth0.onWrite = () => { least = Math.min(least, entries(w).length); };
+  w.tofuFails = 'google';
+  assert.notEqual((await w.apply('--new-api')).code, 0);
+  assert.deepEqual([least, entries(w).length], [1, 1]);
+  w.tofuFails = '';
+  w.misbehave = undefined;
+  const last = await w.apply('--new-api');
+  assert.equal(last.code, 0, last.err);
+  assert.doesNotMatch(last.out, /has moved/);
+  assert.equal(least, 1);
+  assert.ok(!w.google.ingressChanges.includes(`us-west1 ${OPEN}`), 'never opened again');
+  assert.equal(w.service('us-west1'), undefined);
+});
+
+/** As a run leaves it that is killed once the new revision serves, before its mark goes. */
+const markAsMoved = (w: FakeWorld): Promise<any[]> => query(w, `insert into service_deployment_setup.moved_key_table (from_schema) values ('app')`);
+
+test('the key table stays where a revision of this version that serves looks for it, though the next run is refused early', async () => {
+  const w = await earlier();
+  assert.equal((await w.apply()).code, 0);
+  await markAsMoved(w);
+  w.configure({ org: 'org-2', owner: { 'user-id': IDS.user, 'household-id': IDS.household } });
+  const refused = await w.apply();
+  assert.equal(refused.code, 3, refused.err);
+  assert.match(refused.err, /neon\.organization/);
+  assert.equal(await keyTable(w), 'service_runtime');
+  assert.doesNotMatch(refused.err, /key table/);
+});
+
+test('the key table stays, and stderr says so, when which revision serves can’t be told', async () => {
+  const w = await earlier();
+  assert.equal((await w.apply()).code, 0);
+  await markAsMoved(w);
+  // The state records a service that Google doesn't show, as with another project in the config.
+  const kept = w.google.services;
+  w.google.services = [];
+  w.configure({ org: 'org-2', owner: { 'user-id': IDS.user } });
+  const refused = await w.apply();
+  assert.equal(refused.code, 3, refused.err);
+  assert.match(refused.err, /A run moved the key table from app to service_runtime, and which revision serves couldn't be read, so the table stays there/);
+  assert.equal(await keyTable(w), 'service_runtime');
+  // Without a moved table there is nothing to say.
+  await query(w, 'delete from service_deployment_setup.moved_key_table');
+  assert.doesNotMatch((await w.apply()).err, /key table/);
+  w.google.services = kept;
+});
+
+test('a run that is refused early still moves the table back for an earlier version’s revision', async () => {
+  const w = await earlier();
+  w.revisionFails = true;
+  assert.equal((await w.apply()).code, 4);
+  await markAsMoved(w);
+  await query(w, 'alter table app.idempotency_key set schema service_runtime');
+  w.configure({ org: 'org-2', owner: { 'user-id': IDS.user } });
+  assert.equal((await w.apply()).code, 3);
+  assert.equal(await keyTable(w), 'app');
+});
+
+test('--adopt lists the pooled address that the run goes on to delete', async () => {
+  const w = await earlier();
+  rmSync(w.stateDir, { recursive: true });
+  w.answers = ['no'];
+  const refused = await w.apply('--adopt');
+  assert.equal(refused.code, 3);
+  assert.match(refused.err, new RegExp(`the login's pooled address, which is deleted once a new revision serves, ${w.name}-database-url`));
+  assert.match(refused.err, new RegExp(`${w.name}-script-credential`));
+  assert.ok(pooled(w));
+  w.answers = ['yes'];
+  const adopted = await w.apply('--adopt');
+  assert.equal(adopted.code, 0, adopted.err);
+  assert.ok(!pooled(w));
 });

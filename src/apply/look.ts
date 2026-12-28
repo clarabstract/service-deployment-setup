@@ -14,7 +14,7 @@ import type { Secrets } from '../secrets.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
 import type { StateDir } from '../state-dir.ts';
 import { shownReason, type Auth0Action, type Auth0Api, type Auth0Binding, type Auth0Client, type Auth0Management } from '../vendors/auth0.ts';
-import type { CloudRunService, GoogleCloud, Revision, SecretVersion } from '../vendors/google.ts';
+import { CLOSED, type CloudRunService, type GoogleCloud, type Revision, type SecretVersion } from '../vendors/google.ts';
 import { isFreePlan, type Neon, type NeonProject } from '../vendors/neon.ts';
 import type { ServiceImage } from '../service-image/pack-service.ts';
 import type { TenantParts, WrittenConnection } from './auth0-step.ts';
@@ -57,9 +57,9 @@ export interface Look {
   readonly settingsAreLost: boolean;
   /** Whether the Action has its key. */
   readonly actionHasKey: boolean;
-  /** Every revision that serves, this run's region first, with its region. */
-  readonly serving: readonly (Revision & { readonly region: Region })[];
-  /** Whether one of them was started by a version of the setup that had the stub. */
+  /** Every revision that serves, this run's region first, with its region and whether the service is closed there. */
+  readonly serving: readonly (Revision & { readonly region: Region; readonly isClosed: boolean })[];
+  /** Whether the service still has to move from a version of the setup that had the stub. */
   readonly isMoving: boolean;
   /** The secret that an earlier version kept the script's credential in, if it is there. */
   readonly scriptCredential: string | undefined;
@@ -106,9 +106,10 @@ export interface LookOptions {
   readonly now: () => number;
 }
 
+const ROLE_KEY = 'service.is-membership-service';
 export const identityOf = (config: Config, names: Names): Record<string, string> => ({
   'service.name': names.service,
-  'service.is-membership-service': String(config.service.isMembershipService),
+  [ROLE_KEY]: String(config.service.isMembershipService),
   'google.project': config.google.project,
   'neon.organization': config.neon.organization,
   'auth0.domain': config.auth0.domain,
@@ -143,11 +144,11 @@ export async function look(options: LookOptions): Promise<Look> {
 
   const first = savedIdentity(saved.auth0);
   if (first !== undefined) {
-    for (const [key, value] of Object.entries(identityOf(config, names))) {
-      if (first[key] !== undefined && first[key] !== value) reasons.push(`${key} is ${value}, and the first run had ${first[key]}. It can't change.`);
-    }
-    // Everything below would look in the wrong accounts.
-    if (reasons.length > 0) throw refusal(reasons);
+    const changed = Object.entries(identityOf(config, names)).filter(([key, value]) => first[key] !== undefined && first[key] !== value);
+    const reasonOf = ([key, value]: readonly [string, string]): string => `${key} is ${value}, and the first run had ${first[key]}. It can't change.`;
+    // Everything below would look in the wrong accounts. The service's role changes no account, so it waits until a way in has been looked for.
+    if (changed.some(([key]) => key !== ROLE_KEY)) throw refusal(changed.map(reasonOf));
+    reasons.push(...changed.map(reasonOf));
   }
   const oldAudiences = saved.auth0.keys('auth0_resource_server.service').filter((audience) => audience !== address.audience);
   if (oldAudiences.length > 0 && !options.newApi) {
@@ -219,7 +220,7 @@ export async function look(options: LookOptions): Promise<Look> {
   return {
     saved, oldAudiences, oldRegions, found,
     tenant: inAuth0.tenant, settingsAreLost: inAuth0.settingsAreLost, actionHasKey: inAuth0.actionHasKey, serving, cost,
-    isMoving: !serving.every(isFromThisVersion),
+    isMoving: stillMoves(serving),
     pooledAddress: inGoogle.versions.has(names.earlier.pooledDatabaseUrl) ? names.earlier.pooledDatabaseUrl : undefined,
     scriptCredential: inGoogle.versions.has(names.earlier.scriptCredential) ? names.earlier.scriptCredential : undefined,
     notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
@@ -229,11 +230,18 @@ export async function look(options: LookOptions): Promise<Look> {
 
 async function servingRevisions({ config, names, google }: LookOptions, oldRegions: readonly Region[]): Promise<Look['serving']> {
   const found = await Promise.all([config.google.region, ...oldRegions].map(async (region) => {
-    const name = (await google.service(region, names.service))?.latestReadyRevision;
+    const service = await google.service(region, names.service);
+    const name = service?.latestReadyRevision;
     const revision = name === undefined ? undefined : await google.revision(region, names.service, name);
-    return revision === undefined ? [] : [{ ...revision, region }];
+    return revision === undefined ? [] : [{ ...revision, region, isClosed: service?.ingress === CLOSED }];
   }));
   return found.flat();
+}
+
+/** Once a revision of this version serves, one of an earlier version in a region the service leaves counts only while it is open. */
+function stillMoves(serving: Look['serving']): boolean {
+  const earlier = serving.filter((revision) => !isFromThisVersion(revision));
+  return earlier.some(({ isClosed }) => !isClosed) || (earlier.length > 0 && earlier.length === serving.length);
 }
 
 /** What the project's stored things cost a month once the run has ended, and how much of that the run adds. */
@@ -246,7 +254,11 @@ function monthlyCost(names: Names, versions: ReadonlyMap<string, readonly Secret
   return { added: total - bill(storedBytes, count([])), total };
 }
 
-/** What stdout says of the cost, before anything is changed. */
+/**
+ * What stdout says of the cost, before anything is changed.
+ *
+ * @spec(framework-runtime:requirements.deploy.stays-free)
+ */
 export function costLines({ added, total }: Look['cost'], spendCap: string): string {
   const money = (amount: number): string => `$${Math.abs(amount).toFixed(2)}`;
   const change = Math.abs(added) < 0.005 ? 'adds $0.00 to' : added > 0 ? `adds ${money(added)} to` : `takes ${money(added)} off`;
@@ -554,7 +566,14 @@ async function lookAtGoogle(options: LookOptions, saved: Look['saved'], oldRegio
     madeAt: versions.has(databaseUrl) && !addressIsRecorded ? await google.secretCreatedAt(databaseUrl) : undefined, root: 'google',
     imports: [{ address: DATABASE_SECRET, id: `projects/${project}/secrets/${databaseUrl}` }],
   });
-  const { scriptCredential } = names.earlier;
+  const { scriptCredential, pooledDatabaseUrl } = names.earlier;
+  // An ordinary run knows it by its name, and may find it after an earlier one that failed.
+  if (options.adopt && versions.has(pooledDatabaseUrl) && !saved.google.has('google_secret_manager_secret.service["database_url"]')) {
+    found.push({
+      account, kind: "the secret of an earlier version with the login's pooled address, which is deleted once a new revision serves,", name: pooledDatabaseUrl,
+      id: `projects/${project}/secrets/${pooledDatabaseUrl}`, madeAt: await google.secretCreatedAt(pooledDatabaseUrl), root: 'google', imports: [],
+    });
+  }
   if (versions.has(scriptCredential) && !saved.google.has('google_secret_manager_secret.service["script_credential"]')) {
     found.push({
       account, kind: 'the secret of an earlier version, which is then deleted,', name: scriptCredential, id: `projects/${project}/secrets/${scriptCredential}`,

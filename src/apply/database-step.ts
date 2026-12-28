@@ -108,6 +108,10 @@ export class DatabaseStep {
     }
   }
 
+  keyTableMovedFrom(): Promise<string | undefined> {
+    return this.#service.keyTableMovedFrom();
+  }
+
   async tellHowFull(): Promise<void> {
     const { neon, report } = this.#o;
     const stored = await neon.storedBytes(this.#neon.projectId);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { ADMIN_ON } from '../support/fixture-service.ts';
 import { worlds } from '../support/worlds.ts';
 
 const makeWorld = worlds('access');
@@ -167,4 +168,19 @@ test('when the service can’t be closed, the owner is told plainly', async () =
   const result = await w.apply();
   assert.equal(result.code, 5);
   assert.match(result.err, /THE SERVICE IS OPEN TO A STRANGER/);
+});
+
+test('a changed role is refused only after a way in was looked for', async () => {
+  const w = await makeWorld();
+  assert.equal((await w.apply()).code, 0);
+  w.describe(ADMIN_ON);
+  w.configure({ isMembershipService: true });
+  const refused = await w.apply();
+  assert.equal(refused.code, 3, refused.err);
+  assert.match(refused.err, /service\.is-membership-service is true, and the first run had false/);
+  assert.equal(w.service()!.ingress, OPEN);
+  w.auth0.grants.push({ id: 'cgr_all', audience: w.audience(), default_for: 'third_party_clients', subject_type: 'user', scope: [] });
+  const bad = await w.apply();
+  assert.equal(bad.code, 5, bad.err);
+  assert.equal(w.service()!.ingress, CLOSED);
 });

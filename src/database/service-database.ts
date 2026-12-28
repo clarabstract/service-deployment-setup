@@ -172,6 +172,9 @@ export class ServiceDatabase {
    * Makes the runtime's own tables, before the service's migrations, which
    * may use them. The login has to be there. An earlier version's key table
    * is moved here with its rows. A table that is there already is never changed.
+   *
+   * @spec(framework-runtime:requirements.changes.who-ran-what)
+   * @spec(partly: "framework-runtime:requirements.changes.history-kept")
    */
   async makeRuntimeTables(): Promise<void> {
     await this.#sql.unsafe(`CREATE SCHEMA IF NOT EXISTS ${RUNTIME_SCHEMA}`);
@@ -223,16 +226,22 @@ export class ServiceDatabase {
    * none was moved, or a new revision has served since.
    */
   async moveKeyTableBack(): Promise<void> {
-    const [found] = await this.#sql<{ there: boolean }[]>`
-      select to_regclass(${`${SETUP_SCHEMA}.moved_key_table`}) is not null as there`;
-    if (found?.there !== true) return;
-    const [row] = await this.#sql<{ schema: string }[]>`select from_schema as schema from service_deployment_setup.moved_key_table`;
-    if (row === undefined) return;
+    const schema = await this.keyTableMovedFrom();
+    if (schema === undefined) return;
     await this.#sql.begin(async (tx) => {
-      await tx.unsafe(`ALTER TABLE ${RUNTIME_SCHEMA}.${KEY_TABLE} SET SCHEMA ${id(row.schema)}`);
+      await tx.unsafe(`ALTER TABLE ${RUNTIME_SCHEMA}.${KEY_TABLE} SET SCHEMA ${id(schema)}`);
       await tx`delete from service_deployment_setup.moved_key_table`;
     });
-    this.#changes.push(`moved the table ${KEY_TABLE} back to ${row.schema}, for the revision that still serves`);
+    this.#changes.push(`moved the table ${KEY_TABLE} back to ${schema}, for the revision that still serves`);
+  }
+
+  /** The schema a run moved the key table from, when no run has seen a new revision serve since. */
+  async keyTableMovedFrom(): Promise<string | undefined> {
+    const [found] = await this.#sql<{ there: boolean }[]>`
+      select to_regclass(${`${SETUP_SCHEMA}.moved_key_table`}) is not null as there`;
+    if (found?.there !== true) return undefined;
+    const [row] = await this.#sql<{ schema: string }[]>`select from_schema as schema from service_deployment_setup.moved_key_table`;
+    return row?.schema;
   }
 
   /** What has to hold of the runtime's tables once the migrations have run. */

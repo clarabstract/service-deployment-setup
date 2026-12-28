@@ -108,7 +108,11 @@ function grantProblem(its: readonly Auth0Grant[], clientId: string, scopes: Serv
   return new Set(its.map((grant) => grant.audience)).size < its.length ? 'had more than one grant on one API here' : undefined;
 }
 
-/** The MCP clients the owner names by address, over one `apply`. */
+/**
+ * The MCP clients the owner names by address, over one `apply`.
+ *
+ * @spec(framework-runtime:requirements.deploy.connects-by-address)
+ */
 export class NamedClients {
   readonly #o: ClientsOptions;
   #tenant: Tenant;
@@ -265,7 +269,7 @@ export class NamedClients {
     const refusals: string[] = [];
     const input: string[] = [];
     const loopback = (...descriptions: (readonly string[] | undefined)[]): boolean => unconfirmed && descriptions.some(returnsToLoopback);
-    const unconfirmedText = `${CONFIRMATION_IS_OFF}, and ${address} may return to one. Turn the confirmation on again in Auth0, or stop naming the client.`;
+    const unconfirmedText = `${CONFIRMATION_IS_OFF}, and ${address} may return to one. Turn the confirmation on again in Auth0. No longer naming the client takes its access away, but doesn't let a run go on.`;
 
     if (isAccepted(record)) {
       const { description } = record;

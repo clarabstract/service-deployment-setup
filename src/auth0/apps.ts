@@ -1,7 +1,8 @@
 import type { Address } from '../address.ts';
 import { SIGN_IN_CALLBACK, redirectUrlProblem } from '../config.ts';
+import { checkFailed } from '../setup-error.ts';
 import type { Auth0Api, Auth0Client, Auth0Grant, Auth0Management } from '../vendors/auth0.ts';
-import { FOR_ALL_SERVICES, SETUP_MARK, takeOffConnections } from './connections.ts';
+import { FOR_ALL_SERVICES, SETUP_MARK, readConnections, takeOffConnections } from './connections.ts';
 import { registeredItself } from './named-clients.ts';
 
 /** Which of the two apps that all services share this one is. */
@@ -40,13 +41,25 @@ export const adminPageOf = (audience: string): string | undefined => (/^https:\/
 export const sharedApps = (clients: readonly Auth0Client[], app: SharedApp): Auth0Client[] =>
   clients.filter((client) => client.client_metadata?.[SHARED_MARK] === app.id && client.is_first_party !== false && !registeredItself(client));
 
+/** Whether a run stopped before it gave the app anything: until then, whatever connection it is on is Auth0's own doing. */
+export const isUnfinished = async (auth0: Auth0Management, client: Auth0Client): Promise<boolean> =>
+  [...(client.callbacks ?? []), ...(client.allowed_logout_urls ?? [])].length === 0 && (await auth0.grantsOf(client.client_id)).length === 0;
+
+/** Takes an app that can't do anything yet off every connection, since Auth0 puts a new one on some by itself. */
+export async function takeOffEveryConnection(auth0: Auth0Management, who: string, clientId: string): Promise<string[]> {
+  const lines = await takeOffConnections(auth0, [clientId]);
+  const left = (await readConnections(auth0)).filter(({ clients }) => clients.includes(clientId)).map(({ name }) => name);
+  if (left.length > 0) throw checkFailed(`${who}, ${clientId}, was taken off every connection, and Auth0 still shows it on ${left.join(' and ')}. Run apply again.`);
+  return lines;
+}
+
 /** Makes a shared app, and takes it off every connection before it can do anything. */
 export async function makeSharedApp(auth0: Auth0Management, app: SharedApp): Promise<string> {
   const { client_id } = await auth0.createClient({
     name: app.name, ...settingsOf(app), callbacks: [], allowed_logout_urls: [], allowed_origins: [], web_origins: [], cross_origin_authentication: false,
     client_metadata: { [SETUP_MARK]: FOR_ALL_SERVICES, [SHARED_MARK]: app.id },
   });
-  await takeOffConnections(auth0, [client_id]);
+  await takeOffEveryConnection(auth0, app.who, client_id);
   return client_id;
 }
 

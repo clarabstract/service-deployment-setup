@@ -16,11 +16,16 @@ import type { Choice, World } from './world.ts';
 const AGREEMENT_WITHIN_MS = 60_000;
 const NOTHING_CHANGED = 'Nothing else was changed: the client stays unproven and keeps its access.';
 
-/** What of the config the address and the tenant follow from. */
-const dependsOn = ({ service, google, auth0 }: Config): string =>
-  JSON.stringify([service.name, service.customDomain, google.project, google.region, auth0.domain]);
+/** What of the config the address, the tenant and the owner follow from. */
+const dependsOn = ({ service, google, auth0, owner }: Config): string =>
+  JSON.stringify([service.name, service.customDomain, google.project, google.region, auth0.domain, owner.googleAccountId, owner.userId, owner.householdId]);
 
-/** `confirm-client`: the check of one named client, which needs the owner at a browser. */
+/**
+ * `confirm-client`: the check of one named client, which needs the owner at a browser.
+ *
+ * @spec(framework-runtime:requirements.deploy.connects-by-address)
+ * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+ */
 export async function confirmClient(file: string, client: string, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
   const config = readConfig(file);
   if (!config.service.namedClients.includes(client)) throw badInput(`service.named-clients doesn't name ${client}.`);

@@ -91,6 +91,8 @@ export const shownAnswer = ({ status, bytes }: Answer): string =>
 /**
  * Tries the service as strangers would. `apply` holds nothing that the
  * service should let in, so this only ever shows who is refused.
+ *
+ * @spec(framework-runtime:requirements.deploy.only-intended-callers)
  */
 export class OutsideCheck {
   readonly #o: OutsideCheckOptions;

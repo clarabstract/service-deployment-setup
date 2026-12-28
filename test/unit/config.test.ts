@@ -70,7 +70,6 @@ test('the membership service has an owner and an Action’s user, and nothing th
   assert.match(refusal(with_('named-clients: ["https://a.example/x"]')), /must be empty for the membership service/);
   assert.match(refusal(with_('sign-in-ways: [google]')), /Google alone/);
   assert.match(refusal(membership().replace('auth0: { ', 'auth0: { chat-return-addresses: ["https://a.example/cb"], ')), /chat-return-addresses: must be empty/);
-  assert.match(refusal(membership().replace('auth0: { ', 'auth0: { sign-in-page: { logo-address: "https://a.example/\u00e9.png" }, ')), /can't go in the sign-in form's message/);
   assert.match(refusal(yaml(`membership-action: { user-id: ${C} }`)), /for the membership service alone/);
   assert.match(refusal(yaml('owner: { google-account-id: "1" }')), /reads it from the membership Action/);
   assert.equal(parseConfig(yaml(`owner: { user-id: ${A}, household-id: ${B} }`), '/base').owner.userId, A);

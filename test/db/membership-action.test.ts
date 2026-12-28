@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { test } from 'node:test';
+import { CHAT_APP } from '../../src/auth0/apps.ts';
 import { ACTION_NAME, KEY_SECRET } from '../../src/auth0/membership-action.ts';
 import { IDS, OWNER, SECOND, type FakeWorld } from '../support/fake-world.ts';
 import { ADMIN_ON } from '../support/fixture-service.ts';
@@ -295,4 +296,31 @@ test('a token in the Actionâ€™s name that another key signed closes the service 
   assert.equal(result.code, 5);
   assert.match(result.err, /a token in the name of the membership Action, signed with another key, is refused: FAILED, a stranger gets in/);
   assert.equal(w.service()!.ingress, CLOSED);
+});
+
+test('--remove-return-address works on the membership service’s run too, which adds no address', async () => {
+  const m = await membershipService();
+  assert.equal((await m.apply()).code, 0);
+  const gone = 'https://gone.example.com/cb';
+  // With no chat app yet there is nothing to take it off.
+  assert.equal((await m.apply('--remove-return-address', gone)).code, 0);
+  const other = await makeWorld(m);
+  other.configure({ returns: ['https://chat.example.com/callback', gone] });
+  const made = await other.apply();
+  assert.equal(made.code, 0, made.err);
+  const callbacks = (): string[] => m.auth0.client(CHAT_APP.name)!['callbacks'];
+  const before = callbacks();
+  assert.ok(before.includes(gone));
+  const removed = await m.apply('--remove-return-address', gone);
+  assert.equal(removed.code, 0, removed.err);
+  assert.match(removed.out, /Took the return address https:\/\/gone\.example\.com\/cb off the chat and script app, for every service/);
+  assert.deepEqual(callbacks(), before.filter((address) => address !== gone));
+});
+
+test('the Action’s settings hold no logo, whatever the sign-in page shows', async () => {
+  const m = await membershipService({ page: { 'logo-address': 'https://pictures.example.com/caf\u00e9.png' } });
+  const made = await m.apply();
+  assert.equal(made.code, 0, made.err);
+  assert.ok(!('logoAddress' in m.auth0.actionSettings.membershipService!));
+  assert.equal(m.auth0.branding['logo_url'], 'https://pictures.example.com/caf\u00e9.png');
 });

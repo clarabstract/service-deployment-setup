@@ -55,6 +55,11 @@ const SPEND_CAP = 5;
 const DOMAIN_WAIT_MS = 15 * 60_000;
 const SERVICE = 'google_cloud_run_v2_service.service';
 
+/**
+ * `apply`: puts the service online, or brings it in line with its config and code.
+ *
+ * @spec(framework-runtime:requirements.deploy.one-run-from-code)
+ */
 export async function apply(options: ApplyOptions, world: World, report: Report, secrets: Secrets): Promise<ExitCode> {
   // Step 1. Everything that is wrong with what the owner gave ends the run here.
   if (options.adopt && options.newApi) throw badInput("--adopt can't be given with --new-api.");
@@ -204,6 +209,8 @@ class ApplyRun {
   #mustGoOn = false;
   /** Whether the revision that serves was started by this version of the setup, in this run or before. */
   #newOneServes = false;
+  /** The revision this run got to serve in its region. */
+  #tookOver: string | undefined;
   #keysToGo: readonly KeyToGo[] = [];
   /** The pooled address an earlier version stored, while it is there. */
   #pooled: { readonly secret: string; readonly readBy: string | undefined } | undefined;
@@ -236,9 +243,9 @@ class ApplyRun {
         // Refuses here, before anything changes, when the record and the folder disagree.
         await this.#database.pending();
       }
-      const imports = await this.#settleClients(seen);
-      if (this.#mustClose && options.adopt) await this.#close(access);
       const keys = await this.#decideKeys(seen);
+      const imports = await this.#settle(seen);
+      if (this.#mustClose && options.adopt) await this.#close(access);
       if (options.adopt) this.#noteWhatAdoptingLost(seen);
       const closedAtTheStart = this.#mustClose || seen.service === undefined || seen.service.ingress === CLOSED;
       return await this.#setUp(seen, imports, keys, access, closedAtTheStart);
@@ -250,7 +257,7 @@ class ApplyRun {
       }
       if (!this.#newOneServes) error = await this.#putKeyTableBack(error);
       const more: string[] = [];
-      const stillTaken = this.#keysToGo;
+      const stillTaken = this.#keysToGo.filter(({ region, revision }) => region !== config.google.region || this.#tookOver === undefined || revision === this.#tookOver);
       if (stillTaken.length > 0) {
         more.push(
           `This run ended before it could take out ${stillTaken.map(({ issuer, region }) => `${keyTitle(issuer)} (${region})`).join(', ')}. The service still takes what is signed with it. ` +
@@ -270,23 +277,51 @@ class ApplyRun {
     }
   }
 
-  /** So that the revision that still serves finds its key table where it looks for it, also when an earlier run was killed. */
+  /** Whose revision serves, in any region the service is in. One of this version's outweighs the others, which are on their way out. */
+  async #whoseServes(): Promise<'this version' | 'an earlier one' | 'none' | 'unknown'> {
+    const { state, google, config, names } = this.#p;
+    let found: 'an earlier one' | 'none' | 'unknown' = 'none';
+    for (const region of [config.google.region, ...readOldRegions(this.#p)]) {
+      const revision = await google.service(region, names.service).then(
+        async (service) => {
+          // One that the state records and Google doesn't show may be in another project than the config names now.
+          if (service === undefined) return readSavedState(state.stateFile(cloudRunState(region))).has(SERVICE) ? 'unknown' : 'none';
+          return service.latestReadyRevision === undefined ? 'none' : ((await google.revision(region, names.service, service.latestReadyRevision)) ?? 'unknown');
+        },
+      ).catch(() => 'unknown' as const);
+      if (typeof revision === 'object' && isFromThisVersion(revision)) return 'this version';
+      if (revision === 'unknown') found = 'unknown';
+      else if (revision !== 'none' && found === 'none') found = 'an earlier one';
+    }
+    return found;
+  }
+
+  /** So that an earlier version's revision that still serves finds its key table where it looks for it, also when an earlier run was killed. */
   async #putKeyTableBack(error: unknown): Promise<unknown> {
-    const { state, report, google, config, names } = this.#p;
+    const { state, report } = this.#p;
+    const code = error instanceof SetupError ? error.code : EXIT.other;
     try {
-      if (this.#database === undefined) {
-        const projectId = readSavedState(state.stateFile('neon')).attributes('neon_project.service')?.['id'] as string | undefined;
-        if (projectId === undefined || (await google.service(config.google.region, names.service))?.latestReadyRevision === undefined) return error;
-        this.#database = await this.#openDatabase(projectId);
+      const projectId = readSavedState(state.stateFile('neon')).attributes('neon_project.service')?.['id'] as string | undefined;
+      if (this.#database === undefined && projectId === undefined) return error;
+      const whose = await this.#whoseServes();
+      if (whose === 'this version' || (whose === 'none' && this.#database === undefined)) return error;
+      this.#database ??= await this.#openDatabase(projectId!);
+      if (whose !== 'unknown') {
+        await this.#database.moveKeyTableBack();
+        return error;
       }
-      await this.#database.moveKeyTableBack();
-      return error;
+      const from = await this.#database.keyTableMovedFrom();
+      if (from === undefined) return error;
+      return new SetupError(
+        code,
+        `${message(error)}\nA run moved the key table from ${from} to ${RUNTIME_SCHEMA}, and which revision serves couldn't be read, so the table stays there. ` +
+          "If an earlier version's revision serves, it fails each call with an idempotency key until an apply gets further.",
+      );
     } catch (failure) {
       if (this.#database === undefined) {
         report.doing(`The database couldn't be read to see whether an earlier run left it half changed: ${message(failure)}`);
         return error;
       }
-      const code = error instanceof SetupError ? error.code : EXIT.other;
       return new SetupError(code, `${message(error)}\nThe key table couldn't be moved back either, so the revision that serves fails each call with an idempotency key: ${message(failure)}. The next apply moves it.`);
     }
   }
@@ -350,14 +385,18 @@ class ApplyRun {
     return { callers, newPrivateKey };
   }
 
-  /** The end of step 3: every question to the owner, and the one setting that a preview can need. */
-  async #settleClients(seen: Look): Promise<Map<RootName, ImportTarget[]>> {
+  /** The end of step 3: every question to the owner, and the one setting that a preview can need. Whatever refuses the run here undoes that one. */
+  async #settle(seen: Look): Promise<Map<RootName, ImportTarget[]>> {
     const { options, world, secrets } = this.#p;
     const { clients } = seen;
     try {
       if (clients.needsSettingForPreview) await clients.previewWithSettingOn();
       const imports = options.adopt ? await this.#agreeToAdopt(seen) : new Map<RootName, ImportTarget[]>();
       await clients.askToAccept((text) => world.stderr(secrets.clean(text)), world.ask);
+      if (seen.cost.added > MOST_WITHOUT_ASKING) {
+        world.stderr(`${costText(seen)}\n`);
+        if ((await world.ask('Type yes to go on: ').catch(() => '')).trim() !== 'yes') throw refused('Nothing was changed, because of the cost.');
+      }
       if (options.adopt) {
         clients.recordAdoption();
         for (const item of imports.size === 0 ? [] : seen.found) this.#p.report.line(`Took back ${item.kind} ${item.name}, ${item.id}.`);
@@ -410,12 +449,7 @@ class ApplyRun {
     seen: Look, imports: ReadonlyMap<RootName, ImportTarget[]>, keys: ServiceKeys, access: PublicAccess, closedAtTheStart: boolean,
   ): Promise<ExitCode> {
     const { config, state, names, address, description, google, report, world, action, credentials, options } = this.#p;
-    // The end of step 3. What stdout begins with is known now, so all of it can be read while the run goes on.
-    const cost = costLines(seen.cost, `${SPEND_CAP} a month in the billing account's currency, or what you set it to if that is higher`);
-    if (seen.cost.added > MOST_WITHOUT_ASKING) {
-      world.stderr(`${cost}\n`);
-      if ((await world.ask('Type yes to go on: ').catch(() => '')).trim() !== 'yes') throw refused('Nothing was changed, because of the cost.');
-    }
+    // What stdout begins with is known now, so all of it can be read while the run goes on.
     seen.clients.recordBeforeChanges();
     const expected = {
       address, scopes: description.scopes, roles: description.roles, actionHash: action.hash,
@@ -429,7 +463,7 @@ class ApplyRun {
       }));
     report.afterFirst(seen.clients.mustBeAcceptedAfterThis);
     report.signIn(isProven);
-    report.line(cost);
+    report.line(costText(seen));
     // Step 3 refused the run otherwise.
     const offersPassword = config.service.signInWays.includes('password');
     if (config.auth0.mail !== undefined && (offersPassword || isMembership)) {
@@ -486,7 +520,10 @@ class ApplyRun {
       await step.giveKey(keys.newPrivateKey);
       state.replacingKey = false;
     }
-    if (seen.isMoving) await step.finishMove();
+    if (seen.isMoving) {
+      await this.#closeEarlierOnes(access, seen.oldRegions);
+      await step.finishMove();
+    }
     if (seen.isMoving || keys.newPrivateKey !== undefined) await step.readBack(false);
     await this.#tellWhenKeysStopped(revision, config.google.region);
     await this.#deletePooled([revision, ...seen.serving.filter(({ region }) => region !== config.google.region)]);
@@ -561,6 +598,29 @@ class ApplyRun {
     await this.#deleteWhatIsOld(seen, step, databaseUrl, image, revision);
     report.line('Every check passed. The service is online.');
     return EXIT.ok;
+  }
+
+  /**
+   * An earlier version's revision counts every role whatever the scopes are, so none may take a token that the entry gives.
+   *
+   * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+   */
+  async #closeEarlierOnes(access: PublicAccess, regions: readonly Region[]): Promise<void> {
+    const { google, names } = this.#p;
+    for (const region of regions) {
+      try {
+        const service = await google.service(region, names.service);
+        if (service === undefined || service.ingress === CLOSED) continue;
+        const revision = service.latestReadyRevision === undefined ? undefined : await google.revision(region, names.service, service.latestReadyRevision);
+        if (revision !== undefined && isFromThisVersion(revision)) continue;
+        await access.closeIn(region);
+      } catch (error) {
+        throw checkFailed(
+          `The service in ${region}, which this one replaces, runs an earlier version's revision and couldn't be closed: ${message(error)}. So the service's entry isn't in the membership Action yet, ` +
+            'and nobody can sign in. Run apply again.',
+        );
+      }
+    }
   }
 
   #openDatabase(projectId: string): Promise<DatabaseStep> {
@@ -796,6 +856,7 @@ class ApplyRun {
         serving = now.latestReadyRevision;
         // It looks for the key table in its new place, whatever happens next.
         this.#newOneServes = true;
+        this.#tookOver = serving;
         break;
       }
       if (now?.failure !== undefined || i === 60) throw await this.#revisionFailed(now?.latestCreatedRevision ?? 'unknown', now?.failure ?? 'it took too long');
@@ -825,7 +886,12 @@ class ApplyRun {
     );
   }
 
-  /** What the revision that serves runs as, and whose tokens it takes. */
+  /**
+   * What the revision that serves runs as, and whose tokens it takes.
+   *
+   * @spec(framework-runtime:requirements.deploy.script-keys)
+   * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+   */
   #checkRevision(revision: Revision, callers: readonly FixedCaller[]): void {
     const { names, address, description: { variables }, report } = this.#p;
     if (revision.serviceAccount !== names.accountEmail) {
@@ -863,7 +929,11 @@ class ApplyRun {
     report.line("Check: the service runs as its own account, and takes the keys it should and no others: passed");
   }
 
-  /** For each key this run took out, when the last revision that took it stopped getting requests. */
+  /**
+   * For each key this run took out, when the last revision that took it stopped getting requests.
+   *
+   * @spec(framework-runtime:requirements.deploy.script-keys)
+   */
   async #tellWhenKeysStopped(serving: Revision, region: Region): Promise<void> {
     const { google, names, report } = this.#p;
     const here = this.#keysToGo.filter((key) => key.region === region);
@@ -915,8 +985,7 @@ class ApplyRun {
           `- tenant: ${caller.tenantId}\n- last day: ${lastDay ?? 'none'}${key.hasOwnTenant ? '' : `\n- That tenant is somebody else's: whoever holds the key can ${key.access === 'read' ? 'read' : 'read and change'} its data, as far as the roles allow.`}`,
       );
     }
-    const { settings } = step;
-    const offering = (way: string): string => settings.services.filter((entry) => waysOf(entry).includes(way)).map(({ name }) => name).join(', ');
+    const offering = (way: string): string => step.entries.filter((entry) => waysOf(entry).includes(way)).map(({ name }) => name).join(', ');
     report.line(
       `Ways of signing in, and which services offer each. No service's safety depends on that:\n${(['google', 'discord', 'password'] as const)
         .map((way) => `- ${way}: ${offering(way) || (way === 'google' ? 'on for every service' : 'none')}`).join('\n')}`,
@@ -1034,6 +1103,8 @@ class ApplyRun {
     await images.deleteEarlier(image);
   }
 }
+
+const costText = ({ cost }: Look): string => costLines(cost, `${SPEND_CAP} a month in the billing account's currency, or what you set it to if that is higher`);
 
 type Setting = Record<string, unknown>;
 

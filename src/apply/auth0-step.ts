@@ -1,5 +1,5 @@
 import type { Address } from '../address.ts';
-import { ADMIN_APP, CHAT_APP, adminPage, makeSharedApp, settingsToRight, type SharedApp } from '../auth0/apps.ts';
+import { ADMIN_APP, CHAT_APP, adminPage, isUnfinished, makeSharedApp, settingsToRight, takeOffEveryConnection, type SharedApp } from '../auth0/apps.ts';
 import { CONNECTION_OF, WRITTEN_WAYS, isConnectionOf, readConnections, setOpen, type WrittenWay } from '../auth0/connections.ts';
 import {
   ACTION_NAME, ACTION_RUNTIME, ACTION_TRIGGER, KEY_SECRET, entryFor, foreignChanges, formWith, isAsSent, flowIdsIn, readSettings, waysOf, withSettings,
@@ -70,11 +70,18 @@ export interface Auth0Result {
 const TRIGGER = ACTION_TRIGGER.id;
 const atStart = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** Step 4 of `apply`, and what of Auth0 has to wait for the new revision. Writes this service's part alone of what services share. */
+/**
+ * Step 4 of `apply`, and what of Auth0 has to wait for the new revision. Writes this service's part alone of what services share.
+ *
+ * @spec(framework-runtime:requirements.memberships.one-sign-in)
+ * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+ */
 export class Auth0Step {
   readonly #o: Auth0StepOptions;
   #chat: string | undefined;
   #admin: string | undefined;
+  /** Shared apps that a run left unfinished and this service doesn't use, so they go on no connection. */
+  readonly #unfinished = new Set<string>();
   #actionId: string | undefined;
   #flowIds: Record<string, string> = {};
   #formId = '';
@@ -88,9 +95,10 @@ export class Auth0Step {
     this.#lacksKey = options.givesKey;
   }
 
-  /** The Action's settings as this run left them. */
-  get settings(): ActionSettings {
-    return this.#settings;
+  /** What each service offers, by the Action's settings as this run left them. An entry that goes last, with its old API, counts no more. */
+  get entries(): readonly ServiceEntry[] {
+    const { address, audiences } = this.#o;
+    return this.#settings.services.filter(({ audience }) => audience === address.audience || !audiences.includes(audience));
   }
 
   get #isMembership(): boolean {
@@ -111,15 +119,15 @@ export class Auth0Step {
     goOn();
     await this.#o.makeApis();
 
-    this.#chat = this.#isMembership ? found.chatApp?.client_id : await this.#sharedApp(CHAT_APP, found.chatApp);
-    this.#admin = description.adminUi ? await this.#sharedApp(ADMIN_APP, found.adminApp) : found.adminApp?.client_id;
+    this.#chat = await (this.#isMembership ? this.#unusedApp(CHAT_APP, found.chatApp) : this.#sharedApp(CHAT_APP, found.chatApp));
+    this.#admin = await (description.adminUi ? this.#sharedApp(ADMIN_APP, found.adminApp) : this.#unusedApp(ADMIN_APP, found.adminApp));
     // The grant, then the page's address, and then the Action's entry.
     if (description.adminUi) {
       await this.#grant(this.#admin!, ADMIN_APP);
       await this.#mayReturnToPage(true);
     }
+    if (this.#chat !== undefined) await this.#chatReturns();
     if (!this.#isMembership) {
-      await this.#chatReturns();
       await this.#grant(this.#chat!, CHAT_APP);
     }
     await this.#signInPage();
@@ -183,12 +191,26 @@ export class Auth0Step {
       report.line(`Made ${app.who} in Auth0, ${made}. It is for every service in the tenant.`);
       return made;
     }
+    await this.#leavesConnections(app, client);
     const change = settingsToRight(app, client);
     if (Object.keys(change).length > 0) {
       await auth0.changeClient(client.client_id, change);
       report.line(`Put ${Object.keys(change).join(', ')} of ${app.who} right.`);
     }
     return client.client_id;
+  }
+
+  async #unusedApp(app: SharedApp, client: Auth0Client | undefined): Promise<string | undefined> {
+    if (client !== undefined && (await this.#leavesConnections(app, client))) this.#unfinished.add(client.client_id);
+    return client?.client_id;
+  }
+
+  /** Takes an app that a run left unfinished off every connection, and says whether it was one. */
+  async #leavesConnections(app: SharedApp, client: Auth0Client): Promise<boolean> {
+    const { auth0, report } = this.#o;
+    if (!(await isUnfinished(auth0, client))) return false;
+    for (const line of await takeOffEveryConnection(auth0, app.who, client.client_id)) report.line(line);
+    return true;
   }
 
   /** The app's one grant on this service's API: for people, with the three scopes by name. */
@@ -224,7 +246,9 @@ export class Auth0Step {
   async #chatReturns(): Promise<void> {
     const { config, auth0, report, removeReturnAddresses } = this.#o;
     const found = (await auth0.client(this.#chat!))?.callbacks ?? [];
-    const wanted = [...new Set([...found, SIGN_IN_CALLBACK, ...config.auth0.chatReturnAddresses])].filter((address) => !removeReturnAddresses.has(address));
+    // The membership service adds none of its own, and still takes off what the owner names.
+    const added = this.#isMembership ? [] : [SIGN_IN_CALLBACK, ...config.auth0.chatReturnAddresses];
+    const wanted = [...new Set([...found, ...added])].filter((address) => !removeReturnAddresses.has(address));
     if (wanted.length === found.length && wanted.every((address) => found.includes(address))) return;
     await auth0.changeClient(this.#chat!, { callbacks: wanted });
     for (const address of wanted) if (!found.includes(address)) report.line(`${atStart(CHAT_APP.who)} may return to ${address} now.`);
@@ -286,12 +310,10 @@ export class Auth0Step {
 
   #membershipPart(): MembershipPart {
     const { config, description, address } = this.#o;
-    const { logoAddress } = config.auth0.signInPage;
     return {
       claimNamespace: address.namespace, roles: description.roles, adminPagesClientId: this.#admin!, adminPageAddress: adminPage(address),
       owner: { auth0UserId: googleUserId(config.owner.googleAccountId!), userId: config.owner.userId!, tenantId: config.owner.householdId! },
       tokenIssuer: address.issuer, address: address.origin, signInFormId: this.#formId, sendsMessages: config.auth0.mail?.realMessageArrived === true,
-      ...(logoAddress === undefined ? {} : { logoAddress }),
     };
   }
 
@@ -310,7 +332,7 @@ export class Auth0Step {
   async #install(): Promise<void> {
     const { auth0, report, found, isMoving } = this.#o;
     await this.#installForm();
-    await this.#closeWays();
+    await this.#closeWays([this.#o.address.audience]);
     if (found.action === undefined) {
       this.#settings = this.#wanted(this.#settings, !isMoving);
       const made = await auth0.createAction({
@@ -399,26 +421,30 @@ export class Auth0Step {
   }
 
   get #apps(): string[] {
-    return [this.#chat, this.#admin].filter((id) => id !== undefined);
+    return [this.#chat, this.#admin].filter((id) => id !== undefined && !this.#unfinished.has(id)) as string[];
   }
+  /** What this run turns on. Google is on whatever the service offers: the owner's own sign-ins go through it. */
   get #ways(): readonly SignInWay[] {
-    return this.#isMembership ? ['google'] : this.#o.config.service.signInWays;
+    return this.#isMembership ? ['google'] : [...new Set<SignInWay>(['google', ...this.#o.config.service.signInWays])];
   }
 
   /**
-   * Takes the shared apps off a connection that this service alone offered
-   * and offers no more. Before the entry says so: a run that stops in between
-   * then finds it still there and goes on.
+   * Takes the shared apps off a connection that only these entries of this
+   * service offered, and that it offers no more. Before the entries change: a
+   * run that stops in between then finds them still there and goes on.
    */
-  async #closeWays(): Promise<void> {
-    const { auth0, report, address: { audience } } = this.#o;
-    const before = entryFor(this.#settings, audience);
-    if (before === undefined) return;
-    const dropped = (['discord', 'password'] as const).filter((way) => waysOf(before).includes(way) && !this.#ways.includes(way));
+  async #closeWays(leaving: readonly string[]): Promise<void> {
+    const { auth0, report, audiences } = this.#o;
+    const { services } = this.#settings;
+    const offers = (way: SignInWay) => (entry: ServiceEntry): boolean => waysOf(entry).includes(way);
+    const dropped = (['discord', 'password'] as const).filter((way) => !this.#ways.includes(way) && services.some((entry) => leaving.includes(entry.audience) && offers(way)(entry)));
     if (dropped.length === 0) return;
     const connections = await readConnections(auth0);
     for (const way of dropped) {
-      const others = this.#settings.services.filter((entry) => entry.audience !== audience && waysOf(entry).includes(way));
+      const still = services.filter((entry) => !leaving.includes(entry.audience) && offers(way)(entry));
+      const others = still.filter(({ audience }) => !audiences.includes(audience));
+      // Its own old entry still offers it, and closes it when it goes.
+      if (others.length === 0 && still.length > 0) continue;
       if (others.length > 0) {
         report.line(`This service offers ${way} no more. It stays on, because these still offer it: ${others.map(({ name }) => name).join(', ')}.`);
         continue;
@@ -427,7 +453,11 @@ export class Auth0Step {
     }
   }
 
-  /** Turns on what this service offers. Only once its entry says so, or another service's run would find a way that nobody offers. */
+  /**
+   * Turns on what this service offers. Only once its entry says so, or another service's run would find a way that nobody offers.
+   *
+   * @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
+   */
   async #openWays(ways: readonly SignInWay[]): Promise<void> {
     const { auth0, report } = this.#o;
     if (ways.includes('password') && !(await auth0.connections()).some((one) => isConnectionOf('password', one))) {
@@ -460,6 +490,7 @@ export class Auth0Step {
 
   /** Last of all, with --new-api, and right before the old APIs go: what else names them. */
   async forgetAudiences(old: readonly string[]): Promise<void> {
+    await this.#closeWays(old);
     if (!this.#isMembership) await this.#writeSettings((before) => ({ ...before, services: before.services.filter(({ audience }) => !old.includes(audience)) }), [this.#o.address.audience, ...old]);
     if (this.#admin !== undefined) for (const audience of old) await this.#mayReturnToPage(false, `${audience.slice(0, -'mcp'.length)}admin/`);
   }

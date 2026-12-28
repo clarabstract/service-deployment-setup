@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { test } from 'node:test';
-import { OWNER, SECOND, type FakeWorld, type Result } from '../support/fake-world.ts';
+import { IDS, OWNER, SECOND, type FakeWorld, type Result } from '../support/fake-world.ts';
 import { worlds } from '../support/worlds.ts';
 
 const makeWorld = worlds('clients');
@@ -361,7 +361,7 @@ test('a Rule refuses a run that names a client, even one the owner knows of', as
 test('a loopback client needs Auth0 to ask for the confirmation', async () => {
   const w = await named(CHAT, LOCAL);
   w.auth0.settings[CONFIRM] = true;
-  fails(await w.apply(), 5, new RegExp(CONFIRM), /or stop naming the client/);
+  fails(await w.apply(), 5, new RegExp(CONFIRM), /No longer naming the client takes its access away, but doesn't let a run go on/);
   assert.equal(grantsOf(w, LOCAL).length, 0);
   assert.equal(grantsOf(w, CHAT).length, 1);
   fails(await w.apply(), 3, new RegExp(CONFIRM));
@@ -1100,3 +1100,40 @@ for (const isStillNamed of [true, false]) {
     else assert.equal(w.auth0.named(LOCAL), undefined);
   });
 }
+
+/** Has the next image add more to the bill than a run may without asking. */
+const makeItDear = (w: FakeWorld): void => {
+  w.base = { ...w.base, manifest: { layers: [{ ...w.base.manifest.layers[0]!, size: 60_000_000_000 }] } };
+};
+
+test('a no to the cost turns the preview’s setting off again', async () => {
+  const w = await makeWorld();
+  w.auth0.publish(CHAT);
+  w.auth0.faults.previewNeedsSetting = true;
+  w.configure({ clients: [CHAT] });
+  makeItDear(w);
+  w.answers = ['no'];
+  fails(await w.deploy(), 3, /because of the cost/, /had turned on the Auth0 tenant's setting client_id_metadata_document_supported, and turned it off again/);
+  assert.equal(w.auth0.settings[SUPPORTED], false);
+});
+
+test('a no to the cost with --adopt takes nothing on', async () => {
+  const w = await named(CHAT);
+  rmSync(w.stateDir, { recursive: true });
+  makeItDear(w);
+  const before = w.snapshot();
+  w.answers = ['yes', 'no'];
+  const refused = fails(await w.deploy('--adopt'), 3, /Nothing was changed, because of the cost/);
+  assert.equal(w.questions.length, 2);
+  assert.equal(w.snapshot(), before);
+  assert.equal(w.record('clients.json'), undefined);
+  assert.doesNotMatch(refused.out, /Took back/);
+});
+
+test('confirm-client needs an apply after the config’s owner has changed', async () => {
+  const w = await named(CHAT);
+  w.configure({ clients: [CHAT], owner: { 'user-id': IDS.user } });
+  fails(await w.confirmClient(CHAT), 2, /No apply for this config, as it is now/);
+  w.configure({ clients: [CHAT], owner: { 'household-id': IDS.household } });
+  fails(await w.confirmClient(CHAT), 2, /No apply for this config, as it is now/);
+});

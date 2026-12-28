@@ -322,9 +322,6 @@ export function scriptKeyProblems(keys: readonly ScriptKey[], roles: readonly st
   ]);
 }
 
-/** What the membership Action takes for a picture's address in the messages it sends. */
-const LOGO_IN_A_MESSAGE = /^https:\/\/[!#-&(-;=?-[\]^_a-z|~]{1,492}$/;
-
 interface Key {
   readonly check: Check;
   readonly fallback?: unknown;
@@ -461,9 +458,6 @@ export function parseConfig(source: string, base: string): Config {
     if (has('service.sign-in-ways')) problems.push("service.sign-in-ways: can't be given for the membership service, which takes Google alone");
     if (isWireId(values['membership-action.user-id']) && values['membership-action.user-id'] === values['owner.user-id']) {
       problems.push('membership-action.user-id: must differ from owner.user-id');
-    }
-    if (typeof values['auth0.sign-in-page.logo-address'] === 'string' && !LOGO_IN_A_MESSAGE.test(values['auth0.sign-in-page.logo-address'])) {
-      problems.push("auth0.sign-in-page.logo-address: can't go in the sign-in form's message. It must be 500 characters at most, in plain ASCII, with no quote, backquote, backslash, or any of < > { }");
     }
   } else if (values['service.is-membership-service'] === false) {
     if (has('membership-action.user-id')) problems.push('membership-action.user-id: is for the membership service alone');

@@ -223,3 +223,93 @@ test('the sign-in page gets only what the config gives, and only where it differ
   assert.deepEqual(w.auth0.branding, { colors: { primary: '#123456', page_background: '#abcdef' }, logo_url: 'https://pictures.example.com/logo.png' });
   assert.equal(w.auth0.settings['friendly_name'], 'Our things');
 });
+
+test('Google is on for both shared apps even when the service offers only Discord', async () => {
+  const w = await makeWorld();
+  w.describe(ADMIN_ON);
+  w.configure({ ways: ['discord'] });
+  w.environment['DISCORD_SIGN_IN_CLIENT_SECRET'] = DISCORD_CLIENT.secret;
+  const made = await w.apply();
+  assert.equal(made.code, 0, made.err);
+  for (const app of [CHAT_APP.name, ADMIN_APP.name]) for (const way of ['google-oauth2', 'discord']) assert.ok(isOpen(w, way, app), `${app} on ${way}`);
+  assert.deepEqual(w.auth0.actionSettings.services[0]!.waysToSignIn, ['discord']);
+  // It is read back too.
+  const google = connection(w, 'google-oauth2')!;
+  const chat = w.auth0.client(CHAT_APP.name)!['client_id'];
+  w.auth0.onWrite = (what) => { if (what === `PATCH connections/${google['id']}/clients`) queueMicrotask(() => { google['clients'] = google['clients'].filter((id: string) => id !== chat); }); };
+  google['clients'] = google['clients'].filter((id: string) => id !== chat);
+  const lost = await w.apply();
+  assert.equal(lost.code, 5, lost.err);
+  assert.match(lost.err, /isn't on the connection for google/);
+});
+
+test('a way dropped together with the audience is closed when the old API goes, and no sooner', async () => {
+  const w = await makeWorld();
+  w.configure({ ways: ['google', 'discord'] });
+  w.environment['DISCORD_SIGN_IN_CLIENT_SECRET'] = DISCORD_CLIENT.secret;
+  assert.equal((await w.apply()).code, 0);
+  w.configure({ region: 'us-east1' });
+  w.misbehave = () => new Response(null, { status: 500 });
+  assert.equal((await w.apply('--new-api')).code, 5);
+  assert.ok(isOpen(w, 'discord'), 'the old service still offers it');
+  w.misbehave = undefined;
+  const moved = await w.apply('--new-api');
+  assert.equal(moved.code, 0, moved.err);
+  assert.ok(!isOpen(w, 'discord'));
+  assert.ok(isOpen(w, 'google-oauth2'));
+  assert.match(moved.out, /- discord: none/);
+  const next = await w.apply();
+  assert.equal(next.code, 0, next.err);
+});
+
+test('a shared app that a run made and left on Auth0’s own connections is taken off them by the next one', async () => {
+  const w = await makeWorld();
+  w.auth0.onWrite = (what) => { if (what === 'POST clients') w.auth0.faults.writeFails = 'PATCH connections/'; };
+  assert.notEqual((await w.apply()).code, 0);
+  assert.ok(isOpen(w, PASSWORD), 'Auth0 put it there');
+  w.auth0.faults.writeFails = '';
+  const order: string[] = [];
+  w.auth0.onWrite = (what, body) => {
+    if (/^PATCH connections\/.*\/clients$/.test(what)) order.push(JSON.stringify(body).includes('"status":true') ? 'on' : 'off');
+    else if (/^PATCH clients\//.test(what)) order.push('address');
+    else if (what === 'POST client-grants') order.push('grant');
+  };
+  const next = await w.apply();
+  assert.equal(next.code, 0, next.err);
+  // The check from outside makes and deletes an app of its own after these.
+  assert.deepEqual(order.filter((what, i) => what !== order[i - 1]).slice(0, 4), ['off', 'address', 'grant', 'on']);
+  assert.ok(!isOpen(w, PASSWORD));
+  assert.ok(isOpen(w, 'google-oauth2'));
+});
+
+test('an unfinished app that Auth0 keeps on a connection gets no address and no grant', async () => {
+  const w = await makeWorld();
+  const password = connection(w, PASSWORD)!;
+  w.auth0.onWrite = (what) => {
+    if (what === `PATCH connections/${password['id']}/clients`) queueMicrotask(() => password['clients'].push(w.auth0.client(CHAT_APP.name)!['client_id']));
+  };
+  const stuck = await w.apply();
+  assert.equal(stuck.code, 5, stuck.err);
+  assert.match(stuck.err, /Auth0 still shows it on Username-Password-Authentication/);
+  assert.deepEqual(w.auth0.client(CHAT_APP.name)!['callbacks'], []);
+  assert.deepEqual(w.auth0.grants.filter((g) => g['audience'] === w.audience()), []);
+});
+
+test('the membership service’s run takes an unfinished chat app off every connection, and turns none on for it', async () => {
+  const m = await makeWorld('empty');
+  m.describe(ADMIN_ON);
+  m.configure({ isMembershipService: true });
+  assert.equal((await m.apply()).code, 0);
+  const w = await makeWorld(m);
+  w.auth0.onWrite = (what) => { if (what === 'POST clients') w.auth0.faults.writeFails = 'PATCH connections/'; };
+  assert.notEqual((await w.apply()).code, 0);
+  w.auth0.onWrite = () => {};
+  w.auth0.faults.writeFails = '';
+  const again = await m.apply();
+  assert.equal(again.code, 0, again.err);
+  assert.ok(!isOpen(m, PASSWORD) && !isOpen(m, 'google-oauth2'));
+  const other = await w.apply();
+  assert.equal(other.code, 0, other.err);
+  assert.ok(isOpen(w, 'google-oauth2'));
+  assert.equal((await m.apply()).code, 0);
+});

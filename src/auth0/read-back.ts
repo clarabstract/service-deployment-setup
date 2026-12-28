@@ -4,7 +4,7 @@ import { SIGN_IN_WAYS, type Config, type SignInWay } from '../config.ts';
 import type { Names } from '../names.ts';
 import type { ServiceDescription } from '../service-code/describe.ts';
 import { shownReason, type Auth0Client, type Auth0Management, type TenantSettings } from '../vendors/auth0.ts';
-import { ADMIN_APP, CHAT_APP, adminPage, adminReturnProblems, appProblems, chatReturns, sharedApps, type SharedApp } from './apps.ts';
+import { ADMIN_APP, CHAT_APP, adminPage, adminReturnProblems, appProblems, chatReturns, isUnfinished, sharedApps, type SharedApp } from './apps.ts';
 import { hasAgreements } from './client-access.ts';
 import { WRITTEN_WAYS, appsOnGoogle, isConnectionOf, isGoogleSignIn, readConnections, wayOptionProblems, type WrittenWay } from './connections.ts';
 import { ACTION_TRIGGER, actionProblems, formWith, isAsSent, readSettings, waysOf, type ActionPackage, type ActionSettings } from './membership-action.ts';
@@ -263,6 +263,8 @@ export async function readAuth0Back(auth0: Auth0Management, installed: Installed
           differences.push(`${who} is on the connection ${connection.name}, ${connection.id}, which no service offers. The setup leaves it on: find out who turned it on, and close it for that app in Auth0`);
         }
       }
+      // One that this service doesn't use, and that no other has finished making, is on nothing yet.
+      if (await isUnfinished(auth0, app)) continue;
       for (const way of installed.ways) {
         if (!connections.some((one) => isConnectionOf(way, one) && one.clients.includes(app.client_id))) differences.push(`${who} isn't on the connection for ${way}`);
       }

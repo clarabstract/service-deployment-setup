@@ -616,3 +616,24 @@ test("for the membership service the admin page's steps are the whole check", as
   assert.match((await w.confirm()).err, /A STRANGER GETS IN: the admin page/);
   assert.equal(w.service()!.ingress, CLOSED);
 });
+
+test('a closed service in a region being left doesn’t count as the service being closed', async () => {
+  const w = await makeWorld();
+  w.describe(ADMIN_ON);
+  w.configure({ domain: 'wish.example.com' });
+  w.domainAnswers = true;
+  const first = await w.apply();
+  assert.equal(first.code, 0, first.err);
+  w.service('us-west1')!.ingress = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
+  w.configure({ domain: 'wish.example.com', region: 'us-east1' });
+  w.domainAnswers = false;
+  // The old region stays until the domain answers.
+  assert.equal((await w.apply()).code, 6);
+  assert.ok(w.service('us-west1') !== undefined);
+  w.picksWhileWaiting = ['held'];
+  const check = await w.confirm();
+  assert.doesNotMatch(check.err, /The service is closed to the internet/);
+  assert.equal(check.code, 5, check.err);
+  w.service('us-east1')!.ingress = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
+  assert.match((await w.confirm()).err, /The service is closed to the internet/);
+});

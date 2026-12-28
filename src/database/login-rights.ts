@@ -61,6 +61,8 @@ export class UnusableSharedTableError extends Error {}
  * thing of exactly that name in the service's schemas that the login may use,
  * whatever its kind, since that is what the service's own statements reach.
  * Checks all of them, so that no right is given when one can't be used.
+ *
+ * @spec(partly: "framework-runtime:requirements.tenancy.shared-by-every-tenant")
  */
 async function findSharedTables(db: Db, target: RightsTarget): Promise<string[]> {
   const schemas = target.schemas as string[];
