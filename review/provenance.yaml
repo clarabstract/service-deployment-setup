@@ -1,27 +1,30 @@
 arguments-and-options.init:
   origin: own
+  added: the config is written as for an ordinary service, with the
+    membership service's keys commented out
 arguments-and-options.apply:
   # Clara, 2026-12-23: "yes that should be standard for all services", "so yes build it",
   # and "yes" to point 1: apply puts the image together on the owner's PC and uploads it.
   # That covers only the building. The rest of the item is the drafter's.
   origin: own
 arguments-and-options.confirm-sign-in:
-  # Clara, 2026-12-24: "it should just be multiple choice ?". See writes.the sign-in check.
   origin: specialist
   specialist: security
-  decision: "the second login is another Google account, both also sign in on the admin page while it is on, the owner in a private window, where signing out is tried last, and the owner confirms no linked identity at all, as the stub's contract asks"
-  why: "it is the only proof on the real tenant that a stranger is refused there, and that signing out works"
+  decision: "approved: the owner signs in as an admin would, and the
+    second account is one let into nothing"
+  why: it is the only proof on the real tenant that the right person gets
+    in and a stranger doesn't
   checked:
     - spec/cli.md
-    - spec/contracts/admin-ui-surface/api.d.ts
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 arguments-and-options.confirm-client:
   # What is seen by hand, and that a failure takes the grant away, is security's N6 of 2026-12-24.
   origin: own
   added: >
-    a command of its own, because taking a failed client's access away needs the setup's Auth0 credential, which confirm-sign-in never gets
+    a command of its own, because taking a failed client's access away
+    needs the setup's Auth0 credential, which confirm-sign-in never gets
 arguments-and-options.<config>:
   origin: own
 arguments-and-options.<address>:
@@ -36,42 +39,62 @@ arguments-and-options.--image <ref>:
   # service's name is security's.
   origin: own
   added: >
-    that it also runs an earlier image of this service, not only one made elsewhere, and that an image in Google's us location is taken too
+    that it also runs an earlier image of this service, not only one
+    made elsewhere, and that an image in Google's us location is taken
+    too
   gets: >
-    A bad release can be undone in one run, without touching the code: the image before it is still stored.
+    A bad release can be undone in one run, without touching the code:
+    the image before it is still stored.
   costs: >
-    It can't undo a release whose database change the old code can't handle. You also need the old image's digest, its long ID: it is in what the earlier run printed, or else in Google's console.
+    It can't undo a release whose database change the old code can't
+    handle. You also need the old image's digest, its long ID: it is in
+    what the earlier run printed, or else in Google's console.
   alternative:
     text: >
-      The option takes only images made elsewhere. To go back, you check out the earlier code and run apply again.
+      The option takes only images made elsewhere. To go back, you check
+      out the earlier code and run apply again.
     gets: >
       No ID to look up.
     costs: >
-      The run is refused if the bad release added a migration, because an applied migration file is then missing. You would have to put that file back first, while the bad release keeps serving.
+      The run is refused if the bad release added a migration, because
+      an applied migration file is then missing. You would have to put
+      that file back first, while the bad release keeps serving.
 arguments-and-options.--remake <credential>:
   origin: specialist
   specialist: security
-  decision: "the owner can force each credential to be made again, which voids the old one at once and starts a new revision (R1)"
-  why: "without routine rotation, a suspected leak still has to be answerable"
+  decision: "approved: the login's password and the Action's key can each
+    be made again"
+  why: a suspected leak has to be answerable
   checked:
     - spec/cli.md
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 arguments-and-options.--adopt:
   origin: told
-  quote: "yeah i'd add it - just want to make sure we're not rebuiling terraform from scartch here tho (to: an apply --adopt option that lists what it finds in your accounts by name and takes it over)"
+  quote: "yeah i'd add it - just want to make sure we're not rebuiling
+    terraform from scartch here tho (to: an apply --adopt option that
+    lists what it finds in your accounts by name and takes it over)"
   date: 2026-12-22
   specialist-review:
     specialist: security
     outcome: agrees
-    why: "taking over by exact name is safe because nothing adopted is trusted: the list shows account, ID and creation time (W1), every setting is rewritten and read back (W2), all three credentials are remade, and stdout warns of a lost failed sign-in (W3)"
+    why: "taking over by exact name is safe because nothing adopted is
+      trusted: the list shows account, ID and creation time, every
+      setting is rewritten and read back, the login's password and the
+      Action's key are made again, and what services share isn't taken
+      in"
     checked:
       - spec/cli.md
-    date: 2026-12-22
+    date: 2026-12-27
 arguments-and-options.--accept-client <address>:
   origin: specialist
   specialist: security
-  decision: "approved with S4, S5 and S10 on top of N2: what is shown before the yes, when there is nothing to accept, and which clients it refuses"
-  why: "the owner accepts what they were shown, and an old agreement must not outlive a changed description"
+  decision: "approved with S4, S5 and S10 on top of N2: what is shown
+    before the yes, when there is nothing to accept, and which clients
+    it refuses"
+  why: "the owner accepts what they were shown, and an old agreement must
+    not outlive a changed description"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -79,32 +102,37 @@ arguments-and-options.--accept-client <address>:
 arguments-and-options.--check-other-api:
   origin: specialist
   specialist: security
-  decision: "apply takes an option that makes the call with another API's token again; its name is the drafter's"
+  decision: "apply takes an option that makes the call with another API's
+    token again; its name is the drafter's"
   why: "the call is no longer made on every run"
   checked:
     - spec/conventions/outside-check-ruling.md
   date: 2026-12-26
 arguments-and-options.--new-api:
   origin: own
-  added: >
-    that confirm-client is needed again for each named client
-  gets: >
-    After a move, each chat client you named shows as unchecked until you have seen it sign in at the new address. Until then it can still be used.
+  title: Moving a service means inviting everyone again
+  added: that the owner has to let people into the service again, that
+    confirm-client is needed again for each named client, and that
+    sign-ins elsewhere wait while the membership service itself moves
+  gets: "Moving a service to another address never carries old access
+    along unseen: you let in who should be there."
   costs: >
-    Each time a service moves to another region or domain, everyone signs in again, and you also spend a few minutes (a guess) at a browser for each named client.
+    You let everyone in again, they sign in again, and you repeat the
+    sign-in checks: perhaps half an hour (a guess). While the membership
+    service itself moves, nobody can sign in anywhere.
   alternative:
-    text: >
-      The check made at the old address goes on counting.
-    gets: >
-      Nothing to repeat after a move.
-    costs: >
-      The setup would call a client checked when nobody has seen it sign in at the new address.
+    text: The setup carries the people over to the new address.
+    gets: Nobody notices the move but for signing in again.
+    costs: The membership service has no way to do that today, so it would
+      have to be built there first, for something you may do once or
+      never.
 environment.AUTH0_CLIENT_ID:
   origin: own
 environment.AUTH0_CLIENT_SECRET:
   origin: specialist
   specialist: security
-  decision: "the setup's Auth0 credential has exactly the scopes it uses, and never read:client_keys or read:client_credentials"
+  decision: "the setup's Auth0 credential has exactly the scopes it uses,
+    and never read:client_keys or read:client_credentials"
   why: "those two would put secrets into OpenTofu's state"
   checked:
     - spec/cli.md
@@ -112,8 +140,12 @@ environment.AUTH0_CLIENT_SECRET:
 environment.GOOGLE_OAUTH_ACCESS_TOKEN:
   origin: specialist
   specialist: security
-  decision: "F1-R2: confirm-sign-in uses the token only to read, close and open the service, and needs one that works while a failed sign-in record stands; the cap needs only four project-level permissions (D8)"
-  why: "without a working token it can neither close the service first nor close it again after opening"
+  decision: "F1-R2: confirm-sign-in uses the token only to read, close and
+    open the service, and needs one that works while a failed sign-in
+    record stands; the cap needs only four project-level permissions
+    (D8)"
+  why: "without a working token it can neither close the service first nor
+    close it again after opening"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -123,7 +155,9 @@ environment.NEON_API_KEY:
 environment.GOOGLE_SIGN_IN_CLIENT_SECRET:
   origin: specialist
   specialist: security
-  decision: "it goes to Auth0 by a write-only route or the setup's own call, is in no OpenTofu state, plan, value or output, and only the process that sends it gets it"
+  decision: "it goes to Auth0 by a write-only route or the setup's own
+    call, is in no OpenTofu state, plan, value or output, and only the
+    process that sends it gets it"
   why: "the secret must not end up in saved state (C2)"
   checked:
     - spec/cli.md
@@ -145,19 +179,20 @@ reads.service.name:
 reads.service.custom-domain:
   origin: own
 reads.service.named-clients:
-  # That the owner names clients one by one, what naming means, and the refusal of a client that needs a secret or key are security's N1 of 2026-12-24.
   origin: own
-  added: >
-    the key's name, the exact form of an address, and the way out for a client that can't be named or whose port Auth0 refuses
+  added: the key's name, the exact form of an address, and the way out for
+    a client that can't be named or whose port Auth0 refuses
 reads.service.is-membership-service:
   origin: specialist
   specialist: security
-  decision: "changed: required once a client is named, and init writes it commented out (S14, on top of N7)"
-  why: "a forgotten true would open the service that decides who gets in everywhere"
+  decision: "approved: required in every config, and what the membership
+    service's may not have"
+  why: a forgotten true would open the service that decides who gets in
   checked:
     - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-24
+  date: 2026-12-27
 reads.state-dir:
   # The decision is the refusal inside service.folder and needed packages that aren't
   # downloaded ones. The drafter's,
@@ -166,8 +201,10 @@ reads.state-dir:
   # That a named client without access then has to be accepted is security's S3 (b).
   origin: specialist
   specialist: security
-  decision: "state-dir is refused inside service.folder or a needed package that isn't a downloaded one, as inside a git working tree"
-  why: "the setup knows its own state by path, and refusing changes nothing and can't be missed"
+  decision: "state-dir is refused inside service.folder or a needed
+    package that isn't a downloaded one, as inside a git working tree"
+  why: "the setup knows its own state by path, and refusing changes
+    nothing and can't be missed"
   checked:
     - spec/cli.md
   date: 2026-12-22
@@ -177,29 +214,37 @@ reads.google.region:
   origin: own
 reads.neon.organization:
   origin: own
+  added: that no key or option allows a paid plan, since no service is
+    approved to cost more
 reads.auth0.domain:
   origin: own
 reads.auth0.all-first-party-apps-are-mine:
   origin: specialist
   specialist: security
-  decision: "consent is skipped only when the owner states every first-party app in the tenant is theirs (A8)"
-  why: "the setup can't infer it, and a skipped consent lets an unknown first-party app act as the owner"
+  decision: "consent is skipped only when the owner states every
+    first-party app in the tenant is theirs (A8)"
+  why: "the setup can't infer it, and a skipped consent lets an unknown
+    first-party app act as the owner"
   checked:
     - spec/conventions/security-conditions.md
   date: 2026-12-14
 reads.auth0.known-items:
   origin: specialist
   specialist: security
-  decision: "the only exception to refusing unknown Actions, Rules and Hooks, and other connections open to every third-party app, is one the owner names by ID (A11, and A9 of 2026-12-24); a Rule named there is still refused while a client needs it off (T5)"
-  why: "reading an Action's code can't prove what it writes"
+  decision: "approved: stubs of services that haven't moved are named here"
+  why: unknown code that runs while tokens are issued stays refused
   checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-15
+  date: 2026-12-27
 reads.auth0.google-client-id:
   origin: specialist
   specialist: security
-  decision: "approved as drafted: one client for the whole tenant, its ID in the config and only its secret in the environment"
-  why: "the ID is no secret, and Google's number for an account is the same whichever client asks"
+  decision: "approved as drafted: one client for the whole tenant, its ID
+    in the config and only its secret in the environment"
+  why: "the ID is no secret, and Google's number for an account is the
+    same whichever client asks"
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -208,8 +253,10 @@ reads.auth0.google-client-id:
 reads.auth0.other-google-apps:
   origin: specialist
   specialist: security
-  decision: "only apps no run of the setup made need listing, because the setup marks its own; the mark excuses from this refusal only"
-  why: "an app with no grant gets no token, and writing the mark takes tenant admin rights"
+  decision: "only apps no run of the setup made need listing, because the
+    setup marks its own; the mark excuses from this refusal only"
+  why: "an app with no grant gets no token, and writing the mark takes
+    tenant admin rights"
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -218,28 +265,69 @@ reads.auth0.other-google-apps:
 reads.owner.google-account-id:
   origin: specialist
   specialist: security
-  decision: "approved as drafted: the owner is one Google account, named by Google's number and never by email; a change needs a new sign-in check"
-  why: "matching on Google's number, with the apps on Google sign-in alone, closes the same-email and other-login routes"
+  decision: "approved: in the membership service's config alone, by
+    Google's number"
+  why: matching on an email address would let another login in
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 reads.owner.user-id:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "approved: optional outside the membership service"
+  why: the token is still tied to the owner's Google number and to every
+    declared role
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 reads.owner.household-id:
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "approved: as owner.user-id"
+  why: as owner.user-id
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 reads.the service's description:
   origin: own
-  added: >
-    the admin UI follows the description's adminUi and nothing in the config; code 2 for an adminUi that is neither null nor /admin/, for a missing setting or one the setup doesn't know, for a connection count that isn't a whole number of at least 1, for another audiencePath than /mcp, and for a schema with the name the setup keeps for its own
+  title: A service without an admin scope can't be put online
+  added: the admin UI follows adminUi and nothing in the config; the
+    refusals, now also for a missing admin scope, scopes with one name,
+    a role name in another form, more than 64 roles, and the schemas the
+    setup makes itself
+  gets: A service built on an older version of the framework is refused
+    before anything changes, not put online with an admin sign-in that
+    does nothing.
+  costs: >
+    The wishlist and the membership service can't be put online or
+    updated with this version of the setup until each uses the new host
+    package, which isn't built yet. What is online keeps running.
+  alternative:
+    text: The setup also takes a service without an admin scope and puts it
+      online as before.
+    gets: An older service could be updated without moving to the new host
+      first.
+    costs: Two ways of signing in to build and check, and on such a service
+      a chat app could do whatever its admin may do.
 reads.the service's files:
   # The decision is the files rule. The drafter's: nothing compiled or run, what npm always
   # publishes, the start script and engines.node.
   origin: specialist
   specialist: security
-  decision: "the service and every needed package that isn't a downloaded one must have a files list, else code 2; an entry (other than one starting with a single !) begins with a file or folder name written without a wildcard, bracket, brace or backslash, after one leading ./ or / is taken off; one holding .. or a line break, or starting with !!, is refused"
-  why: "a name list can't foresee every secret, so the owner's files list is the main guard"
+  decision: "the service and every needed package that isn't a downloaded
+    one must have a files list, else code 2; an entry (other than one
+    starting with a single !) begins with a file or folder name written
+    without a wildcard, bracket, brace or backslash, after one leading
+    ./ or / is taken off; one holding .. or a line break, or starting
+    with !!, is refused"
+  why: "a name list can't foresee every secret, so the owner's files list
+    is the main guard"
   checked:
     - spec/cli.md
     - package.json
@@ -247,8 +335,13 @@ reads.the service's files:
 reads.the check for secrets:
   origin: specialist
   specialist: security
-  decision: "code 2, never a silent leaving out, for a file of the service or of a package that isn't a downloaded one that would go in with a dot-name or in a dot-folder, a name ending in .pem, .key, .p12, .pfx or .tfvars or containing .tfstate, a PEM private key, or the run's <config>; no option turns it off; stdout lists what went in"
-  why: "the checks back up the files list, and a refusal changes nothing and can't be missed"
+  decision: "code 2, never a silent leaving out, for a file of the service
+    or of a package that isn't a downloaded one that would go in with a
+    dot-name or in a dot-folder, a name ending in .pem, .key, .p12, .pfx
+    or .tfvars or containing .tfstate, a PEM private key, or the run's
+    <config>; no option turns it off; stdout lists what went in"
+  why: "the checks back up the files list, and a refusal changes nothing
+    and can't be missed"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -273,7 +366,8 @@ reads.the base image:
 reads.the migration files:
   origin: specialist
   specialist: security
-  decision: "files come only from the one folder, as data, in name order, make no SECURITY DEFINER function and grant nothing (K4, K6)"
+  decision: "files come only from the one folder, as data, in name order,
+    make no SECURITY DEFINER function and grant nothing (K4, K6)"
   why: "they run as a role that can get round the tenant wall"
   checked:
     - spec/cli.md
@@ -281,18 +375,24 @@ reads.the migration files:
 reads.Auth0 settings:
   origin: specialist
   specialist: security
-  decision: "besides A7, A7-named, N3, A11, A12 and A13: each app's origins and connections, and Google sign-in's client, what it asks for and who it is open to; a Google secret Auth0 returns stays in memory; the choice of account asked of Google is read back too; apps that registered themselves (A2) and other connections open to third-party apps (A9)"
-  why: "Auth0's defaults are looser than the plan's intent, and settings can be changed outside the setup"
+  decision: "approved: the shared apps, the other ways of signing in, the
+    Action with its form, flows and secret names, and the membership
+    service's grants are read back"
+  why: settings can be changed outside the setup
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 reads.the named clients' descriptions:
   origin: specialist
   specialist: security
-  decision: "approved with S6 and S10: usable only with no error, called valid and with the method none; carrying on when a registered client's can't be read. The exception for a client with access still to lose follows the later decisions on taking access away"
-  why: "Auth0 can report a problem inside a good answer, and the read-back against the record would catch a change"
+  decision: "approved with S6 and S10: usable only with no error, called
+    valid and with the method none; carrying on when a registered
+    client's can't be read. The exception for a client with access still
+    to lose follows the later decisions on taking access away"
+  why: "Auth0 can report a problem inside a good answer, and the read-back
+    against the record would catch a change"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -300,15 +400,20 @@ reads.the named clients' descriptions:
 reads.the login's rights:
   origin: specialist
   specialist: security
-  decision: "rights, attributes, memberships, ownership and SECURITY DEFINER functions are read back after every grant, and the run fails on any excess (K3, K4)"
-  why: "a grant takes effect at once for the revision already serving, and the wall check doesn't cover such functions"
+  decision: "rights, attributes, memberships, ownership and SECURITY
+    DEFINER functions are read back after every grant, and the run fails
+    on any excess (K3, K4)"
+  why: "a grant takes effect at once for the revision already serving, and
+    the wall check doesn't cover such functions"
   checked:
     - spec/cli.md
   date: 2026-12-22
 reads.the service account's roles:
   origin: specialist
   specialist: security
-  decision: "read back on every run: no role on the project, no access to the image repository, no secret but its own, and never the Compute Engine default account"
+  decision: "read back on every run: no role on the project, no access to
+    the image repository, no secret but its own, and never the Compute
+    Engine default account"
   why: "a fault in one service then reaches nothing of another's"
   checked:
     - spec/cli.md
@@ -317,7 +422,8 @@ reads.the service account's roles:
 reads.the image repository's access list:
   origin: specialist
   specialist: security
-  decision: "read back on every run; the run fails on any member it doesn't expect, allUsers and allAuthenticatedUsers included"
+  decision: "read back on every run; the run fails on any member it
+    doesn't expect, allUsers and allAuthenticatedUsers included"
   why: "every service's image is in the one repository now"
   checked:
     - spec/cli.md
@@ -326,12 +432,17 @@ reads.the image repository's access list:
 reads.what the project is charged for:
   origin: own
   added: >
-    what is read to work out the cost, and code 1 before anything is changed when it can't be read
+    what is read to work out the cost, and code 1 before anything is
+    changed when it can't be read
 reads.the database's connection limit:
   origin: specialist
   specialist: security
-  decision: "what the service's copies can hold, with the setup's own, stays under the database's limit, or the run stops; the sum for two copies and two of the setup's own, when it is read and code 4 are the drafter's"
-  why: "with no pooler in between, a full database would refuse the service's calls"
+  decision: "what the service's copies can hold, with the setup's own,
+    stays under the database's limit, or the run stops; the sum for two
+    copies and two of the setup's own, when it is read and code 4 are
+    the drafter's"
+  why: "with no pooler in between, a full database would refuse the
+    service's calls"
   checked:
     - spec/cli.md
     - spec/contracts/service-surfaces-host/api.d.ts
@@ -340,19 +451,20 @@ reads.the database's connection limit:
 reads.the login's address:
   origin: specialist
   specialist: security
-  decision: "one address with no pooler in front of it, checked on every run; as before, in memory only, tried with verify-full, no second copy, only an error's code kept"
-  why: "the address holds the login's password, and a second one through a pooler is one more thing to keep in step"
+  decision: "one address with no pooler in front of it, checked on every
+    run; as before, in memory only, tried with verify-full, no second
+    copy, only an error's code kept"
+  why: "the address holds the login's password, and a second one through a
+    pooler is one more thing to keep in step"
   checked:
     - spec/cli.md
     - spec/conventions/less-machinery-conditions.md
   date: 2026-12-26
 writes.stdout:
-  # From the security decision: the list of what went into the image, one line for the
-  # service and each package that isn't a downloaded one. Also security's, of 2026-12-24: the
-  # clients that must be accepted (S15), other third-party apps (A2) and open connections (A9).
   origin: own
-  added: >
-    the rest, the count of Auth0's ten apps included. That the client ID is printed only for a service its app may get tokens for is the plan's
+  added: what it says of script keys, of the shared app's return
+    addresses, of the ways of signing in and of how full the database
+    is; the rest is as before
 writes.stderr:
   # Clara, 2026-12-23: "Yes", then "The image part", to a message asking them to approve
   # "Say that `apply` shows progress while it runs" with the real try. That covers only that;
@@ -363,38 +475,54 @@ writes.what a run costs:
   # dollars a month, is the plan's.
   origin: own
   added: >
-    which charges are counted (stored images and secrets, not use), fixed list prices with their date, that the owner types yes in the same run to go on past 5 dollars, and that only this project is counted
+    which charges are counted (stored images and secrets, not use),
+    fixed list prices with their date, that the owner types yes in the
+    same run to go on past 5 dollars, and that only this project is
+    counted
   gets: >
-    Before anything changes, you see what the run adds to your monthly bill, and the new total. It asks only past 5 dollars: about 50 GB of images, or 80 more secrets.
+    Before anything changes, you see what the run adds to your monthly
+    bill, and the new total. It asks only past 5 dollars: about 50 GB of
+    images, or 80 more secrets.
   costs: >
-    It looks at one run at a time, so several runs can take the total past 5 without asking. The total also leaves out use: about 5 a month more for all services, or a bit over.
+    It looks at one run at a time, so several runs can take the total
+    past 5 without asking. The total also leaves out use: about 5 a
+    month more for all services, or a bit over.
   alternative:
     text: >
       Each run asks Google for today's prices.
     gets: >
       The figure follows a price change by itself.
     costs: >
-      One more Google service for each run to depend on, and more to build, for prices of 6 and 10 cents.
+      One more Google service for each run to depend on, and more to
+      build, for prices of 6 and 10 cents.
 writes.<config>:
   origin: own
+  added: add-script-key changes one entry and keeps the comments
 writes.state-dir:
   origin: own
-  added: which files it holds, the client records included, and that a run that finds a way in takes the last apply away (F1-R6). That the named clients' addresses stay is security's
+  added: which files it holds, the mark for a key being replaced included;
+    the rest is as decided earlier
 writes.the sign-in record:
   origin: specialist
   specialist: security
-  decision: "the admin UI's app and the declared roles are part of what it was passed for, besides the namespace and the address"
-  why: "the stub's contract asks for a new check when either changes"
+  decision: "approved: stale once the shared apps, the roles, the admin
+    scope or the Action's code change"
+  why: the proof is of exactly those
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 writes.the failed sign-in record:
   origin: specialist
   specialist: security
-  decision: "F1-R5: it also says whether the service was open, and one written while another stands says what that one says; written before the service is closed, and also when the admin page lets the second login in; the rest as in F1, its addendum and W3"
-  why: "a service that wasn't open may have been closed for a hole only apply's calls can find, so only apply may leave it open; and a close that fails must still keep apply from opening it"
+  decision: "F1-R5: it also says whether the service was open, and one
+    written while another stands says what that one says; written before
+    the service is closed, and also when the admin page lets the second
+    login in; the rest as in F1, its addendum and W3"
+  why: "a service that wasn't open may have been closed for a hole only
+    apply's calls can find, so only apply may leave it open; and a close
+    that fails must still keep apply from opening it"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -402,8 +530,14 @@ writes.the failed sign-in record:
 writes.the client records:
   origin: specialist
   specialist: security
-  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and S15: what a record holds, its states, and what ends the need to be accepted; also held back when its record alone is lost and the last apply named it; a started record comes before an old grant goes; also held back when its access is taken away without an accepted description"
-  why: "a stopped run must lose neither what the owner accepted nor that a client failed"
+  decision: "approved with T1, T2 and T7 on top of S3, S7, S8, S12 and
+    S15: what a record holds, its states, and what ends the need to be
+    accepted; also held back when its record alone is lost and the last
+    apply named it; a started record comes before an old grant goes;
+    also held back when its access is taken away without an accepted
+    description"
+  why: "a stopped run must lose neither what the owner accepted nor that a
+    client failed"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -411,28 +545,47 @@ writes.the client records:
 "writes.clients registered by address, with --adopt":
   origin: specialist
   specialist: security
-  decision: "S3 (b), S9, T8 and the last answer: a named client without its grant, or seen to be wrong, must be accepted; an unnamed one with a grant loses it; one cut off gets its record before its access goes too"
-  why: "a failed check takes the grant away, so a missing grant is the only trace left of one when the records are lost"
+  decision: "S3 (b), S9, T8 and the last answer: a named client without
+    its grant, or seen to be wrong, must be accepted; an unnamed one
+    with a grant loses it; one cut off gets its record before its access
+    goes too"
+  why: "a failed check takes the grant away, so a missing grant is the
+    only trace left of one when the records are lost"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
   date: 2026-12-24
 "writes.Auth0: the API":
-  origin: own
+  origin: specialist
+  specialist: security
+  decision: "approved: three scopes, and no machine access to the
+    membership service"
+  why: it is P1 and S8
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 "writes.Auth0: the named clients":
   origin: specialist
   specialist: security
-  decision: "approved with S3, S5 and S11, and the rule that no old agreement survives a new grant; registering a deleted, unchanged client again and OpenID Connect always off are approved; one cut short needs --accept-client, one on a connection by name is taken off, and one never accepted that isn't right loses its grant"
-  why: "the config still names the client, and one the setup counted as its own app would be opened too wide"
+  decision: "approved: never the admin scope"
+  why: chat through such a client counts CHAT and the roles marked for
+    chat alone
   checked:
     - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-24
+  date: 2026-12-27
 "writes.a named client's changed description":
   origin: specialist
   specialist: security
-  decision: "N2 with S4 and S10: the short way clears this API first, the full way clears every API, and what a refused registering leaves; the 60 seconds are the drafter's, as N2 leaves the time to the contract"
-  why: "an administrator can refresh a description in Auth0, so a client that matches today may still hold agreements to the old one"
+  decision: "N2 with S4 and S10: the short way clears this API first, the
+    full way clears every API, and what a refused registering leaves;
+    the 60 seconds are the drafter's, as N2 leaves the time to the
+    contract"
+  why: "an administrator can refresh a description in Auth0, so a client
+    that matches today may still hold agreements to the old one"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -440,8 +593,15 @@ writes.the client records:
 "writes.a named client's access taken away":
   origin: specialist
   specialist: security
-  decision: "A7-named and N4 with S7, S9 and S12: the old API too during --new-api, unproven before the grant goes, the way back, and the record last; the service closes only over access the run has seen; a grant changed by hand or gone is made afresh, with the client unproven, and doesn't fail the run; one cut off without an accepted description must be accepted, by a record written before its access goes, unless it was named again during its removal"
-  why: "a run that stops in between must not lose what the client had or give it back"
+  decision: "A7-named and N4 with S7, S9 and S12: the old API too during
+    --new-api, unproven before the grant goes, the way back, and the
+    record last; the service closes only over access the run has seen; a
+    grant changed by hand or gone is made afresh, with the client
+    unproven, and doesn't fail the run; one cut off without an accepted
+    description must be accepted, by a record written before its access
+    goes, unless it was named again during its removal"
+  why: "a run that stops in between must not lose what the client had or
+    give it back"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -449,70 +609,79 @@ writes.the client records:
 writes.what stdout says of the named clients:
   origin: specialist
   specialist: security
-  decision: "N2, N4, N5, N6 and S15: the return addresses with their marks, the loopback warning, proven or unproven, and the advice on agreeing and taking it back"
-  why: "the owner chooses the client for everyone let in, and what Auth0's page shows protects only a person who knows what to look for"
+  decision: "N2, N4, N5, N6 and S15: the return addresses with their
+    marks, the loopback warning, proven or unproven, and the advice on
+    agreeing and taking it back"
+  why: "the owner chooses the client for everyone let in, and what Auth0's
+    page shows protects only a person who knows what to look for"
   checked:
     - spec/conventions/security-conditions.md
   date: 2026-12-24
 "writes.Auth0: Google sign-in":
   origin: specialist
   specialist: security
-  decision: "every option on one taken over is written again; it is open to third-party apps only for named clients (A9 of 2026-12-24); the setup's apps are taken off every other connection, and marked, and named clients off every one; it asks Google to have the person choose the account, for every app in the tenant, though Auth0 doesn't document that for Google"
-  why: "an option or a connection left as found is a way in the setup didn't make"
+  decision: "approved: open to the two shared apps, every option written again"
+  why: an option left as found is a way in the setup didn't make
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 "writes.Auth0: the grants":
   origin: specialist
   specialist: security
-  decision: "A1 of 2026-12-24 and A7-admin: the admin UI's app and each client named for this service get both scopes, by name, for users only; no default permission; none for a client that must be accepted (S3)"
-  why: "roles, not scopes, decide what the page's sign-in may do"
+  decision: "changed: a named client's grant with the admin scope is put
+    right and fails the run"
+  why: the owner learns that somebody changed a grant (AS1)
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 "writes.Auth0: tenant settings":
   origin: specialist
   specialist: security
-  decision: "the compatibility profile is turned on and never off again; the two settings for named clients are on only while the tenant has such a client (A9 and T6 of 2026-12-24); a stopped run's settings are explained to other services (S8); open client registration, taking unknown descriptions, an app that registered itself or a default audience is refused (A2 of 2026-12-24); the loopback confirmation must not be off (N4); the first of the two may be on for a preview only when Auth0 says that is needed, and is turned off again (S6); an app that registered itself and has a grant here closes the service (S13); Auth0's sign-out confirmation is no longer asked for"
-  why: "the settings are shared by the whole tenant, so one that differs is refused, not overwritten; the page signs out through /v2/logout, which any site can call without a prompt, and the worst of it is a sign-out"
+  decision: "approved: refused while revoking one sign-in ends them all"
+  why: one script signed out would sign out every chat client
   checked:
     - spec/cli.md
-    - spec/contracts/admin-ui-surface/api.d.ts
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 "writes.Neon: the project":
   origin: own
+  added: that the password is used for the runtime's SQL too
 "writes.Neon: the service's login":
   origin: specialist
   specialist: security
-  decision: "rights by kind of object, revoked and granted again on every run; the key table gets select, insert and update only; PUBLIC's default rights on functions and types are left (K2 amended, K3 with its addendum); it has idle_in_transaction_session_timeout and statement_timeout set and no other setting (runner review of 2026-12-22)"
-  why: "a write to a table without tenant_id is seen by every household, a view without security_invoker gets round the wall, and the runner needs update on its keys"
+  decision: "approved: rights on shared tables follow the description"
+  why: it is U8
   checked:
     - spec/cli.md
-    - spec/contracts/graphql-command-runner/api.d.ts
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 "writes.Neon: the service's migrations":
   origin: specialist
   specialist: security
-  decision: "files may run as the role that owns the tables; the record is out of the login's reach, and a changed or missing applied file stops the run (K5)"
-  why: "the service connects as another role, and the owner's credential is kept from it"
+  decision: "files may run as the role that owns the tables; the record is
+    out of the login's reach, and a changed or missing applied file
+    stops the run (K5)"
+  why: "the service connects as another role, and the owner's credential
+    is kept from it"
   checked:
     - spec/cli.md
   date: 2026-12-22
 "writes.Google Cloud: the credentials":
-  # Clara, 2026-12-22, agreed to three secrets per service, so that the
-  # free plan fits two services. The plan has one address now, and a run
-  # says what it costs in place of refusing.
-  # What becomes of the pooled address of an earlier version is
-  # security's.
-  origin: own
-  added: >
-    how the address is written (one host, full certificate checking), what counts as a credential that no longer works, that any other failure remakes nothing, that --adopt makes both again, that remaking ends the login's open sessions, that the old version is destroyed before the new one is added, and that a fourth service's secrets are charged for and not refused
+  origin: specialist
+  specialist: security
+  decision: "approved: the setup keeps nothing for a script"
+  why: there is nothing of a script's to leak from here
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 "writes.Google Cloud: the image":
   # Clara, 2026-12-23: "yes", approving six listed points on the image.
   # Point 1: put together on the owner's PC from the service's folder and installed packages,
@@ -523,7 +692,8 @@ writes.what stdout says of the named clients:
   # paths that start below the folder holding the service, its packages and links.
   origin: own
   added: >
-    besides what is above: the shared repository's name, and that it is in Google's us location, whatever region a service runs in
+    besides what is above: the shared repository's name, and that it is
+    in Google's us location, whatever region a service runs in
 "writes.Google Cloud: older images":
   # Clara, 2026-12-23: "yes", approving six listed points on the image.
   # Point 4: two images are kept, the running one and the last that passed every check.
@@ -542,60 +712,67 @@ writes.what stdout says of the named clients:
   origin: built-on
   on: finding:image-allowance-measure-unstated
   added: >
-    keeping two images and deleting only the setup's own, the mark, when deleting happens, that a repository found there is used without --adopt, and that the one an earlier version made for this service alone is deleted once every check has passed
+    keeping two images and deleting only the setup's own, the mark, when
+    deleting happens, that a repository found there is used without
+    --adopt, and that the one an earlier version made for this service
+    alone is deleted once every check has passed
   gets: >
-    Stored images stay at two for each service, so they cost nothing or a few cents a month, and you never clean up.
+    Stored images stay at two for each service, so they cost nothing or
+    a few cents a month, and you never clean up.
   costs: >
-    You can go back one release and no further. On the first run after this change you can't go back at all, because the earlier images are deleted, until another release has passed its checks.
+    You can go back one release and no further. On the first run after
+    this change you can't go back at all, because the earlier images are
+    deleted, until another release has passed its checks.
   alternative:
     text: >
       Keep the last five images of each service.
     gets: >
       You can go back up to four releases.
     costs: >
-      10 cents a month for each GB past the free 0.5 GB, which all services share. How many GB that is depends on the services, and isn't known.
+      10 cents a month for each GB past the free 0.5 GB, which all
+      services share. How many GB that is depends on the services, and
+      isn't known.
 "writes.Google Cloud: the service's account":
   origin: specialist
   specialist: security
-  decision: "its own account, never the Compute Engine default one, with no project role, no access to the image repository, and only its own secrets"
-  why: "a fault in the service then reaches nothing else in the project"
+  decision: "approved: it reads the login's address alone"
+  why: it is the least it needs
   checked:
     - spec/cli.md
-    - spec/conventions/less-machinery-conditions.md
-  date: 2026-12-26
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 "writes.Google Cloud: the Cloud Run service":
-  # Clara, 2026-12-22: "oh right i remember re http2 yes thats all fine" and
-  # "yep", to HTTP/1.1 only and to no extra settings, 1 CPU, 512 MB and one
-  # instance. That the image goes by digest and the service runs as its own
-  # account is security's.
   origin: own
-  added: >
-    80 requests at a time and 60 seconds for each
-  title: A service's calls are cut off after 60 seconds
-  gets: >
-    One stuck call can't run up the bill for more than a minute, and there is nothing to set for each service.
-  costs: >
-    A call longer than 60 seconds is cut off, with no setting to allow more. Past 80 calls at once, more wait or are turned away. No service is known to need more today.
-  alternative:
-    text: >
-      Each service says its own time limit and number of calls.
-    gets: >
-      A service with a slow job, such as a big import, can be hosted.
-    costs: >
-      Two more settings to get right for each service, and a longer call uses up more of the 5 a month that all services share.
+  added: the setting for script keys is there only when a key is, and no
+    revision has an address of its own; the rest is as decided earlier
 "writes.Google Cloud: closing the service":
   origin: told
-  quote: "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)"
+  quote: "Ok a bit weird but ok (to: the setup keeps taking the service
+    down; confirm-sign-in opens it only once the second account's token
+    has shown no access, it stays up if everything passes, and goes down
+    again if anything fails or it is stopped; if the terminal is killed,
+    the next apply or confirm-sign-in takes it down)"
   date: 2026-12-24
   specialist-review:
     specialist: security
     outcome: agrees
-    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record stands and only after the second login's token gave no access; a service that wasn't open when the record was written waits for an apply; a close that fails is said plainly; S11, S13 and A7-named: an app that registered itself with a grant here, a default permission, or a named client's access that the run has seen and can't take away closes it too; an unknown Rule, Hook or Action closes it in step 3, before any other refusal"
-    why: "apply's check from outside is the only one that calls the service without a token or with another API's"
+    decision: "F1-R1 to F1-R7: it opens only while a failed sign-in record
+      stands and only after the second login's token gave no access; a
+      service that wasn't open when the record was written waits for an
+      apply; a close that fails is said plainly; S11, S13 and A7-named:
+      an app that registered itself with a grant here, a default
+      permission, or a named client's access that the run has seen and
+      can't take away closes it too; an unknown Rule, Hook or Action
+      closes it in step 3, before any other refusal; 2026-12-27: it also
+      closes when the running service trusts an issuer or key it
+      shouldn't, and opens once the second login has passed"
+    why: "apply's check from outside is the only one that calls the service
+      without a token or with another API's"
     checked:
       - spec/cli.md
       - spec/conventions/security-conditions.md
-    date: 2026-12-24
+    date: 2026-12-27
 "writes.Google Cloud: the spend cap":
   # The 5 a month, and which way a run may change the cap, are the
   # plan's and security's. Clara,
@@ -603,61 +780,70 @@ writes.what stdout says of the named clients:
   # it isn't instant and may not cover network traffic.
   origin: own
   added: >
-    that it is 5 of the billing account's own currency with no setting for it, that a cap the owner set higher is left and reported, and that a lower one that has tripped is raised by a run in a later month
+    that it is 5 of the billing account's own currency with no setting
+    for it, that a cap the owner set higher is left and reported, and
+    that a lower one that has tripped is raised by a run in a later
+    month
   gets: >
-    Heavy use or an attack is stopped at about 5 a month for all services together. It isn't a hard limit: Google acts late, and may not count network traffic. You choose no amount.
+    Heavy use or an attack is stopped at about 5 a month for all
+    services together. It isn't a hard limit: Google acts late, and may
+    not count network traffic. You choose no amount.
   costs: >
-    Once it is reached, every service is offline until next month. Anyone sending enough traffic can cause that, even while the use is still free. To allow more, you raise it in Google's console beforehand.
+    Once it is reached, every service is offline until next month.
+    Anyone sending enough traffic can cause that, even while the use is
+    still free. To allow more, you raise it in Google's console
+    beforehand.
   alternative:
     text: >
       The amount is a setting in each service's config.
     gets: >
       You allow more by changing one line.
     costs: >
-      All services share one cap, so the highest amount in any config would apply to all of them, and a typing mistake could allow a much larger bill.
+      All services share one cap, so the highest amount in any config
+      would apply to all of them, and a typing mistake could allow a
+      much larger bill.
 "writes.Google Cloud: the log exclusion":
   origin: specialist
   specialist: security
   decision: "not storing Cloud Run's request logs is an accepted risk"
-  why: "refused requests then leave no trace beyond the service's own logs, in return for staying free"
+  why: "refused requests then leave no trace beyond the service's own
+    logs, in return for staying free"
   checked:
     - spec/cli.md
   date: 2026-12-22
 "writes.Google Cloud: APIs":
   origin: own
 writes.the check from outside:
-  # The drafter added on 2026-12-24: the closing list of callers, and which of them are tried, taken from
-  # confirm-sign-in or read from the settings. That a client nobody named is read and not tried is security's O2.
   origin: specialist
   specialist: security
-  decision: "an empty 404 counts as let in only beside a 401 for no token in the same run; a token without the asked scope counts as refused if it holds no scope beyond the grant; run.app is called while a domain isn't ready; the 401's body is 1 KiB at most (B2); the token refusal is tried with the app the setup itself signs in as, and that refusal counts only beside a token that app got in the same run; the call with another API's token is made only while the record of its last pass doesn't match the token check of today, or when asked; that it is always made with --image is the drafter's"
-  why: "the host answers an unserved path only after the token check, and a wider scope would mean Auth0 grants more than the grants say; between changes to what decides that call, a repeat shows nothing new"
+  decision: "approved: a token under each key's issuer name with another
+    signature has to get 401, and there is no positive call"
+  why: with the keys read back, it shows that the name alone gets nobody in
   checked:
     - spec/cli.md
-    - spec/conventions/outside-check-ruling.md
-  date: 2026-12-26
-writes.the sign-in check:
-  # Clara, 2026-12-24: "every prompt should ask again on an unrecognised answer (ignoring case and spaces) and
-  # discard anything typed before the prompt appeared. If easy, also open each address in the browser (private
-  # window where needed) and don't redo sign-ins that already passed after an input mistake", and "honestly typing
-  # answers is a bit annoying like it should just be multiple choice ?". So the typed answers in the decision below
-  # are lists now. The drafter added, and security hasn't looked at it: the first choice is never a result, there is
-  # a choice for each failure, that "let in" is asked twice, and when the owner's own window opens.
-  origin: specialist
-  specialist: security
-  decision: "A14-admin, T3 and T4: both logins are tried by hand on the admin page, second one first, with typed answers that can't be confused; the owner uses a new private window, because the page offers a refused person no sign-out; signing out is tried there last, and a failure in it fails the check but closes nothing; the owner looks there for an operation CHAT may not run; a denied sign-in fails the check, and the reason shown comes only from an answer whose state matches, cleaned and cut to 300 characters; last the owner types whether Google asked which account to use, and `not asked` is reported but doesn't fail the check, because it lets nobody in"
-  why: "the page is the only place the roles in that app's token can be seen; a failed sign-out is a remembered browser, not a way in for a stranger; and any local program can send text to the loopback address"
-  checked:
-    - spec/cli.md
-    - spec/contracts/admin-ui-surface/api.d.ts
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
+writes.the sign-in check:
+  origin: specialist
+  specialist: security
+  decision: "changed: what counts as a stranger refused, a page that can
+    be skipped being no result; one call with the owner's token expects
+    404"
+  why: a token that comes is always judged, whatever the owner picks
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 writes.the client check:
   origin: specialist
   specialist: security
-  decision: "approved with S1 and S2 on top of N6: the owner's own agreement is deleted first, which answers are a result, and the four outcomes of the second sign-in"
-  why: "Auth0 shows its page only once per agreement, so an honest answer could fail or pass the wrong client"
+  decision: "approved with S1 and S2 on top of N6: the owner's own
+    agreement is deleted first, which answers are a result, and the four
+    outcomes of the second sign-in"
+  why: "Auth0 shows its page only once per agreement, so an honest answer
+    could fail or pass the wrong client"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -665,66 +851,53 @@ writes.the client check:
 writes.the service's own token check:
   origin: specialist
   specialist: security
-  decision: "the service's copy of the check runs in a child that gets one access token and no credential, and the setup also decodes the tokens for the default tenant and the second login (T1, T2)"
-  why: "the check also finds a sole tenant that isn't marked as the default"
+  decision: approved, and it gets the run's fixed callers too
+  why: the check tried early is then the one the service runs
   checked:
     - spec/cli.md
-    - spec/contracts/jwt-tenant-auth/api.d.ts
-  date: 2026-12-22
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 writes.nothing else:
   origin: from-solution
   requirements:
     - framework-runtime:requirements.deploy.one-run-from-code
 exit-codes.0:
-  origin: specialist
-  specialist: security
-  decision: "apply may end with 0 while the stub is unproven, and confirm-sign-in while the service still waits for an apply (F1-R5); a named client that must be accepted doesn't fail apply (S15 of 2026-12-24); confirm-client's own 0, with nobody asked again once proven, is the drafter's (S1 puts the reading first)"
-  why: "the script's path is proven on every run, and stdout puts unproven first"
-  checked:
-    - spec/cli.md
-  date: 2026-12-22
+  origin: own
+  added: add-script-key's own 0, and sign-in proven in place of the stub
 exit-codes.2:
   origin: own
-  added: >
-    that confirm-client refuses an address the config doesn't name. Security's are the client not as it should be (S1), the membership service (N7, S14), a description that can't be used (S10), the one exception to nothing being changed (S6), and no apply having passed before confirm-client, or none that names the client; also when the owner's claims with every role would be too large, and when confirm-sign-in has no working Google token after a failed sign-in check or finds the service closed by something else (F1-R2, F1-R6)
+  added: the refusals of a script key that can't be used and of CHAT or
+    SCRIPT missing where it is needed; the rest is as decided earlier
 exit-codes.3:
-  # Security's, over named clients: A2, A9, N2, N4, S5, S7, S8, S13,
-  # T5 and T7 of 2026-12-24, a Rule being on included, and that a Rule
-  # nobody listed closes the service instead. Security, 2026-12-23:
-  # the refusals over the discovery document and Auth0's sign-out
-  # confirmation go, with no check in their place, because the page
-  # uses neither any more. The plan's: only a cost of more than 5
-  # dollars a month refuses a run, in place of any use past a free
-  # amount. The drafter's: the refusal over who Google sign-in is open
-  # to, and the rest.
-  origin: own
-  added: >
-    that every app Auth0 reports is counted against the free plan's ten before anything is made, hidden ones included, and the refusals here that neither the plan nor security asked for
-  gets: >
-    A run that wouldn't fit in Auth0's free plan is refused before it changes anything, not half way through.
-  costs: >
-    On a new Auth0 tenant the first run can be refused until you close Google sign-in to Auth0's own Default App or list it. A nearly full tenant may be refused one app early: whether hidden apps count isn't known.
-  alternative:
-    text: >
-      Don't count, and let Auth0 refuse when it is full.
-    gets: >
-      Every place in the free plan can be used.
-    costs: >
-      The run stops part way, with some of the sign-in setup already changed, and stays so until you make room and run it again.
+  origin: specialist
+  specialist: security
+  decision: "approved: is-membership-service true while the Action names
+    another service, a missing Action or secret, and unsafe password
+    settings are refused"
+  why: a second config can't take over the owner's way in
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
 exit-codes.4:
   origin: own
-  added: >
-    that a database taking too few connections counts here
+  added: >-
+    that a database taking too few connections counts here, and a shared
+    table that isn't there after the migrations
 exit-codes.5:
   origin: specialist
   specialist: security
-  decision: "a check that couldn't run leaves the service running, one that found a way in closes it (F1), stray app addresses, origins and grant types included; T2 to T7 and S15 for named clients"
-  why: "a vendor's outage is no reason to go offline, an open door is"
+  decision: "approved: an unexpected issuer or key closes the service, a
+    leftover admin page address or a named client's admin scope only
+    fails the run"
+  why: the first lets a stranger in, the others don't
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-stub/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-23
+  date: 2026-12-27
 exit-codes.6:
   origin: own
 exit-codes.1:
@@ -732,8 +905,42 @@ exit-codes.1:
 finding:secret-under-another-name-goes-into-image:
   origin: specialist
   specialist: security
-  decision: partly upheld; the service and every needed package that isn't a downloaded one must have a `files` list, else code 2; an entry (other than one starting with a single `!`) must begin with a file or folder name written without a wildcard, bracket, brace or backslash, after one leading `./` or `/` is taken off, and one holding `..` or a line break or starting with `!!` is refused; a package is a downloaded one only if it isn't a link and npm's record (`.package-lock.json` in `node_modules`) has an entry for its exact place and version whose `resolved` starts with `https://` (one bundled in another counts as that package does), so a copy of a folder, a `file:` tarball and a git dependency follow the service's rules, and a non-link package with no such entry, another version or no `resolved` ends the run with code 2; code 2, never a silent leaving out, when a file of the service or of a package that isn't a downloaded one would go in and has a dot-name or sits in a dot-folder, has a name ending in .pem, .key, .p12, .pfx or .tfvars or containing .tfstate, holds a PEM private key, or is the run's `<config>`; code 2 when a file or folder of any package that would go in is a link leading outside its package, when `state-dir` is inside `service.folder` or a needed package that isn't a downloaded one, and when the nearest folder holding the service, all its packages and the links to them, with links followed, is the drive's root, the user's home folder or one above that; downloaded packages go in whole and unchecked, but nothing else from `node_modules`; paths in the image start below that nearest folder, so its name and what is above it stay out and the folders between it and a package are in; the image's settings, labels, history and manifest are fixed text with no user or computer name, environment or config value or run time; stdout lists, for the service and each package that isn't a downloaded one, its top-level entries with file counts, then the number of downloaded packages
-  why: a name list can't foresee every secret, so the owner's `files` list is the main guard; only what npm's record shows came from elsewhere may skip the checks, and anything from this computer or of unknown origin is named by the owner or refused; refusing changes nothing and can't be missed
+  decision: partly upheld; the service and every needed package that isn't
+    a downloaded one must have a `files` list, else code 2; an entry
+    (other than one starting with a single `!`) must begin with a file
+    or folder name written without a wildcard, bracket, brace or
+    backslash, after one leading `./` or `/` is taken off, and one
+    holding `..` or a line break or starting with `!!` is refused; a
+    package is a downloaded one only if it isn't a link and npm's record
+    (`.package-lock.json` in `node_modules`) has an entry for its exact
+    place and version whose `resolved` starts with `https://` (one
+    bundled in another counts as that package does), so a copy of a
+    folder, a `file:` tarball and a git dependency follow the service's
+    rules, and a non-link package with no such entry, another version or
+    no `resolved` ends the run with code 2; code 2, never a silent
+    leaving out, when a file of the service or of a package that isn't a
+    downloaded one would go in and has a dot-name or sits in a
+    dot-folder, has a name ending in .pem, .key, .p12, .pfx or .tfvars
+    or containing .tfstate, holds a PEM private key, or is the run's
+    `<config>`; code 2 when a file or folder of any package that would
+    go in is a link leading outside its package, when `state-dir` is
+    inside `service.folder` or a needed package that isn't a downloaded
+    one, and when the nearest folder holding the service, all its
+    packages and the links to them, with links followed, is the drive's
+    root, the user's home folder or one above that; downloaded packages
+    go in whole and unchecked, but nothing else from `node_modules`;
+    paths in the image start below that nearest folder, so its name and
+    what is above it stay out and the folders between it and a package
+    are in; the image's settings, labels, history and manifest are fixed
+    text with no user or computer name, environment or config value or
+    run time; stdout lists, for the service and each package that isn't
+    a downloaded one, its top-level entries with file counts, then the
+    number of downloaded packages
+  why: a name list can't foresee every secret, so the owner's `files` list
+    is the main guard; only what npm's record shows came from elsewhere
+    may skip the checks, and anything from this computer or of unknown
+    origin is named by the owner or refused; refusing changes nothing
+    and can't be missed
   checked:
     - spec/cli.md:19-42
     - spec/cli.md:65-66
@@ -768,27 +975,37 @@ finding:adopted-repository-images-deleted:
   of: gEkz6BhjwWd-B54f
 finding:needed-packages-rule-unstated:
   origin: told
-  quote: "yes (to: every package the service needs goes in, wherever it is installed on that drive)"
+  quote: "yes (to: every package the service needs goes in, wherever it is
+    installed on that drive)"
   date: 2026-12-23
-  decision: upheld; state that every package the service needs goes in, wherever it is installed on that drive, including above the folder
+  decision: upheld; state that every package the service needs goes in,
+    wherever it is installed on that drive, including above the folder
   of: -Q14QzNnN_yng2Er
 finding:image-layout-of-linked-packages-unstated:
   origin: told
-  quote: "yes (to: the folders go in in the same arrangement, so the service runs with the same copies as on the PC)"
+  quote: "yes (to: the folders go in in the same arrangement, so the
+    service runs with the same copies as on the PC)"
   date: 2026-12-23
-  decision: upheld; keep the folders in the same arrangement so the service runs with the same copies as on the PC
+  decision: upheld; keep the folders in the same arrangement so the
+    service runs with the same copies as on the PC
   of: cjsgGS3xB3B8AFFT
 finding:image-allowance-measure-unstated:
   origin: told
-  quote: "yes (to: before uploading, it adds up everything in the project's image storage and refuses past 0.5 GB)"
+  quote: "yes (to: before uploading, it adds up everything in the
+    project's image storage and refuses past 0.5 GB)"
   date: 2026-12-23
-  decision: upheld; add up everything in the project's image storage before uploading and refuse if that would pass 0.5 GB
+  decision: upheld; add up everything in the project's image storage
+    before uploading and refuse if that would pass 0.5 GB
   of: gEbjNF4XIBKOss2W
 finding:admin-app-token-never-checked:
   origin: specialist
   specialist: security
-  decision: "the check by hand on the admin page is enough: the service's own token check answers the page, so it must refuse the second login and let the owner in; no second return address goes on that app; the declared roles join the sign-in record"
-  why: the only other way to get that app's token is a looser app holding every role
+  decision: "the check by hand on the admin page is enough: the service's
+    own token check answers the page, so it must refuse the second login
+    and let the owner in; no second return address goes on that app; the
+    declared roles join the sign-in record"
+  why: the only other way to get that app's token is a looser app holding
+    every role
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -798,7 +1015,8 @@ finding:admin-app-token-never-checked:
 finding:new-apps-opened-to-every-connection:
   origin: specialist
   specialist: security
-  decision: the setup takes the apps it makes off every connection but Google sign-in, and changes no other connection otherwise
+  decision: the setup takes the apps it makes off every connection but
+    Google sign-in, and changes no other connection otherwise
   why: without it the one-connection rule can only fail at read-back
   checked:
     - spec/cli.md
@@ -809,7 +1027,8 @@ finding:new-apps-opened-to-every-connection:
 finding:admin-app-origins-unsaid:
   origin: specialist
   specialist: security
-  decision: the admin UI's app has no allowed web origin and no allowed origin for CORS
+  decision: the admin UI's app has no allowed web origin and no allowed
+    origin for CORS
   why: it removes the silent hand-off of a code to a page
   checked:
     - spec/cli.md
@@ -820,7 +1039,8 @@ finding:admin-app-origins-unsaid:
 finding:third-party-set-or-refused:
   origin: specialist
   specialist: security
-  decision: one the setup makes isn't open to third-party apps, and one found open to them is refused with code 3 and left as it is
+  decision: one the setup makes isn't open to third-party apps, and one
+    found open to them is refused with code 3 and left as it is
   why: a shared tenant setting that differs is refused, not overwritten
   checked:
     - spec/cli.md
@@ -831,8 +1051,12 @@ finding:third-party-set-or-refused:
 finding:other-google-apps-copied-by-hand:
   origin: specialist
   specialist: security
-  decision: the setup marks the apps it makes; only an app with no mark that isn't listed is refused; the mark excuses from this refusal only, a marked app must be first-party, and stdout lists every app with its kind
-  why: an app with no grant gets no token, and writing the mark takes tenant admin rights
+  decision: the setup marks the apps it makes; only an app with no mark
+    that isn't listed is refused; the mark excuses from this refusal
+    only, a marked app must be first-party, and stdout lists every app
+    with its kind
+  why: an app with no grant gets no token, and writing the mark takes
+    tenant admin rights
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -842,7 +1066,9 @@ finding:other-google-apps-copied-by-hand:
 finding:google-secret-readable-by-setup:
   origin: specialist
   specialist: security
-  decision: the secret goes to Auth0 by a write-only route or the setup's own call, and if Auth0 returns it, it is held in memory only and never through OpenTofu
+  decision: the secret goes to Auth0 by a write-only route or the setup's
+    own call, and if Auth0 returns it, it is held in memory only and
+    never through OpenTofu
   why: Auth0 doesn't say whether it returns the secret
   checked:
     - spec/cli.md
@@ -853,8 +1079,11 @@ finding:google-secret-readable-by-setup:
 finding:second-google-connection:
   origin: specialist
   specialist: security
-  decision: the setup goes by the name and the strategy google-oauth2, leaves any other alone apart from taking its own apps off it, and stdout names it
-  why: a second one still signs in real Google accounts, so the only risk is one of the setup's apps on it
+  decision: the setup goes by the name and the strategy google-oauth2,
+    leaves any other alone apart from taking its own apps off it, and
+    stdout names it
+  why: a second one still signs in real Google accounts, so the only risk
+    is one of the setup's apps on it
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -864,8 +1093,11 @@ finding:second-google-connection:
 finding:admin-app-multi-resource-unsaid:
   origin: specialist
   specialist: security
-  decision: Writes says the admin UI's app has no refresh token, so no multi-resource refresh token policy either; the read-back and code 5 cover such a policy on both apps
-  why: if a refresh grant were ever added by hand, such a policy would let an every-role sign-in reach another API
+  decision: Writes says the admin UI's app has no refresh token, so no
+    multi-resource refresh token policy either; the read-back and code 5
+    cover such a policy on both apps
+  why: if a refresh grant were ever added by hand, such a policy would let
+    an every-role sign-in reach another API
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-stub/cli.md
@@ -873,7 +1105,8 @@ finding:admin-app-multi-resource-unsaid:
   of: h6tti5fp4MDfFsJ8
 finding:admin-page-extra-click:
   origin: told
-  quote: "both sound good (to: approve the deployment setup contract; is one extra click OK when Auth0 has forgotten your browser)"
+  quote: "both sound good (to: approve the deployment setup contract; is
+    one extra click OK when Auth0 has forgotten your browser)"
   date: 2026-12-23
   decision: the click is accepted, and the contract stays as it is
   of: y7tdHwshs3-2vaCt
@@ -881,7 +1114,8 @@ finding:client-check-fails-after-earlier-consent:
   origin: specialist
   specialist: security
   decision: upheld, with additions (S1, S2)
-  why: Auth0 shows its consent page only until someone has agreed, and its confirmation only when no other screen came
+  why: Auth0 shows its consent page only until someone has agreed, and its
+    confirmation only when no other screen came
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -890,8 +1124,10 @@ finding:client-check-fails-after-earlier-consent:
 finding:failed-client-mark-can-be-lost:
   origin: specialist
   specialist: security
-  decision: "(a) and (c) upheld, (b) upheld otherwise (S3): after --adopt a named client without its grant must be accepted"
-  why: the missing grant is the only evidence of a failed check once the folder is lost
+  decision: "(a) and (c) upheld, (b) upheld otherwise (S3): after --adopt
+    a named client without its grant must be accepted"
+  why: the missing grant is the only evidence of a failed check once the
+    folder is lost
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -900,8 +1136,11 @@ finding:failed-client-mark-can-be-lost:
 finding:accept-client-other-cases-undefined:
   origin: specialist
   specialist: security
-  decision: "upheld otherwise (S4, S5): one procedure, but the short way clears this API first, and settings it cannot put right are refused before the question"
-  why: an administrator can refresh a description in Auth0, leaving agreements to the old one
+  decision: "upheld otherwise (S4, S5): one procedure, but the short way
+    clears this API first, and settings it cannot put right are refused
+    before the question"
+  why: an administrator can refresh a description in Auth0, leaving
+    agreements to the old one
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -911,7 +1150,8 @@ finding:preview-before-setting-is-on:
   origin: specialist
   specialist: security
   decision: upheld, with limits (S6)
-  why: turning the setting on for a moment lets no stranger in; the other setting does that
+  why: turning the setting on for a moment lets no stranger in; the other
+    setting does that
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -921,7 +1161,8 @@ finding:loopback-access-has-no-way-back:
   origin: specialist
   specialist: security
   decision: upheld, with additions (S7)
-  why: unproven is recorded before the grant is deleted, so a stopped run leaves no proven client without access
+  why: unproven is recorded before the grant is deleted, so a stopped run
+    leaves no proven client without access
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -930,8 +1171,10 @@ finding:loopback-access-has-no-way-back:
 finding:half-done-first-client-blocks-runs:
   origin: specialist
   specialist: security
-  decision: "upheld, with additions (S8): a started record before any setting is turned on"
-  why: a killed run must be finished by the next one, and other services must be told what to do
+  decision: "upheld, with additions (S8): a started record before any
+    setting is turned on"
+  why: a killed run must be finished by the next one, and other services
+    must be told what to do
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -941,7 +1184,8 @@ finding:unnamed-client-without-record:
   origin: specialist
   specialist: security
   decision: upheld, with one addition (S9)
-  why: without a record written right after the yes, a stopped run would close the service
+  why: without a record written right after the yes, a stopped run would
+    close the service
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -961,7 +1205,8 @@ finding:named-client-marked-as-setups-app:
   origin: specialist
   specialist: security
   decision: upheld, except for the count of ten apps and the read-back (S11)
-  why: a named client counts against the plan and its settings matter, whoever wrote it
+  why: a named client counts against the plan and its settings matter,
+    whoever wrote it
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -980,7 +1225,8 @@ finding:dropped-client-left-behind:
 finding:self-registered-app-exit-code:
   origin: specialist
   specialist: security
-  decision: upheld (S13), except that one with a grant here closes the service with code 5
+  decision: upheld (S13), except that one with a grant here closes the
+    service with code 5
   why: refusing would leave a way in open
   checked:
     - spec/cli.md
@@ -990,8 +1236,10 @@ finding:self-registered-app-exit-code:
 finding:accept-mark-cleared-when-unspecified:
   origin: specialist
   specialist: security
-  decision: "upheld as drafted, with one addition: the mark, the description, the ID and unproven change in one write (T1)"
-  why: Auth0 can refuse a registering after a good preview, and two writes could leave the description that failed without its mark
+  decision: "upheld as drafted, with one addition: the mark, the
+    description, the ID and unproven change in one write (T1)"
+  why: Auth0 can refuse a registering after a good preview, and two writes
+    could leave the description that failed without its mark
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -1000,8 +1248,11 @@ finding:accept-mark-cleared-when-unspecified:
 finding:held-client-still-fails-runs:
   origin: specialist
   specialist: security
-  decision: "upheld otherwise: nothing about a marked client's own description, settings, record or absence ends an apply with 2, 3 or 5; everything else keeps its code (T2 to T5)"
-  why: a client with no grant gets no token, but the refusals over the config and the whole tenant have to stay
+  decision: "upheld otherwise: nothing about a marked client's own
+    description, settings, record or absence ends an apply with 2, 3 or
+    5; everything else keeps its code (T2 to T5)"
+  why: a client with no grant gets no token, but the refusals over the
+    config and the whole tenant have to stay
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -1010,8 +1261,10 @@ finding:held-client-still-fails-runs:
 finding:held-client-gone-blocks-other-services:
   origin: specialist
   specialist: security
-  decision: upheld as drafted, with an exception for a client given with --accept-client (T6)
-  why: a client no apply may register is no reason to keep a tenant-wide setting on
+  decision: upheld as drafted, with an exception for a client given with
+    --accept-client (T6)
+  why: a client no apply may register is no reason to keep a tenant-wide
+    setting on
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -1020,7 +1273,9 @@ finding:held-client-gone-blocks-other-services:
 finding:renamed-during-removal-undefined:
   origin: specialist
   specialist: security
-  decision: "upheld otherwise: leftover access goes before a refusal, and a record without an accepted description is never made unproven (T1, T7, T8)"
+  decision: "upheld otherwise: leftover access goes before a refusal, and
+    a record without an accepted description is never made unproven (T1,
+    T7, T8)"
   why: a refusal in step 3 would leave the old access on every run
   checked:
     - spec/cli.md
@@ -1031,7 +1286,8 @@ finding:gone-client-unreadable-description:
   origin: specialist
   specialist: security
   decision: "upheld as drafted: code 2 in step 3 (T3)"
-  why: both ways are safe, and refusing before anything changes is the easier to undo
+  why: both ways are safe, and refusing before anything changes is the
+    easier to undo
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -1040,7 +1296,8 @@ finding:gone-client-unreadable-description:
 finding:marked-client-leftover-access-not-removed:
   origin: specialist
   specialist: security
-  decision: "upheld otherwise: the rule for marked clients wins over the loopback case, and the record keeps its state (T4)"
+  decision: "upheld otherwise: the rule for marked clients wins over the
+    loopback case, and the record keeps its state (T4)"
   why: two rules gave two exit codes for one case
   checked:
     - spec/cli.md
@@ -1050,8 +1307,10 @@ finding:marked-client-leftover-access-not-removed:
 finding:new-api-loopback-which-grant:
   origin: specialist
   specialist: security
-  decision: "upheld, with one addition: the same run makes no grant on the new API (T4)"
-  why: the confirmation is a tenant setting, so the read-back of the client does not cover it
+  decision: "upheld, with one addition: the same run makes no grant on the
+    new API (T4)"
+  why: the confirmation is a tenant setting, so the read-back of the
+    client does not cover it
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
@@ -1060,8 +1319,11 @@ finding:new-api-loopback-which-grant:
 finding:half-registered-client-stuck:
   origin: specialist
   specialist: security
-  decision: upheld as a contradiction; --accept-client stays the only way to finish a client whose registering was cut short, and the contract and stderr say so
-  why: the record can't prove that this setup registered the client, so finishing by itself could give access without the owner's yes
+  decision: upheld as a contradiction; --accept-client stays the only way
+    to finish a client whose registering was cut short, and the contract
+    and stderr say so
+  why: the record can't prove that this setup registered the client, so
+    finishing by itself could give access without the owner's yes
   checked:
     - src/apply/named-clients.ts:240-267
     - src/apply/named-clients.ts:361-369
@@ -1073,8 +1335,11 @@ finding:half-registered-client-stuck:
 finding:lost-record-restores-failed:
   origin: specialist
   specialist: security
-  decision: upheld; a plain apply holds back a client that is in the tenant without a record or a grant here while the last apply's config names it
-  why: a failed check may have been lost with the record, and holding one client back is the safer and easier thing to undo
+  decision: upheld; a plain apply holds back a client that is in the
+    tenant without a record or a grant here while the last apply's
+    config names it
+  why: a failed check may have been lost with the record, and holding one
+    client back is the safer and easier thing to undo
   checked:
     - src/apply/named-clients.ts:198-279
     - src/state-dir.ts
@@ -1085,8 +1350,12 @@ finding:lost-record-restores-failed:
 finding:held-client-read-closes:
   origin: specialist
   specialist: security
-  decision: upheld; the service is closed only if this run has seen a grant or an agreement of the client here and can't take it away or read it back as gone, and otherwise the run ends with code 5 and leaves it as it was
-  why: a check that merely couldn't run closes nothing, and without a grant the client gets no token
+  decision: upheld; the service is closed only if this run has seen a
+    grant or an agreement of the client here and can't take it away or
+    read it back as gone, and otherwise the run ends with code 5 and
+    leaves it as it was
+  why: a check that merely couldn't run closes nothing, and without a
+    grant the client gets no token
   checked:
     - src/apply/named-clients.ts:450-474
     - src/apply/named-clients.ts:628-647
@@ -1098,8 +1367,11 @@ finding:held-client-read-closes:
 finding:confirm-client-refuses-after-unrelated-failure:
   origin: specialist
   specialist: security
-  decision: upheld as a gap in the contract; the refusal stays, code 2 gets the reason, and stderr says that the client may already have access
-  why: a client shouldn't be proven on a set-up that never passed or in which a way in was found
+  decision: upheld as a gap in the contract; the refusal stays, code 2
+    gets the reason, and stderr says that the client may already have
+    access
+  why: a client shouldn't be proven on a set-up that never passed or in
+    which a way in was found
   checked:
     - src/client-check.ts:40-75
     - src/apply/apply.ts:310-346
@@ -1110,8 +1382,11 @@ finding:confirm-client-refuses-after-unrelated-failure:
 finding:connection-never-put-right:
   origin: specialist
   specialist: security
-  decision: upheld; every apply takes a named client it connects or accepts off any connection it is enabled on by name, before any grant is made, and says so
-  why: it only narrows what the client can use, and the setup already does it right after registering one
+  decision: upheld; every apply takes a named client it connects or
+    accepts off any connection it is enabled on by name, before any
+    grant is made, and says so
+  why: it only narrows what the client can use, and the setup already does
+    it right after registering one
   checked:
     - src/apply/named-clients.ts:220-231
     - src/apply/named-clients.ts:306-312
@@ -1123,48 +1398,439 @@ finding:connection-never-put-right:
 finding:failed-check-of-new-client-not-covered:
   origin: specialist
   specialist: security
-  decision: confirm-client ends with code 2 for a client that the config of the last passed apply does not name. The contract gets that reason in exit code 2.
-  why: Then a failed check exists only for clients the lost-record rule already covers, with no new state and no second write.
-  checked: cli.md client records and code 2, client-check.ts, state-dir.ts, apply.ts, by reading
+  decision: confirm-client ends with code 2 for a client that the config
+    of the last passed apply does not name. The contract gets that
+    reason in exit code 2.
+  why: Then a failed check exists only for clients the lost-record rule
+    already covers, with no new state and no second write.
+  checked: cli.md client records and code 2, client-check.ts,
+    state-dir.ts, apply.ts, by reading
   date: 2026-12-24
   of: -QvncYOx39_NS3Z3
 finding:lost-record-loopback-keeps-grant:
   origin: specialist
   specialist: security
-  decision: Its access is cut off with code 5. Once that reads back as gone it gets a started record that must be accepted, with the true reason, and no tenant setting is turned on for it. The contract gets a sentence for the record.
-  why: The setup took the grant itself, but a failed check may still have been lost, and with no record a tenant setting that is off would let the next run give access with no yes.
-  checked: "cli.md, #judgeNamed, clear, connect and #note in named-clients.ts, by reading"
+  decision: Its access is cut off with code 5. Once that reads back as
+    gone it gets a started record that must be accepted, with the true
+    reason, and no tenant setting is turned on for it. The contract gets
+    a sentence for the record.
+  why: The setup took the grant itself, but a failed check may still have
+    been lost, and with no record a tenant setting that is off would let
+    the next run give access with no yes.
+  checked: "cli.md, #judgeNamed, clear, connect and #note in
+    named-clients.ts, by reading"
   date: 2026-12-24
   of: kSILQid0kBvQWR23
 finding:lost-record-run-that-stops:
   origin: specialist
   specialist: security
-  decision: The warning comes first, on stderr at once too, and before recordAdoption writes. The record written before the old grant goes is started, never unproven. The contract gets that moment for a started record.
-  why: An unproven record beside the old grant would pass as accepted if the run stops, so old agreements would live on.
-  checked: cli.md client records, clear, connect, recordAdoption, report.ts and apply.ts, by reading
+  decision: The warning comes first, on stderr at once too, and before
+    recordAdoption writes. The record written before the old grant goes
+    is started, never unproven. The contract gets that moment for a
+    started record.
+  why: An unproven record beside the old grant would pass as accepted if
+    the run stops, so old agreements would live on.
+  checked: cli.md client records, clear, connect, recordAdoption,
+    report.ts and apply.ts, by reading
   date: 2026-12-24
   of: 9dtQWayIWBQkNfsp
 finding:started-record-hides-lost-one:
   origin: specialist
   specialist: security
-  decision: A client cut off without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted. What a preview wrote no longer matters.
-  why: The setup writes an unproven record before it makes a grant, so a grant beside no record, or a started one, already shows that the earlier record was lost or that somebody else made it.
-  checked: cli.md on the client records and access taken away, and named-clients.ts, apply.ts and client-check.ts, by reading
+  decision: A client cut off without an accepted description, unless it
+    was named again during its removal, first gets a started record that
+    it must be accepted. What a preview wrote no longer matters.
+  why: The setup writes an unproven record before it makes a grant, so a
+    grant beside no record, or a started one, already shows that the
+    earlier record was lost or that somebody else made it.
+  checked: cli.md on the client records and access taken away, and
+    named-clients.ts, apply.ts and client-check.ts, by reading
   date: 2026-12-24
   of: IsFiy75xqvXQPzfB
 finding:adopt-cut-off-leaves-no-record:
   origin: specialist
   specialist: security
-  decision: A client cut off without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted. With --adopt it is written right after the yes.
-  why: With a record, a client whose name is taken out is removed like any other. The yes was to its losing its access.
-  checked: cli.md on the client records and access taken away, and named-clients.ts, apply.ts and client-check.ts, by reading
+  decision: A client cut off without an accepted description, unless it
+    was named again during its removal, first gets a started record that
+    it must be accepted. With --adopt it is written right after the yes.
+  why: With a record, a client whose name is taken out is removed like any
+    other. The yes was to its losing its access.
+  checked: cli.md on the client records and access taken away, and
+    named-clients.ts, apply.ts and client-check.ts, by reading
   date: 2026-12-24
   of: 8X1NbUla24yj0Qdh
 finding:failed-cut-off-leaves-no-record:
   origin: specialist
   specialist: security
-  decision: A client cut off without an accepted description, unless it was named again during its removal, first gets a started record that it must be accepted. It is there before the grant is touched.
-  why: Taking the name out then removes the client, and its grant isn't an unknown one.
-  checked: cli.md on the client records and access taken away, and named-clients.ts, apply.ts and client-check.ts, by reading
+  decision: A client cut off without an accepted description, unless it
+    was named again during its removal, first gets a started record that
+    it must be accepted. It is there before the grant is touched.
+  why: Taking the name out then removes the client, and its grant isn't an
+    unknown one.
+  checked: cli.md on the client records and access taken away, and
+    named-clients.ts, apply.ts and client-check.ts, by reading
   date: 2026-12-24
   of: 5cbxPNv3Q_--JAmh
+arguments-and-options.add-script-key:
+  origin: specialist
+  specialist: security
+  decision: "approved: the setup makes the script's IDs itself and refuses
+    what apply would refuse"
+  why: IDs made new by the command can't be somebody else's by mistake
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+arguments-and-options.--role <role>:
+  origin: own
+  added: roles are named one by one, none is given by default, and
+    --replace takes none
+arguments-and-options.--write:
+  origin: specialist
+  specialist: security
+  decision: "approved: read unless the owner asks for more"
+  why: read is the least a script needs
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+arguments-and-options.--person-tenant <id>:
+  origin: specialist
+  specialist: security
+  decision: "approved: a script may work in a person's tenant when the
+    owner names it"
+  why: stdout says on every run what such a key can read or change
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+arguments-and-options.--last-day <day>:
+  origin: own
+  added: a key has no end unless this is given, and works to the end of
+    that day, UTC
+arguments-and-options.--replace:
+  origin: specialist
+  specialist: security
+  decision: approved, the gap included
+  why: the script is refused in the gap, and the way to swap without one
+    is given
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+arguments-and-options.--remove-return-address <address>:
+  origin: specialist
+  specialist: security
+  decision: "approved: only the owner's word takes an address off the shared app"
+  why: a run can't tell whether another service needs it
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+environment.DISCORD_SIGN_IN_CLIENT_SECRET:
+  origin: specialist
+  specialist: security
+  decision: "approved: handled as Google's secret is"
+  why: it is never in a state, plan or output
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.service.shown-name:
+  origin: own
+  added: its length and form, and the description's name as default
+reads.service.sign-in-ways:
+  origin: specialist
+  specialist: security
+  decision: "approved: a password is refused until a real message has arrived"
+  why: the setup can't see whether mail works (Q18)
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.service.script-keys:
+  origin: specialist
+  specialist: security
+  decision: approved with its refusals; a key works to the end of its last
+    day, UTC
+  why: they are the conditions W6, W7, W10 and W11
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.auth0.discord-client-id:
+  origin: own
+  added: the key's name and form
+reads.auth0.chat-return-addresses:
+  origin: specialist
+  specialist: security
+  decision: "approved: the forms and warnings as before; an address stays
+    until the owner says it can go"
+  why: such an address never gets the membership service
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.auth0.mail:
+  origin: specialist
+  specialist: security
+  decision: "approved: the owner's word that a message arrived is needed
+    for a password"
+  why: the setup can't see it
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.auth0.sign-in-page:
+  origin: own
+  added: which four things can be set, that the last run wins, and that
+    the logo also goes at the top of the sign-in form's message
+reads.membership-action.user-id:
+  origin: specialist
+  specialist: security
+  decision: "changed: code 2 when it equals the owner's"
+  why: the Action's calls must not count as the owner's
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.the runtime's SQL:
+  origin: specialist
+  specialist: security
+  decision: "approved: from the setup's own fixed copies"
+  why: it runs as the role that owns the tables
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.contracts.auth0-membership-action.cli:
+  origin: specialist
+  specialist: security
+  decision: approved
+  why: too large a claim would lock the owner out
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.the tenant's mail provider:
+  origin: specialist
+  specialist: security
+  decision: "approved: only the name, state, host and from-address are asked for"
+  why: the mail password never reaches the setup
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.what protects passwords:
+  origin: specialist
+  specialist: security
+  decision: "approved: refused while a protection is off, and never
+    changed by a run"
+  why: guessing passwords is the way in it guards
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+reads.how full the database is:
+  origin: own
+  title: A warning when a database is 70% full
+  added: a warning from 700 MB, which never fails the run. The 1 GB is
+    Neon's published free amount for each project
+    (https://neon.com/pricing)
+  gets: You hear that a service's database is filling up before it stops
+    taking changes.
+  costs: >
+    You hear it only when you run the setup for that service. One you
+    don't touch for months can fill up unseen, and then nothing can be
+    added or changed until something is removed.
+  alternative:
+    text: A check that runs by itself every week and sends you a message.
+    gets: You also hear of a service you haven't touched.
+    costs: One more thing to build and keep running, for databases that hold
+      a few megabytes today (a guess).
+reads.the keys the service takes:
+  origin: specialist
+  specialist: security
+  decision: "changed: read on every run; an issuer or key beyond the
+    config closes the service, a missing or differing one fails the run"
+  why: one that shouldn't be there is a way in for a stranger
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: the chat and script app":
+  origin: specialist
+  specialist: security
+  decision: "changed: an address in a form no config could list closes the
+    service, any other stray one is shown"
+  why: another service may have listed it
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: the admin pages' app":
+  origin: specialist
+  specialist: security
+  decision: "approved: the grant comes before the address when the page goes on"
+  why: an address without a grant gets no token
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: what services share":
+  origin: specialist
+  specialist: security
+  decision: "changed: a leftover admin page address fails other services'
+    runs and closes nothing"
+  why: without a grant it lets nobody in
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: the ways of signing in":
+  origin: specialist
+  specialist: security
+  decision: "changed: Google counts as offered while the Action is
+    installed; a stray connection fails the run and is left"
+  why: the owner must not be locked out, and should see what somebody
+    turned on
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: Discord sign-in":
+  origin: specialist
+  specialist: security
+  decision: "approved: its own verified field, never set to true by the
+    connection"
+  why: a false one would vouch for an address
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: password sign-in":
+  origin: specialist
+  specialist: security
+  decision: "approved: turned on only after the protections and the mail
+    passed, never turned off by a run"
+  why: the Action trusts only its own message code
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Auth0: the sign-in page":
+  origin: own
+  added: only the name, the logo and two colours are set
+"writes.Auth0: the membership Action":
+  origin: specialist
+  specialist: security
+  decision: "approved: one entry a run, read back, and an unreadable block
+    rewritten only by the membership service with --adopt"
+  why: two runs at once can only drop the other's part, which refuses its
+    callers
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+writes.the Action's key:
+  origin: specialist
+  specialist: security
+  decision: "changed: the owner is told when the old key stopped working,
+    and when it hasn't"
+  why: public half first means a stopped run only makes sign-ins say try
+    again
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+writes.the move from an earlier version:
+  origin: specialist
+  specialist: security
+  decision: "changed: stub first, then the old apps, and the entry only
+    once a revision of this version serves; a way of signing in besides
+    Google is turned on after the entry, a password only once its checks
+    have passed"
+  why: the revision before counts every role whatever the scopes are
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Neon: the runtime's tables":
+  origin: specialist
+  specialist: security
+  decision: "approved: schemas of their own, insert only on who ran what,
+    no update or delete on history; the old key table moves back when a
+    run ends before the new revision serves, and calls with a key fail
+    meanwhile"
+  why: it is H12 to H14
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Neon: records every tenant reads":
+  origin: specialist
+  specialist: security
+  decision: approved
+  why: it is U8
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+"writes.Google Cloud: the script keys":
+  origin: specialist
+  specialist: security
+  decision: "changed: the owner is told when a removed key still works;
+    every key has the admin scope, 60 seconds a token"
+  why: the scope only makes the key's own listed roles count, and write is
+    still held by access
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+writes.SQL that people write:
+  origin: specialist
+  specialist: security
+  decision: "approved: a service that needs it is refused"
+  why: nothing is built, so nothing can be opened
+  checked:
+    - spec/cli.md
+    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/security-conditions.md
+  date: 2026-12-27
+finding:moving-service-way-on-before-its-entry:
+  origin: specialist
+  specialist: security
+  of: HvbhJ9N8jeKgDC1m
+  decision: a way of signing in besides Google is turned on right after the entry, a password only once its checks have passed
+  why: the gap fails closed
+  checked:
+    - spec/cli.md
+  date: 2026-12-27

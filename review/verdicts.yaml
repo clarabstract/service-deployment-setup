@@ -11,7 +11,7 @@ verdicts:
     verdict-of: 6nwp3V14D7GHEK6v
   - note: arguments-and-options.--new-api
     verdict: accept
-    verdict-of: vwKi5Al5y6__xDjj
+    verdict-of: mqND8gNzAzmMNt5y
   - note: writes.what a run costs
     verdict: accept
     verdict-of: j_fVyp-9LL-1dHNu
@@ -24,3 +24,6 @@ verdicts:
   - note: "writes.Google Cloud: the Cloud Run service"
     verdict: accept
     verdict-of: 8rcX82hNd2uEpmw9
+  - note: reads.how full the database is
+    verdict: accept
+    verdict-of: 7mDLJvnfoX2fkQ8L
