@@ -57,29 +57,58 @@ function rightsOn(relation: Relation, target: RightsTarget): readonly string[] {
 export class UnusableSharedTableError extends Error {}
 
 /**
- * The table each name in `sharedTables` stands for, by its oid. It is the
- * first thing of that name in the service's schemas, whatever its kind, since
- * that is what the service's own statements would reach.
+ * The oid of the table that each name in `sharedTables` stands for: the first
+ * thing of exactly that name in the service's schemas that the login may use,
+ * whatever its kind, since that is what the service's own statements reach.
+ * Checks all of them, so that no right is given when one can't be used.
  */
 async function findSharedTables(db: Db, target: RightsTarget): Promise<string[]> {
   const schemas = target.schemas as string[];
-  const found = await db<{ name: string; oid: string | null; schema: string | null; kind: string | null; tenant: boolean }[]>`
+  const found = await db<{
+    name: string; oid: string | null; schema: string | null; kind: string; tenant: boolean; related: boolean; secured: boolean;
+  }[]>`
     select wanted.name, c.oid::text, c.nspname as schema, c.relkind as kind,
       exists (select 1 from pg_catalog.pg_attribute a
-        where a.attrelid = c.oid and a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped) as tenant
+        where a.attrelid = c.oid and a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped) as tenant,
+      c.relispartition or exists (select 1 from pg_catalog.pg_inherits i where c.oid in (i.inhrelid, i.inhparent)) as related,
+      c.relrowsecurity and c.relforcerowsecurity as secured
     from unnest(${target.sharedTables.map(({ name }) => name)}::text[]) wanted(name)
     left join lateral (
-      select c.oid, n.nspname, c.relkind from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-      where c.relname = wanted.name and n.nspname = any(${schemas})
+      select c.*, n.nspname from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+      where c.relname::text = wanted.name and n.nspname = any(${schemas}) and pg_catalog.has_schema_privilege(${target.login}, n.oid, 'USAGE')
       order by array_position(${schemas}::text[], n.nspname::text) limit 1
     ) c on true`;
-  const problems = found.flatMap(({ name, oid, schema, kind, tenant }) => {
+  const problems = found.flatMap(({ name, oid, schema, kind, tenant, related, secured }) => {
     if (oid === null) return [`none of the service's schemas has the shared table ${name}`];
-    if (kind !== 'r') return [`${schema}.${name} isn't an ordinary table, and the service names it as a shared one`];
-    return tenant ? [`${schema}.${name} has a tenant_id, and the service names it as a shared table`] : [];
+    const shown = `${schema}.${name}, which the service names as a shared table,`;
+    if (kind !== 'r') return [`${shown} isn't an ordinary table`];
+    return [
+      ...(tenant ? [`${shown} has a tenant_id`] : []),
+      ...(related ? [`${shown} is a partition, or inherits or is inherited from`] : []),
+      ...(secured ? [] : [`${shown} doesn't have row-level security both enabled and forced`]),
+    ];
   });
   if (problems.length > 0) throw new UnusableSharedTableError(problems.join('; '));
   return found.map(({ oid }) => oid!);
+}
+
+const TABLE_RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'];
+/** The rights that can be given on one column alone. */
+const COLUMN_RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'];
+
+/** What the login can really do on each listed shared table beyond its list, whichever role or PUBLIC it has it through. */
+async function tooMuchOnSharedTables(db: Db, target: RightsTarget, all: readonly Relation[]): Promise<string[]> {
+  const problems: string[] = [];
+  for (const relation of all) {
+    if (relation.kind !== 'shared') continue;
+    const [held] = await db<{ rights: string[] }[]>`
+      select array(select r from unnest(${TABLE_RIGHTS}::text[]) r where pg_catalog.has_table_privilege(${target.login}, ${relation.oid}::oid, r)
+        union select r from unnest(${COLUMN_RIGHTS}::text[]) r where pg_catalog.has_any_column_privilege(${target.login}, ${relation.oid}::oid, r)) as rights`;
+    const listed = rightsOn(relation, target);
+    const extra = held!.rights.filter((right) => !listed.includes(right)).sort();
+    if (extra.length > 0) problems.push(`the login can do more on the shared table ${relation.schema}.${relation.name} than its list says: ${extra.join(', ')}`);
+  }
+  return problems;
 }
 
 /** Everything table-like in the named schemas and the runtime's own, sorted into the kinds the contract grants by. */
@@ -94,6 +123,13 @@ async function relations(db: Db, target: RightsTarget): Promise<Relation[]> {
       where n.nspname = any(${[...target.schemas, RUNTIME_SCHEMA, HISTORY_SCHEMA]}) and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
     ), tenant as (
       select oid from named where relkind in ('r', 'p') and has_tenant and nspname = any(${target.schemas as string[]})
+    ), above_tenant as (
+      -- Reading one reads its descendants' rows too, past their policies.
+      with recursive above as (
+        select i.inhparent as oid from pg_catalog.pg_inherits i join pg_catalog.pg_attribute a on a.attrelid = i.inhrelid
+        where a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped
+        union select i.inhparent from pg_catalog.pg_inherits i join above on above.oid = i.inhrelid
+      ) select oid from above
     ), tenant_sequence as (
       -- Owned by a tenant table's column (serial, identity).
       select d.objid as oid from pg_catalog.pg_depend d join tenant t on t.oid = d.refobjid
@@ -115,6 +151,7 @@ async function relations(db: Db, target: RightsTarget): Promise<Relation[]> {
           when relkind = 'r' and relname = ${RUN_TABLE} then 'run' else 'nothing' end
         when oid::text = any(${shared}) then 'shared'
         when oid in (select oid from tenant) then 'tenant'
+        when oid in (select oid from above_tenant) then 'nothing'
         when relkind in ('r', 'p') then 'global'
         when relkind = 'v' and coalesce((select o.option_value::boolean from pg_catalog.pg_options_to_table(reloptions) o
           where o.option_name = 'security_invoker'), false) then 'invoker view'
@@ -294,7 +331,16 @@ export async function loginProblems(db: Db, target: RightsTarget): Promise<strin
   for (const { object } of owned) problems.push(`the login owns ${object}`);
 
   const expected = new Map<string, Set<string>>();
-  for (const relation of await relations(db, target)) expected.set(relation.oid, new Set(rightsOn(relation, target)));
+  let all: Relation[];
+  try {
+    all = await relations(db, target);
+  } catch (error) {
+    // Changed since the rights were given.
+    if (error instanceof UnusableSharedTableError) return [...problems, error.message];
+    throw error;
+  }
+  for (const relation of all) expected.set(relation.oid, new Set(rightsOn(relation, target)));
+  problems.push(...(await tooMuchOnSharedTables(db, target, all)));
   const held = await heldRights(db, target);
   const named = new Set([...target.schemas, RUNTIME_SCHEMA, HISTORY_SCHEMA].map((schema) => `schema ${schema}`));
   const missing = new Map([...expected].map(([oid, rights]) => [oid, new Set(rights)]));
