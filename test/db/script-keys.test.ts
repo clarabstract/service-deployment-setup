@@ -188,7 +188,7 @@ test('a key that has ended, has a role the service lacks, or that the service ca
   assert.equal(w.snapshot(), before);
 });
 
-test('a run that fails once the new revision serves doesn’t say that the key still works', async () => {
+test('a run that fails once the new revision serves doesnâ€™t say that the key still works', async () => {
   const w = await withKeys(entry('gone'));
   w.configure();
   w.google.faults.revisionRunsAs = 'someone@else';

@@ -617,7 +617,7 @@ test("for the membership service the admin page's steps are the whole check", as
   assert.equal(w.service()!.ingress, CLOSED);
 });
 
-test('a closed service in a region being left doesn’t count as the service being closed', async () => {
+test('a closed service in a region being left doesnâ€™t count as the service being closed', async () => {
   const w = await makeWorld();
   w.describe(ADMIN_ON);
   w.configure({ domain: 'wish.example.com' });

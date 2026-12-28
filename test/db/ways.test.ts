@@ -262,7 +262,7 @@ test('a way dropped together with the audience is closed when the old API goes, 
   assert.equal(next.code, 0, next.err);
 });
 
-test('a shared app that a run made and left on Auth0’s own connections is taken off them by the next one', async () => {
+test('a shared app that a run made and left on Auth0â€™s own connections is taken off them by the next one', async () => {
   const w = await makeWorld();
   w.auth0.onWrite = (what) => { if (what === 'POST clients') w.auth0.faults.writeFails = 'PATCH connections/'; };
   assert.notEqual((await w.apply()).code, 0);
@@ -295,7 +295,7 @@ test('an unfinished app that Auth0 keeps on a connection gets no address and no 
   assert.deepEqual(w.auth0.grants.filter((g) => g['audience'] === w.audience()), []);
 });
 
-test('the membership service’s run takes an unfinished chat app off every connection, and turns none on for it', async () => {
+test('the membership serviceâ€™s run takes an unfinished chat app off every connection, and turns none on for it', async () => {
   const m = await makeWorld('empty');
   m.describe(ADMIN_ON);
   m.configure({ isMembershipService: true });

@@ -1106,7 +1106,7 @@ const makeItDear = (w: FakeWorld): void => {
   w.base = { ...w.base, manifest: { layers: [{ ...w.base.manifest.layers[0]!, size: 60_000_000_000 }] } };
 };
 
-test('a no to the cost turns the preview’s setting off again', async () => {
+test('a no to the cost turns the previewâ€™s setting off again', async () => {
   const w = await makeWorld();
   w.auth0.publish(CHAT);
   w.auth0.faults.previewNeedsSetting = true;
@@ -1130,7 +1130,7 @@ test('a no to the cost with --adopt takes nothing on', async () => {
   assert.doesNotMatch(refused.out, /Took back/);
 });
 
-test('confirm-client needs an apply after the config’s owner has changed', async () => {
+test('confirm-client needs an apply after the configâ€™s owner has changed', async () => {
   const w = await named(CHAT);
   w.configure({ clients: [CHAT], owner: { 'user-id': IDS.user } });
   fails(await w.confirmClient(CHAT), 2, /No apply for this config, as it is now/);

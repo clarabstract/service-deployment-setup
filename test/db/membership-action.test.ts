@@ -298,7 +298,7 @@ test('a token in the Actionâ€™s name that another key signed closes the service 
   assert.equal(w.service()!.ingress, CLOSED);
 });
 
-test('--remove-return-address works on the membership service’s run too, which adds no address', async () => {
+test('--remove-return-address works on the membership serviceâ€™s run too, which adds no address', async () => {
   const m = await membershipService();
   assert.equal((await m.apply()).code, 0);
   const gone = 'https://gone.example.com/cb';
@@ -317,7 +317,7 @@ test('--remove-return-address works on the membership service’s run too, which a
   assert.deepEqual(callbacks(), before.filter((address) => address !== gone));
 });
 
-test('the Action’s settings hold no logo, whatever the sign-in page shows', async () => {
+test('the Actionâ€™s settings hold no logo, whatever the sign-in page shows', async () => {
   const m = await membershipService({ page: { 'logo-address': 'https://pictures.example.com/caf\u00e9.png' } });
   const made = await m.apply();
   assert.equal(made.code, 0, made.err);
