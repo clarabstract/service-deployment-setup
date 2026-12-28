@@ -506,13 +506,14 @@ writes.the sign-in record:
   origin: specialist
   specialist: security
   decision: "approved: stale once the shared apps, the roles, the admin
-    scope or the Action's code change"
+    scope or the Action's code change; deleted right before the question
+    about account linking, so only a pass brings one back"
   why: the proof is of exactly those
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 writes.the failed sign-in record:
   origin: specialist
   specialist: security
@@ -888,19 +889,22 @@ exit-codes.4:
   added: >-
     that a database taking too few connections counts here, and so does
     a named schema that isn't there, or a shared table that isn't there
-    or isn't as it has to be, after the migrations
+    or isn't as it has to be, after the migrations; and that a service a
+    move closed is the exception to the revision before it serving on
 exit-codes.5:
   origin: specialist
   specialist: security
   decision: "approved: an unexpected issuer or key closes the service, a
     leftover admin page address or a named client's admin scope only
-    fails the run"
+    fails the run; an earlier version's service that a move couldn't
+    close is named here, and one it closed is an exception to left as it
+    was"
   why: the first lets a stranger in, the others don't
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 exit-codes.6:
   origin: own
 exit-codes.1:
@@ -1849,8 +1853,11 @@ finding:key-table-stays-when-google-fails:
   origin: specialist
   specialist: security
   of: bY5qDoU9eg8YC6Xp
-  decision: the revision that served when the run began decides, read again only once a new one was asked for; the table stays if one of this version serves or it cannot tell
-  why: a leftover is judged by what serves, and a failure at Google midway strands nothing
+  decision: the revision that served when the run began decides, read
+    again only once a new one was asked for; the table stays if one of
+    this version serves or it cannot tell
+  why: a leftover is judged by what serves, and a failure at Google midway
+    strands nothing
   checked:
     - spec/cli.md
   date: 2026-12-28
@@ -1858,8 +1865,19 @@ finding:reopened-old-region-blocks-move:
   origin: specialist
   specialist: security
   of: g2kMBLY72DWrWZ6c
-  decision: a run is no move once a revision of this version serves somewhere; it first closes every open service of it that runs an earlier version
+  decision: a run is no move once a revision of this version serves
+    somewhere; it first closes every open service of it that runs an
+    earlier version
   why: an earlier version counts every role while the entry is in
+  checked:
+    - spec/cli.md
+  date: 2026-12-28
+finding:linking-answer-leaves-old-proof:
+  origin: specialist
+  specialist: security
+  of: BRGA_kMmjDeFUihO
+  decision: the sign-in record is deleted when the question about account linking is asked, and only a pass writes a new one; no failed record and no closing
+  why: a proof the owner cannot back should not come back when a setting is switched back
   checked:
     - spec/cli.md
   date: 2026-12-28

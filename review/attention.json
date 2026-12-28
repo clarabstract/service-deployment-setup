@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-28T08:30:00.783Z",
+  "rated": "2026-12-28T08:46:46.788Z",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -1173,27 +1173,27 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+          "date": "2026-12-28",
+          "why": "Security approved it on 2026-12-28, the deletion before the account-linking question included"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
+          "why": "When the record is deleted and written agrees with the decision"
         },
         "impact": {
           "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
+          "why": "A record left from an earlier pass would report sign-in as proven when it is not"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
+          "why": "Security decided the whole item and decides alone"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
       "step": 1,
-      "of": "kMBVnbl1-utq5ZMy"
+      "of": "fCRPTtW5oXOFwwqE"
     },
     "writes.the failed sign-in record": {
       "factors": {
@@ -1510,7 +1510,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "The move sentence only repeats what security decided for the move item"
+          "why": "The change only makes plain that closing with this code is for a way in, as security decided"
         },
         "impact": {
           "value": "high",
@@ -1525,7 +1525,7 @@
       "level": "skip",
       "route": "reviewer",
       "step": 4,
-      "of": "T8go5dqonpr7skzh"
+      "of": "WRpB2428_OPkePGc"
     },
     "writes.Google Cloud: the spend cap": {
       "factors": {
@@ -1805,54 +1805,54 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Recorded as added: too few connections, a missing named schema, and a shared table missing or wrong"
+          "why": "Recorded as added: connections, a missing named schema or bad shared table, and the exception for a service a move closed"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Each added case is stated under Reads or Writes with this code"
+          "why": "Each added case agrees with Reads, Writes or the move item"
         },
         "impact": {
           "value": "low",
-          "why": "The revision before keeps serving, and which code a failure gets is easy to change"
+          "why": "Which code a failure gets and how it is worded are easy to change"
         },
         "leverage": {
           "value": "high",
-          "why": "Whether a run fails or goes ahead is what the tool does for its owner"
+          "why": "Whether a run fails, and what keeps serving, is what the tool does for its owner"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
       "step": 4,
-      "of": "84eKWaei8F9MC7Tu"
+      "of": "WpQ8oZ16OIdfP4uh"
     },
     "exit-codes.5": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security approved the codes; the earlier revision a move cannot close was added from its later decision on the move"
+          "date": "2026-12-28",
+          "why": "Security approved it on 2026-12-28, the earlier revision a move cannot close or has closed included"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added case matches the move item, which ends the run with this code"
+          "why": "Agrees with the move and closing-the-service items"
         },
         "impact": {
-          "value": "medium",
-          "why": "A wrong code would hide from the owner that an earlier revision is still open"
+          "value": "high",
+          "why": "This code is how the owner learns of a way in for a stranger"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; the added case repeats security's own decision"
+          "why": "Security decided the whole item and decides alone"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "ygDTkvGjsMladLPj"
+      "step": 1,
+      "of": "Be0nqp038ADjQfCo"
     },
     "exit-codes.6": {
       "factors": {
