@@ -9,8 +9,8 @@
 > before version 0.5.0, which gives people their access in another way: one
 > membership Action, two shared apps, script keys, Discord and passwords, the
 > runtime's own tables and the move of a service off an earlier version have
-> only run against fakes of the vendors. AI models have reviewed 0.5.0 to 0.5.2,
-> and nobody has reviewed the fixes in 0.5.3. A mistake here can put a service
+> only run against fakes of the vendors. AI models have reviewed it up to
+> 0.5.3. A mistake here can put a service
 > online that lets a stranger in. Details in
 > [AI-DECLARATION.md](AI-DECLARATION.md).
 
