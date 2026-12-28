@@ -500,8 +500,8 @@ writes.<config>:
   added: add-script-key changes one entry and keeps the comments
 writes.state-dir:
   origin: own
-  added: which files it holds, the mark for a key being replaced included;
-    the rest is as decided earlier
+  added: which files it holds, the marks for a key being replaced and for
+    a move that has begun included; the rest is as decided earlier
 writes.the sign-in record:
   origin: specialist
   specialist: security
@@ -599,13 +599,14 @@ writes.the client records:
     grant changed by hand or gone is made afresh, with the client
     unproven, and doesn't fail the run; one cut off without an accepted
     description must be accepted, by a record written before its access
-    goes, unless it was named again during its removal"
+    goes, unless it was named again during its removal; while the
+    confirmation is off, only turning it on lets a run go on"
   why: "a run that stops in between must not lose what the client had or
     give it back"
   checked:
     - spec/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-24
+  date: 2026-12-28
 writes.what stdout says of the named clients:
   origin: specialist
   specialist: security
@@ -830,13 +831,13 @@ writes.the sign-in check:
   specialist: security
   decision: "changed: what counts as a stranger refused, a page that can
     be skipped being no result; one call with the owner's token expects
-    404"
+    404; the question about account linking ends it for every service"
   why: a token that comes is always judged, whatever the owner picks
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 writes.the client check:
   origin: specialist
   specialist: security
@@ -1595,8 +1596,7 @@ reads.auth0.mail:
   date: 2026-12-27
 reads.auth0.sign-in-page:
   origin: own
-  added: which four things can be set, that the last run wins, and that
-    the logo also goes at the top of the sign-in form's message
+  added: which four things can be set, and that the last run wins
 reads.membership-action.user-id:
   origin: specialist
   specialist: security
@@ -1701,25 +1701,27 @@ reads.the keys the service takes:
   origin: specialist
   specialist: security
   decision: "changed: a leftover admin page address fails other services'
-    runs and closes nothing"
-  why: without a grant it lets nobody in
+    runs and closes nothing; a shared app with no return address and no
+    grant is taken off every connection first"
+  why: without a grant it lets nobody in, and nobody can sign in through
+    an unfinished app
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 "writes.Auth0: the ways of signing in":
   origin: specialist
   specialist: security
-  decision: "changed: Google counts as offered while the Action is
-    installed; a stray connection fails the run and is left"
+  decision: "changed: every run turns Google on for both shared apps; a
+    stray connection fails the run and is left"
   why: the owner must not be locked out, and should see what somebody
     turned on
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 "writes.Auth0: Discord sign-in":
   origin: specialist
   specialist: security
@@ -1772,29 +1774,32 @@ writes.the Action's key:
 writes.the move from an earlier version:
   origin: specialist
   specialist: security
-  decision: "changed: stub first, then the old apps, and the entry only
-    once a revision of this version serves; a way of signing in besides
-    Google is turned on after the entry, a password only once its checks
-    have passed"
-  why: the revision before counts every role whatever the scopes are
+  decision: "changed: stub first, then the old apps; every open service of
+    it that runs an earlier version is closed and read back before the
+    entry goes in; the entry only once a revision of this version
+    serves, after which no run is a move; a way of signing in besides
+    Google after the entry, a password only once its checks have passed"
+  why: a revision of an earlier version counts every role whatever the
+    scopes are
   checked:
     - spec/cli.md
     - spec/contracts/auth0-membership-action/cli.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 "writes.Neon: the runtime's tables":
   origin: specialist
   specialist: security
-  decision: "approved: schemas of their own, insert only on who ran what,
+  decision: "changed: schemas of their own, insert only on who ran what,
     no update or delete on history; the old key table moves back when a
-    run ends before the new revision serves, and calls with a key fail
-    meanwhile"
+    run ends before the new revision serves, judged by the revision that
+    served when the run began, and stays if one of this version serves
+    or the run cannot tell; calls with a key fail meanwhile"
   why: it is H12 to H14
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-action/cli.md
+    - spec/conventions/audit-conditions.md
     - spec/conventions/security-conditions.md
-  date: 2026-12-27
+  date: 2026-12-28
 "writes.Neon: records every tenant reads":
   origin: specialist
   specialist: security
@@ -1840,3 +1845,21 @@ finding:moving-service-way-on-before-its-entry:
   checked:
     - spec/cli.md
   date: 2026-12-27
+finding:key-table-stays-when-google-fails:
+  origin: specialist
+  specialist: security
+  of: bY5qDoU9eg8YC6Xp
+  decision: the revision that served when the run began decides, read again only once a new one was asked for; the table stays if one of this version serves or it cannot tell
+  why: a leftover is judged by what serves, and a failure at Google midway strands nothing
+  checked:
+    - spec/cli.md
+  date: 2026-12-28
+finding:reopened-old-region-blocks-move:
+  origin: specialist
+  specialist: security
+  of: g2kMBLY72DWrWZ6c
+  decision: a run is no move once a revision of this version serves somewhere; it first closes every open service of it that runs an earlier version
+  why: an earlier version counts every role while the entry is in
+  checked:
+    - spec/cli.md
+  date: 2026-12-28
