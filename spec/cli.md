@@ -1342,15 +1342,14 @@ after the first run, as code `3` says.
   schemas the description names are revoked and these are granted: on
   ordinary and partitioned tables that have `tenant_id`, select,
   insert, update and delete, and use of their sequences; on each table
-  the description lists in `sharedTables`, which is the one in the
-  first of the named schemas that has a table of that name, select,
-  and each of insert, update and delete only if the list lets some
-  role, or everyone, do that; on the others, select only; on views
-  with `security_invoker` on, select only; on other views,
-  materialized views, foreign tables and the migrations' record,
-  nothing. On the runtime's own tables it has what the runtime's
-  tables says. Besides those it has only `CONNECT` on the database,
-  `USAGE` on the named schemas and what `PUBLIC` has by default on
+  the description lists in `sharedTables`, what Records every tenant
+  reads says; on the others, select only, but nothing on one with an
+  inheritance descendant that has `tenant_id`; on views with
+  `security_invoker` on, select only; on other views, materialized
+  views, foreign tables and the migrations' record, nothing. On the
+  runtime's own tables it has what the runtime's tables says. Besides
+  those it has only `CONNECT` on the database, `USAGE`, never
+  `CREATE`, on the named schemas and what `PUBLIC` has by default on
   Postgres's own catalogues and built-in functions. It never has
   `TRUNCATE`, `REFERENCES`, `TRIGGER` or `MAINTAIN`, and can't grant
   any right on. `PUBLIC`'s default rights to call functions and
@@ -1367,7 +1366,9 @@ after the first run, as code `3` says.
   database has changed is kept in the same schema, and set before the
   change it is for. The service's login has no right on that schema or
   anything in it. The first file that fails stops the run, and the
-  files before it stay applied.
+  files before it stay applied. If a schema the description names
+  isn't there once all of them are applied, the run ends with code
+  `4`, since the service would skip it without saying so.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
 - `Neon: the runtime's tables`: made before the service's migrations,
   which may use them, as the role that owns the tables. The schema
@@ -1391,11 +1392,11 @@ after the first run, as code `3` says.
   service's schema is moved here with its rows. From then until the
   new revision serves, the one before it fails each call that carries
   an idempotency key. If the run ends before the new revision serves,
-  for any reason, it moves the table back. If one of these tables sits
-  in a schema of the service's too after the migrations, the run ends
-  with code `5` and names it, since the service would go on using that
-  one. After a run that was killed, the next `apply` does, if it
-  doesn't get as far as a new revision. A runtime table or history of
+  for any reason, it moves the table back. If it was killed, the next
+  `apply` moves it back, unless it gets as far as a new revision. If
+  one of these tables sits in a schema of the service's too after the
+  migrations, the run ends with code `5` and names it, since the
+  service would go on using that one. A runtime table or history of
   another version than the setup's isn't changed: the history's own
   SQL refuses it, which is code `4`, and the service's startup check
   judges the rest. If one doesn't fit, the new revision refuses to
@@ -1404,12 +1405,24 @@ after the first run, as code `3` says.
   @spec(framework-runtime:requirements.changes.who-ran-what)
   @spec(partly: "framework-runtime:requirements.changes.history-kept")
 - `Neon: records every tenant reads`: the setup makes no table a
-  shared one and no policy on it: the service's migrations do. It
-  gives the login the rights that the description's `sharedTables` ask
-  for, and no more, and reads them back. A listed table that none of
-  the service's schemas has after the migrations ends the run with
-  code `4`. A table with no `tenant_id` that isn't listed stays select
-  only.
+  shared one and no policy on it: the service's migrations do. After
+  them, and once the login has `USAGE` on the named schemas, it finds
+  each table of the description's `sharedTables` as the service does:
+  in the first of the description's `schemas` that the login may use
+  and that has anything of exactly that name, a view included, and
+  never in `service_runtime`. It has to be an ordinary table with no
+  `tenant_id`, no partition and no inheritance parent or child, with
+  row-level security enabled and forced. All of them are found and
+  checked before any right is given, in the transaction that gives the
+  login its rights. If one is missing or anything else, no right on
+  any table changes and the run ends with code `4`. On each the login
+  gets select, and insert, update or delete only where the list for it
+  isn't empty. A right no longer listed is taken away, and a table
+  with no `tenant_id` that isn't listed, such as one that left the
+  list, gets what the service's login says for the others: never
+  insert, update or delete. Then the setup reads what the login can
+  really do on each, through `PUBLIC` and any role it is in too, and
+  more than that ends the run with code `5`.
   @spec(partly: "framework-runtime:requirements.tenancy.shared-by-every-tenant")
 - `Google Cloud: the credentials`: one in Secret Manager, the address
   of the service's login. It is the direct one of the project's one
@@ -1902,7 +1915,7 @@ client this service has an accepted description of, and
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. `add-script-key`: the entry was written. Sign-in may still be unproven, which stdout says, and then `confirm-sign-in` is the next step, and so may a named client, with `confirm-client`. A named client that must be accepted may be without access, which stdout says near its top. `confirm-client`: the client is proven, or was already, and then nobody is asked anything. `confirm-sign-in`: every part passed, or sign-in was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare `CHAT`, or, for the membership service, `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a script's key can't be used, as Reads says. For `add-script-key`, also that the name is there already and `--replace` isn't given, or the other way round, or that another option was given with it. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a plan, the mail provider or what protects passwords isn't as it has to be; the membership Action or its secret isn't there and this isn't the membership service, or its settings can't be read, unless the membership service's run is given `--adopt`; a service offers a password while the Action isn't set to send messages; `service.is-membership-service` differs from the first run's, or says `true` while the Action names another service; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; the run would add more than 5 US dollars a month to the bill, as What a run costs says, and the owner didn't type `yes`; the Auth0 tenant would go past its free plan's 5 Actions and forms together, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back, what all services share aside; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
-| `4` | A migration failed, a schema or a shared table the description names isn't there after the migrations, the database takes too few connections, as Reads says, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `4` | A migration failed, a schema the description names isn't there after the migrations, a shared table it names isn't there or isn't as Writes says, the database takes too few connections, as Reads says, or the new revision didn't start. The revision before it, if any, keeps serving | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, one of the two shared apps has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its grant, its page's return address or its part of the Action's entry is still there, a shared app is on a connection that no service offers, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client's grant had the admin scope, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, the membership Action, its settings, its form or its flows aren't exactly as installed, a part of what services share that isn't this run's changed meanwhile, some of a stub is left after a move, or any of these can't be read. From the database: the schema of the runtime's tables or of the history has another owner, one of the runtime's tables is in a schema of the service's too, the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service trusts an issuer or a key it shouldn't, which also closes the service, or not one it should, it can't be read when the revision before stopped getting requests, the service's account has a role or access that Reads says it can't have, the service runs as another account, the image repository's access list has a member, or the login's address isn't the direct one. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `6` | Every check passed, but the custom domain doesn't answer yet, 15 minutes after its DNS records were printed. Google may take a day to give it a certificate. Nothing is wrong: the owner runs `apply` again once the records are in place | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `1` | Anything else, such as a vendor's API failing part way | @spec(framework-runtime:requirements.deploy.one-run-from-code) |

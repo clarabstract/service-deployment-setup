@@ -91,11 +91,13 @@ export interface HostedServiceDefinition extends ServiceDefinition {
    * service's names would resolve in the runtime's schema alone.
    *
    * As pg-tenant-guard's `TenantScope` says, a schema that doesn't
-   * exist is skipped. The first schema that has a table of a name is
-   * the one used. So where one of the service's own schemas has the
-   * runtime's tables, as in a test database, those are used. A table
-   * of the service's own by one of those names stops the service
-   * wherever the runner needs its own, as `StartupCheckError` says.
+   * exist is skipped. Postgres skips one the service's login may not
+   * use too. The first of the others that has anything of a name, a
+   * view included, is the one used. So where one of the service's
+   * own schemas has the runtime's tables, as in a test database,
+   * those are used. A table of the service's own by one of those
+   * names stops the service wherever the runner needs its own, as
+   * `StartupCheckError` says.
    *
    * Only the runner checks the rest, so a list it can't use stops
    * `startService` with a `ServiceDefinitionError` that lists
@@ -366,16 +368,35 @@ export interface SettingDescription {
 
 /**
  * A table that every tenant reads, and who may change it, from its
- * entity spec's `written-by`. The three lists are those of
- * pg-tenant-guard's `SharedTable`, and `nobody` in the spec is an
- * empty list. The service's login needs the right to insert, update
- * or delete only where the list isn't empty.
+ * entity spec's `written-by`. It is one of the `sharedEntities` that
+ * the runner's `describeService` gives, with `table` as `name` and
+ * `add`, `change` and `remove` as `insert`, `update` and `delete`,
+ * the names in pg-tenant-guard's `SharedTable`. An empty list means
+ * nobody. The service's login gets `SELECT` on the table, and
+ * `INSERT`, `UPDATE` or `DELETE` unless that one is an empty list,
+ * and no other right on it. A setup takes away any of those three
+ * that is no longer listed. It takes away all three on every other
+ * table in `schemas` with no `tenant_id`, such as one that left the
+ * list.
  *
  * Unlike a `SharedTable` it names no schema, because only the
- * database can tell. The table is in the first of the description's
- * `schemas` that has one of its name. So whoever makes a
- * `SharedTable` of this adds the `schema`, which would otherwise be
- * `public`.
+ * database can tell. The service takes the first of the
+ * description's `schemas` that its login may use and that has
+ * anything of this name in `pg_class`, a view included. A setup
+ * looks the name up the same way, compared exactly, after the
+ * migrations and after it has given the login `USAGE` on the
+ * schemas. What counts is what the service's login may use, not the
+ * user the setup runs as. A setup never looks in `runtimeSchema`,
+ * where the service would look last.
+ *
+ * A setup grants only on an ordinary table that has no `tenant_id`,
+ * is no partition and no inheritance parent or child, and has
+ * row-level security enabled and forced. It looks up and checks every
+ * table here before it grants on any, in one transaction. If one is
+ * missing or anything else, it changes no right on any table and
+ * stops. Its SQL names the schema it found and quotes both names.
+ * Whoever makes a `SharedTable` of this adds that `schema`, which
+ * would otherwise be `public`.
  */
 export interface SharedTableDescription {
   /** The table's exact name: the entity's key in snake_case. */
@@ -456,7 +477,9 @@ export interface DeploymentDescription {
   /**
    * The database schemas of the service's own, in its order, or
    * `['public']`. Neither `runtimeSchema` nor `record_history` is
-   * ever one of them. They aren't checked further here.
+   * ever one of them. They aren't checked further here. After the
+   * migrations, the setup gives the service's login `USAGE` on each
+   * one that exists, and never `CREATE`.
    */
   readonly schemas: readonly string[];
   /**
@@ -714,16 +737,19 @@ export interface RequestFailureRecord {
  *
  * The caller of a token from one of `fixedCallerIssuers` is a caller
  * like any other. No surface is told which kind it has, and no
- * answer, refusal or document of the service shows that there are
- * such issuers. A token that names one of them and isn't signed by
- * its key gets the same answer, message included, as a token that
- * names an issuer the service doesn't trust. The token check gives
- * both the same refusal, as jwt-tenant-auth's `TokenCheck` says.
- * The host adds nothing that tells them apart: it never reads what
- * a token says, and what it and the surfaces answer comes from the
- * token check's result alone. How long an answer takes is no part
- * of this: an issuer's name is no secret, and knowing that a key
- * exists gives nothing without its private half.
+ * document of the service shows anyone that there are such issuers.
+ * How a request's token is answered never shows that one is there, or
+ * has ended, to someone who has neither its key nor a token it
+ * signed. Whoever has such a token may be told that it has expired or
+ * that its issuer has ended. A token that names one of them and isn't
+ * signed by its key gets the same answer, message included, as a
+ * token that names an issuer the service doesn't trust. The token
+ * check gives both the same refusal, as jwt-tenant-auth's
+ * `TokenCheck` says. The host adds nothing that tells them apart: it
+ * never reads what a token says, and what it and the surfaces answer
+ * comes from the token check's result alone. How long an answer takes
+ * is no part of this: an issuer's name is no secret, and knowing that
+ * a key exists gives nothing without its private half.
  *
  * No surface gets the token check itself, or anything the request
  * held in an `Authorization` header. Before the host hands a request
