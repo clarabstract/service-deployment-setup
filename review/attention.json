@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-27",
+  "rated": "2026-12-28T07:07:31.333Z",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -28,7 +28,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "KMS1meAC_EzKXThB"
     },
     "arguments-and-options.apply": {
       "factors": {
@@ -53,7 +54,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "LEWUoEQ_dWbsRcJd"
     },
     "arguments-and-options.confirm-sign-in": {
       "factors": {
@@ -80,7 +82,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "K8gLZqwZJtQnTofZ"
     },
     "arguments-and-options.<config>": {
       "factors": {
@@ -105,7 +108,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "Xq5WAzc5OUOx4NvX"
     },
     "arguments-and-options.--image <ref>": {
       "factors": {
@@ -130,7 +134,8 @@
       "specialist": null,
       "level": "maybe",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "9Rp14KxFeSjTS-JE"
     },
     "arguments-and-options.--remake <credential>": {
       "factors": {
@@ -157,7 +162,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "mrb8CzVH2ALKLOEO"
     },
     "arguments-and-options.--adopt": {
       "factors": {
@@ -184,7 +190,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "JgwyimSRdcNnNCDs"
     },
     "arguments-and-options.--new-api": {
       "factors": {
@@ -234,7 +241,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "FX3TfOPHgJc6RakR"
     },
     "environment.AUTH0_CLIENT_SECRET": {
       "factors": {
@@ -261,7 +269,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "rRhkp6EPClaiatvk"
     },
     "environment.GOOGLE_OAUTH_ACCESS_TOKEN": {
       "factors": {
@@ -288,7 +297,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "9IFUMl65sSXDkxen"
     },
     "environment.NEON_API_KEY": {
       "factors": {
@@ -313,7 +323,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "bugvKAVrPMCPalx0"
     },
     "environment.GOOGLE_SIGN_IN_CLIENT_SECRET": {
       "factors": {
@@ -340,7 +351,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "xZL8c0u-_oI92L8l"
     },
     "environment.TF_LOG, TF_LOG_CORE, TF_LOG_PROVIDER, AUTH0_DEBUG": {
       "factors": {
@@ -367,7 +379,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "bHcfzk6dXaD0cvOe"
     },
     "reads.service.folder": {
       "factors": {
@@ -392,7 +405,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "HRFa-J8cwh3Ve-sr"
     },
     "reads.service.name": {
       "factors": {
@@ -417,7 +431,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "YB8pnkkdUwYflN_V"
     },
     "reads.service.custom-domain": {
       "factors": {
@@ -442,7 +457,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "Me2Q7OFZkiNMEjFy"
     },
     "reads.state-dir": {
       "factors": {
@@ -469,7 +485,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "hZ4CNNW5ZQLm7Dcr"
     },
     "reads.google.project": {
       "factors": {
@@ -494,7 +511,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "TMKRGR-WcqXsc5Bv"
     },
     "reads.google.region": {
       "factors": {
@@ -519,7 +537,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "2bsRX7HuWZw7faOP"
     },
     "reads.neon.organization": {
       "factors": {
@@ -544,7 +563,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "EQdld3WfjVHhzKON"
     },
     "reads.auth0.domain": {
       "factors": {
@@ -569,7 +589,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "V68g-_OznPotw512"
     },
     "reads.auth0.all-first-party-apps-are-mine": {
       "factors": {
@@ -596,7 +617,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "kvGUJf-fPl99CRv0"
     },
     "reads.auth0.known-items": {
       "factors": {
@@ -623,7 +645,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "9a-QG6ndBdFttTR9"
     },
     "reads.auth0.google-client-id": {
       "factors": {
@@ -650,7 +673,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "nePn_Sf_I87cQrNj"
     },
     "reads.auth0.other-google-apps": {
       "factors": {
@@ -677,7 +701,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "Sygn4m8jBborDbPr"
     },
     "reads.owner.google-account-id": {
       "factors": {
@@ -704,7 +729,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "tC01BN_LmA64TU0N"
     },
     "reads.owner.user-id": {
       "factors": {
@@ -731,7 +757,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "w99wjkAhskkUkxT2"
     },
     "reads.owner.household-id": {
       "factors": {
@@ -758,7 +785,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "2Po3JJDxlHKz1Wq5"
     },
     "reads.the service's description": {
       "factors": {
@@ -810,7 +838,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "5lJUQzezbpsDBLxp"
     },
     "reads.Auth0 settings": {
       "factors": {
@@ -837,7 +866,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "cQIFZLugpU7qS4A7"
     },
     "reads.the login's rights": {
       "factors": {
@@ -864,7 +894,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "s8pEGi6-sIgcfTLa"
     },
     "reads.the service account's roles": {
       "factors": {
@@ -891,7 +922,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "wmNskRQdtDoUr1fx"
     },
     "reads.the image repository's access list": {
       "factors": {
@@ -918,7 +950,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "OHeQmPi1mBNun7fR"
     },
     "reads.what the project is charged for": {
       "factors": {
@@ -943,7 +976,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "WY-yrAn_uIyHoqr_"
     },
     "reads.the database's connection limit": {
       "factors": {
@@ -970,7 +1004,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "jwcizZbBccpcGuC4"
     },
     "reads.the login's address": {
       "factors": {
@@ -997,7 +1032,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "xoPvdFhexvgRU-mV"
     },
     "writes.stdout": {
       "factors": {
@@ -1022,7 +1058,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "5P3p9WFlHcA02aVB"
     },
     "writes.stderr": {
       "factors": {
@@ -1047,7 +1084,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "4xB7urOqu07doOCr"
     },
     "writes.what a run costs": {
       "factors": {
@@ -1072,7 +1110,8 @@
       "specialist": null,
       "level": "maybe",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "DisEkEkpQk0DL_If"
     },
     "writes.<config>": {
       "factors": {
@@ -1097,7 +1136,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "4bN917E-rP1YulTt"
     },
     "writes.state-dir": {
       "factors": {
@@ -1122,7 +1162,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "DTpSJI98TapVsbAk"
     },
     "writes.the sign-in record": {
       "factors": {
@@ -1149,7 +1190,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "BwVneH8QEEBTJHiP"
     },
     "writes.the failed sign-in record": {
       "factors": {
@@ -1176,7 +1218,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "DmUa74du38JrtQEZ"
     },
     "writes.Auth0: the API": {
       "factors": {
@@ -1203,7 +1246,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "2ByKfw8L1PqJs-sR"
     },
     "writes.Auth0: Google sign-in": {
       "factors": {
@@ -1230,7 +1274,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "pWgIuG9Ar2bwoCLJ"
     },
     "writes.Auth0: the grants": {
       "factors": {
@@ -1257,7 +1302,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "eLECd6EFKt4wdpYU"
     },
     "writes.Auth0: tenant settings": {
       "factors": {
@@ -1284,7 +1330,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "Wj4nZcXSeHZgREFo"
     },
     "writes.Neon: the project": {
       "factors": {
@@ -1309,7 +1356,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "aGQQupYZYLNS8tO4"
     },
     "writes.Neon: the service's login": {
       "factors": {
@@ -1317,20 +1365,20 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security approved it on 2026-12-27; finding a shared table in the first named schema that has it is the host contract's rule, not an addition"
+          "date": "2026-12-28",
+          "why": "Security decides alone and decided this item; its latest change to the grants is in the text"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The rights on shared tables follow the host contract's SharedTableDescription and the item on those tables"
+          "why": "The grants agree with the shared-tables item and the host contract"
         },
         "impact": {
           "value": "high",
-          "why": "The login's rights are what keeps one tenant's rows from another when the code has a fault"
+          "why": "The login's rights keep one tenant's rows from another"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
+          "why": "Security decided the whole item and decides alone"
         }
       },
       "specialist": null,
@@ -1341,29 +1389,29 @@
     "writes.Neon: the service's migrations": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-22",
-          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
+          "why": "The security decision covers running the files and their record; failing on a missing named schema is not in it"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
+          "why": "The added rule matches the exit codes table and gives its reason: the service would otherwise skip the schema silently"
         },
         "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+          "value": "low",
+          "why": "The revision before keeps serving, and the rule is easy to change"
         },
         "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
+          "value": "high",
+          "why": "Whether a run fails or goes ahead is what the tool does for its owner"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "writes.Google Cloud: the credentials": {
       "factors": {
@@ -1390,7 +1438,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "cJG0TqiptWtskoE6"
     },
     "writes.Google Cloud: the service's account": {
       "factors": {
@@ -1417,7 +1466,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "pg-xa0H4zbvOumRg"
     },
     "writes.Google Cloud: the Cloud Run service": {
       "factors": {
@@ -1442,7 +1492,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "0kCN7GQzSJfvm8PY"
     },
     "writes.Google Cloud: closing the service": {
       "factors": {
@@ -1469,7 +1520,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "wai3fLassZSzFEPE"
     },
     "writes.Google Cloud: the spend cap": {
       "factors": {
@@ -1494,7 +1546,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "nGRNo7f-hS-DPn2L"
     },
     "writes.Google Cloud: the log exclusion": {
       "factors": {
@@ -1521,7 +1574,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "NJr9f3Kb9JBfLoL5"
     },
     "writes.Google Cloud: APIs": {
       "factors": {
@@ -1546,7 +1600,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "YpYCpqA_8JS1oOOF"
     },
     "writes.the check from outside": {
       "factors": {
@@ -1573,7 +1628,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "MbGGi8-EDfb6Ayk1"
     },
     "writes.the sign-in check": {
       "factors": {
@@ -1600,7 +1656,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "23s6pCiHBE01cVbo"
     },
     "writes.the service's own token check": {
       "factors": {
@@ -1627,7 +1684,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "ZNxuw26Ox5tAElV2"
     },
     "writes.nothing else": {
       "factors": {
@@ -1655,7 +1713,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "YK8QRqvLctujpt2f"
     },
     "exit-codes.0": {
       "factors": {
@@ -1680,7 +1739,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "trv3V2FX3jc8LYpO"
     },
     "exit-codes.2": {
       "factors": {
@@ -1705,7 +1765,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "sLhcGb6c4f7c0hPz"
     },
     "exit-codes.3": {
       "factors": {
@@ -1732,26 +1793,27 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "TtZlAqdw0pPEuna6"
     },
     "exit-codes.4": {
       "factors": {
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "Added: too few database connections counts here, and so does a listed shared table that is missing after the migrations"
+          "why": "Recorded as added: too few connections, a missing named schema, and a shared table missing or wrong"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Both cases are named with this code under Reads and Writes, and the revision before keeps serving as Usage says"
+          "why": "Each added case is stated under Reads or Writes with this code"
         },
         "impact": {
-          "value": "medium",
-          "why": "The owner relies on the revision before staying up when a run ends with this code"
+          "value": "low",
+          "why": "The revision before keeps serving, and which code a failure gets is easy to change"
         },
         "leverage": {
-          "value": "low",
-          "why": "Which code a failure gets is routine and outside the reviewer's specialties"
+          "value": "high",
+          "why": "Whether a run fails or goes ahead is what the tool does for its owner"
         }
       },
       "specialist": null,
@@ -1809,7 +1871,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "VLj8f586VquHXdEk"
     },
     "exit-codes.1": {
       "factors": {
@@ -1834,7 +1897,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "cO-v2_JMBkE2sWkt"
     },
     "reads.the service's files": {
       "factors": {
@@ -1861,7 +1925,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "pMTc3kGMvSRkpRtg"
     },
     "reads.the check for secrets": {
       "factors": {
@@ -1888,7 +1953,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "gL-Y5Czba4qT-1DO"
     },
     "reads.the packages the service needs": {
       "factors": {
@@ -1913,7 +1979,8 @@
       "specialist": null,
       "level": "maybe",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "rE8rXbZQqUVLZbrm"
     },
     "reads.the base image": {
       "factors": {
@@ -1938,7 +2005,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "OQnzMMSxQ7xEaImH"
     },
     "writes.Google Cloud: the image": {
       "factors": {
@@ -1963,7 +2031,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "Z7EDEObDVPcLPfUx"
     },
     "writes.Google Cloud: older images": {
       "factors": {
@@ -1989,7 +2058,8 @@
       "specialist": null,
       "level": "maybe",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "A3QppC16sIgC0nC5"
     },
     "arguments-and-options.confirm-client": {
       "factors": {
@@ -2014,7 +2084,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "dbCGppJeGJCwDWHv"
     },
     "arguments-and-options.<address>": {
       "factors": {
@@ -2039,7 +2110,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "1_BDcFXWKWcmsX8D"
     },
     "arguments-and-options.--accept-client <address>": {
       "factors": {
@@ -2066,7 +2138,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "ZO_VuQ2wmtMeSNjo"
     },
     "arguments-and-options.--check-other-api": {
       "factors": {
@@ -2093,7 +2166,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "9QWiKSzIdT-Vw9r4"
     },
     "reads.service.named-clients": {
       "factors": {
@@ -2118,7 +2192,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "SEsesbP8fOQm8vIB"
     },
     "reads.service.is-membership-service": {
       "factors": {
@@ -2145,7 +2220,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "VSrvUyPaU9WKqcky"
     },
     "reads.the named clients' descriptions": {
       "factors": {
@@ -2172,7 +2248,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "H1QcvgutESfRQ0W6"
     },
     "writes.the client records": {
       "factors": {
@@ -2199,7 +2276,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "dhUqAsHeTLD9sapX"
     },
     "writes.Auth0: the named clients": {
       "factors": {
@@ -2226,7 +2304,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "4E174cWD1BL4ngZG"
     },
     "writes.a named client's changed description": {
       "factors": {
@@ -2253,7 +2332,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "gyTqK7haeuWNY5Nj"
     },
     "writes.a named client's access taken away": {
       "factors": {
@@ -2280,7 +2360,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "KrbeU1ZZiUKUfQuw"
     },
     "writes.what stdout says of the named clients": {
       "factors": {
@@ -2307,7 +2388,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "xa0FHeGpW7kcHvDp"
     },
     "writes.the client check": {
       "factors": {
@@ -2334,7 +2416,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "1qDyC55Hqw6sfsXh"
     },
     "writes.clients registered by address, with --adopt": {
       "factors": {
@@ -2361,7 +2444,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "SITSiZTNi0YQ3ETY"
     },
     "arguments-and-options.add-script-key": {
       "factors": {
@@ -2388,7 +2472,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "O6AGvcGDNgTOsYw_"
     },
     "arguments-and-options.--write": {
       "factors": {
@@ -2415,7 +2500,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "nXpHReiu95_GAhiM"
     },
     "arguments-and-options.--person-tenant <id>": {
       "factors": {
@@ -2442,7 +2528,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "suvAg9UplnKVy87i"
     },
     "arguments-and-options.--replace": {
       "factors": {
@@ -2469,7 +2556,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "v8-uCbOSxgoUVvrl"
     },
     "arguments-and-options.--remove-return-address <address>": {
       "factors": {
@@ -2496,7 +2584,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "OzJtTb62y0CgUa-4"
     },
     "environment.DISCORD_SIGN_IN_CLIENT_SECRET": {
       "factors": {
@@ -2523,7 +2612,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "9lac4v3SgAFvHZuW"
     },
     "reads.service.sign-in-ways": {
       "factors": {
@@ -2550,7 +2640,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "BOOdAYF8RyjNO01y"
     },
     "reads.service.script-keys": {
       "factors": {
@@ -2577,7 +2668,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "Om-gv9LSwbq-7Nmu"
     },
     "reads.auth0.chat-return-addresses": {
       "factors": {
@@ -2604,7 +2696,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "4Qav3zvHWVztcAf2"
     },
     "reads.auth0.mail": {
       "factors": {
@@ -2631,7 +2724,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "1soY0Ds1dQwKOewN"
     },
     "reads.membership-action.user-id": {
       "factors": {
@@ -2658,7 +2752,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "aKplCBpjKqFjYmgw"
     },
     "reads.the runtime's SQL": {
       "factors": {
@@ -2685,7 +2780,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "SjcyD-fKLcHFqKD2"
     },
     "reads.contracts.auth0-membership-action.cli": {
       "factors": {
@@ -2712,7 +2808,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "-YKqM56Ro-UwV7As"
     },
     "reads.the tenant's mail provider": {
       "factors": {
@@ -2739,7 +2836,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "lf8J0F4fWp2mbFpx"
     },
     "reads.what protects passwords": {
       "factors": {
@@ -2766,7 +2864,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "vvX1ZJkX4IXo6EcR"
     },
     "reads.the keys the service takes": {
       "factors": {
@@ -2793,7 +2892,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "rk93LKhRC-hOO3Zq"
     },
     "writes.Auth0: the chat and script app": {
       "factors": {
@@ -2820,7 +2920,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "jlWxVHwvzq4DO_oK"
     },
     "writes.Auth0: the admin pages' app": {
       "factors": {
@@ -2874,7 +2975,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "sLt9rm_jmjL-hqhb"
     },
     "writes.Auth0: the ways of signing in": {
       "factors": {
@@ -2901,7 +3003,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "1NrJfx46TkvI9sP5"
     },
     "writes.Auth0: Discord sign-in": {
       "factors": {
@@ -2928,7 +3031,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "LH0cX9xuDjGbz1Sx"
     },
     "writes.Auth0: password sign-in": {
       "factors": {
@@ -2955,7 +3059,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "N-PQOd91a7KrY7bX"
     },
     "writes.Auth0: the membership Action": {
       "factors": {
@@ -2982,7 +3087,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "YxTfsUjh3oj1_ovN"
     },
     "writes.the Action's key": {
       "factors": {
@@ -3009,61 +3115,62 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "ggMrGkeggKiQC5XQ"
     },
     "writes.the move from an earlier version": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-27",
-          "why": "Security decided the order of stub, apps and entry; that a further way of signing in is turned on right after the entry was added since, for a finding"
+          "why": "Security decides alone and decided this item; the recorded decision now includes the later turning on of sign-in ways"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The added order follows from the ways item: a way is offered only once an entry records it, so it can't go on before the entry"
+          "why": "The order and what a stopped run does are stated and agree with the decision"
         },
         "impact": {
           "value": "medium",
-          "why": "One move per service; a wrong order ends runs with code 5 until it is fixed and leaves the data"
+          "why": "One move per service; a failed step lets nobody in and keeps the data"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; security decided the item, and the added sentence goes to it with the finding it answers"
+          "why": "Security decided the whole item and decides alone"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.Neon: the runtime's tables": {
       "factors": {
         "decided": {
-          "value": "partly",
+          "value": "yes",
           "origin": "specialist",
           "specialist": "security",
           "date": "2026-12-27",
-          "why": "Security approved the schemas and rights; moving the key table back when a run ends early, and what fails meanwhile, go beyond the recorded decision"
+          "why": "Security decides alone and decided this item; only the order of two sentences has changed since"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The host contract says a table is never left in both places, and moving it back keeps the revision before working"
+          "why": "Agrees with the host contract and the decision"
         },
         "impact": {
           "value": "medium",
-          "why": "Until the new revision serves, calls with an idempotency key fail; a table left in the wrong place is caught with code 5"
+          "why": "A table left in the wrong place ends the run; keyed calls fail only until the new revision serves"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
+          "why": "Security decided the whole item and decides alone"
         }
       },
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 1
     },
     "writes.Neon: records every tenant reads": {
       "factors": {
@@ -3071,20 +3178,20 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security approved it on 2026-12-27, and the item only applies the description's sharedTables and reads the rights back"
+          "date": "2026-12-28",
+          "why": "Security decides alone and decided this item as it now reads"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Matches the host contract; condition U8 has one sentence on a table nobody may change that reads differently, which the report names"
+          "why": "Matches the host contract's shared table description"
         },
         "impact": {
           "value": "medium",
-          "why": "A wrong right shows at read-back or as a refused write, and select only is the safe side"
+          "why": "A wrong right could open a shared table to writes it should refuse"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
+          "why": "Security decided the whole item and decides alone"
         }
       },
       "specialist": null,
@@ -3117,7 +3224,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "m_HcBLPzEyn4JLCS"
     },
     "writes.SQL that people write": {
       "factors": {
@@ -3144,7 +3252,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 1,
+      "of": "19qV0RI405qh2xlj"
     },
     "arguments-and-options.--role <role>": {
       "factors": {
@@ -3169,7 +3278,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "1Du5fRDg07SXGb6y"
     },
     "arguments-and-options.--last-day <day>": {
       "factors": {
@@ -3194,7 +3304,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "v9dfnRr3fuowaQiU"
     },
     "reads.service.shown-name": {
       "factors": {
@@ -3219,7 +3330,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "7gKNz5B8aSfJyThe"
     },
     "reads.auth0.discord-client-id": {
       "factors": {
@@ -3244,7 +3356,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "pIirNoYBPU6R3tlN"
     },
     "reads.auth0.sign-in-page": {
       "factors": {
@@ -3269,7 +3382,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "GycHTOO76RFB65XV"
     },
     "reads.how full the database is": {
       "factors": {
@@ -3319,7 +3433,8 @@
       "specialist": null,
       "level": "skip",
       "route": "reviewer",
-      "step": 4
+      "step": 4,
+      "of": "-O1i8xdBb_IP7gMA"
     }
   }
 }

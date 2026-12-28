@@ -654,13 +654,14 @@ writes.what stdout says of the named clients:
 "writes.Neon: the service's login":
   origin: specialist
   specialist: security
-  decision: "approved: rights on shared tables follow the description"
-  why: it is U8
+  decision: "changed: rights on shared tables are as Records every tenant
+    reads says, USAGE and never CREATE on the schemas, and nothing on a
+    table without tenant_id whose inheritance child has one"
+  why: reading such a parent shows the rows of every tenant in the child
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-action/cli.md
-    - spec/conventions/security-conditions.md
-  date: 2026-12-27
+    - spec/contracts/service-surfaces-host/api.d.ts
+  date: 2026-12-28
 "writes.Neon: the service's migrations":
   origin: specialist
   specialist: security
@@ -884,8 +885,9 @@ exit-codes.3:
 exit-codes.4:
   origin: own
   added: >-
-    that a database taking too few connections counts here, and a shared
-    table that isn't there after the migrations
+    that a database taking too few connections counts here, and so does
+    a named schema that isn't there, or a shared table that isn't there
+    or isn't as it has to be, after the migrations
 exit-codes.5:
   origin: specialist
   specialist: security
@@ -1796,13 +1798,16 @@ writes.the move from an earlier version:
 "writes.Neon: records every tenant reads":
   origin: specialist
   specialist: security
-  decision: approved
-  why: it is U8
+  decision: "changed: found as the service finds it, granted only on an
+    ordinary table with forced row-level security and no inheritance,
+    all checked before any right changes, and what the login can really
+    do is read back"
+  why: a right on the wrong table would open data the service never meant
+    to share
   checked:
     - spec/cli.md
-    - spec/contracts/auth0-membership-action/cli.md
-    - spec/conventions/security-conditions.md
-  date: 2026-12-27
+    - spec/contracts/service-surfaces-host/api.d.ts
+  date: 2026-12-28
 "writes.Google Cloud: the script keys":
   origin: specialist
   specialist: security
@@ -1829,7 +1834,8 @@ finding:moving-service-way-on-before-its-entry:
   origin: specialist
   specialist: security
   of: HvbhJ9N8jeKgDC1m
-  decision: a way of signing in besides Google is turned on right after the entry, a password only once its checks have passed
+  decision: a way of signing in besides Google is turned on right after
+    the entry, a password only once its checks have passed
   why: the gap fails closed
   checked:
     - spec/cli.md
