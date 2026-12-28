@@ -91,6 +91,30 @@ test('Ctrl+C, the end of the input or a stop from outside ends a question, and n
   assert.equal(await nobody.ask('Well? '), '');
 });
 
+test('a question that no longer matters ends without an answer, and stops nothing', async () => {
+  const k = keyboard();
+  const arrived = new AbortController();
+  const picked = k.choose('Waiting?', CHOICES, arrived.signal);
+  await k.until('Waiting?');
+  arrived.abort();
+  assert.equal(await picked, undefined);
+  assert.ok(!k.stop.signal.aborted);
+  assert.equal(await k.choose('Late?', CHOICES, arrived.signal), undefined);
+  assert.ok(!k.shown().includes('Late?'));
+  const next = k.choose('Next?', CHOICES);
+  await k.until('Next?');
+  k.input.write('2');
+  k.input.write('\r');
+  assert.equal(await next, 'yes');
+
+  // Ctrl+C there still stops the command.
+  const again = k.choose('Again?', CHOICES, new AbortController().signal);
+  await k.until('Again?');
+  k.input.write('\u0003');
+  assert.equal(await again, undefined);
+  assert.ok(k.stop.signal.aborted);
+});
+
 test('a browser is started with its own flag for a private window, and without the credentials', () => {
   const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
   const command = `"${chrome}" --single-argument %1`;

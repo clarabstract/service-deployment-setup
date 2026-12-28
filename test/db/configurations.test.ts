@@ -19,7 +19,6 @@ const own = path.join(TOOLS, 'bin', process.platform === 'win32' ? 'tofu.exe' : 
 const program = existsSync(own) ? own : 'tofu';
 const missing = spawnSync(program, ['version'], { windowsHide: true }).status === 0 ? false : 'OpenTofu is not in .data/tofu/bin or on the PATH';
 const WRAPPER = fileURLToPath(new URL('../support/tofu-without-vendors.mjs', import.meta.url));
-const SCRIPT_SECRET = 'script-secret-that-no-plan-may-hold';
 
 const makeWorld = worlds('configurations');
 const folder = tempRoot('configurations');
@@ -38,34 +37,32 @@ function make() {
       google: { GOOGLE_OAUTH_ACCESS_TOKEN: 'fake' }, 'cloud-run': { GOOGLE_OAUTH_ACCESS_TOKEN: 'fake' },
     },
   });
-  const extra = (root: RootName) => ({ root, state: path.join(work, `${root}.tfstate`), ...(root === 'auth0' ? { secrets: { script_secret: SCRIPT_SECRET } } : {}) });
+  const extra = (root: RootName) => ({ root, state: path.join(work, `${root}.tfstate`) });
   return { tofu, extra, plans: () => readFileSync(log, 'utf8') };
 }
 
-for (const adminUi of [false, true]) test(`OpenTofu plans every configuration for a first run, ${adminUi ? 'with' : 'without'} the admin UI, and no plan holds the script's secret`, { skip: missing }, async () => {
-  const w = await makeWorld();
-  if (adminUi) w.describe(ADMIN_ON);
+for (const isMembership of [false, true]) test(`OpenTofu plans every configuration for a first run, ${isMembership ? 'of the membership service' : 'of another service'}`, { skip: missing }, async () => {
+  const w = await makeWorld(isMembership ? 'empty' : undefined);
+  if (isMembership) {
+    w.describe(ADMIN_ON);
+    w.configure({ isMembershipService: true });
+  }
   assert.equal((await w.apply()).code, 0);
   const { tofu, extra, plans } = make();
   await tofu.check();
   const made: Partial<Record<RootName, Change[]>> = {};
   // One after another: OpenTofu's provider cache can't be filled by two at once.
-  const first = w.tofu.runs.find((r) => r.root === 'auth0')!;
-  assert.equal(first.variables['admin_told'], false);
-  // As in the run that also tells the stub of the app.
-  for (const { root, variables } of [w.tofu.runs.findLast((r) => r.root === 'auth0')!, ...w.tofu.runs]) made[root] ??= await tofu.apply({ ...extra(root), variables });
+  for (const { root, variables } of w.tofu.runs) made[root] ??= await tofu.apply({ ...extra(root), variables });
   assert.deepEqual(Object.keys(made).sort(), ['auth0', 'cloud-run', 'google', 'neon']);
   for (const changes of Object.values(made)) assert.ok(changes.every((change) => change.action === 'made'));
   const count = (root: RootName, type: string): number => made[root]!.filter((change) => change.address.startsWith(`${type}.`)).length;
   assert.equal(made['cloud-run']!.length, 1);
   assert.equal(made.neon!.length, 1);
-  assert.equal(count('auth0', 'auth0_client'), adminUi ? 3 : 2);
-  assert.equal(count('auth0', 'auth0_client_grant'), adminUi ? 3 : 2);
-  assert.equal(/"name":"ADMIN_UI_CLIENT_ID"/.test(plans()), adminUi);
-  assert.equal(count('auth0', 'auth0_action'), 2);
-  assert.equal(count('google', 'google_secret_manager_secret'), 3);
-  assert.equal(count('google', 'google_secret_manager_secret_iam_member'), 2);
-  assert.ok(!plans().includes(SCRIPT_SECRET));
+  assert.equal(count('auth0', 'auth0_resource_server'), 1);
+  assert.equal(made.auth0!.length, 3);
+  assert.equal(count('google', 'google_secret_manager_secret'), 1);
+  assert.equal(count('google', 'google_secret_manager_secret_iam_member'), 1);
+  assert.equal(/"client":\[\{"policy":"deny_all"\}\]/.test(plans()), isMembership);
 });
 
 test('OpenTofu accepts what --adopt imports, as far as asking the vendor for it', { skip: missing }, async () => {

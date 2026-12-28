@@ -34,6 +34,9 @@ export class FakeRegistry {
   readonly #googleToken: string;
   /** By `<region>/<repository>`, then by the image's name in it. Artifact Registry's own; made by OpenTofu. */
   readonly repositories = new Map<string, Map<string, Repository>>();
+  /** Each repository's own settings, and who was given a role on it. */
+  readonly settings = new Map<string, Record<string, any>>();
+  readonly roles = new Map<string, Record<string, any>[]>();
   /** Every change, in order. */
   readonly changes: string[] = [];
   hubIsDown = false;
@@ -121,13 +124,28 @@ export class FakeRegistry {
     return manifest === undefined ? new Response('{}', { status: 404 }) : new Response(new Uint8Array(manifest));
   }
 
+  make(key: string, settings: Record<string, any>): Response {
+    this.repositories.set(key, new Map());
+    this.settings.set(key, settings);
+    return Response.json({ name: 'operations/make', done: true });
+  }
+
   /** Artifact Registry's own API, for one repository: its images, and deleting one. */
-  api(method: string, region: string, rest: string, view: string | null): Response {
+  api(method: string, region: string, rest: string, view: string | null, body: Record<string, any> = {}): Response {
     const missing = (): Response => Response.json({ error: { status: 'NOT_FOUND', message: 'not found' } }, { status: 404 });
+    if (rest.endsWith(':getIamPolicy')) return Response.json({ bindings: this.roles.get(`${region}/${rest.slice(0, -':getIamPolicy'.length)}`) });
     const [repository, , image, , digest] = rest.split('/').map(decodeURIComponent) as [string, string?, string?, string?, string?];
     const images = this.repositories.get(`${region}/${repository}`);
     if (images === undefined) return missing();
-    if (rest === repository) return Response.json({ createTime: '2026-01-02T03:04:05Z' });
+    const key = `${region}/${repository}`;
+    if (rest === repository) {
+      if (method === 'PATCH') this.settings.set(key, { ...this.settings.get(key), ...body });
+      if (method === 'DELETE') {
+        this.repositories.delete(key);
+        return Response.json({ name: 'operations/delete', done: true });
+      }
+      return Response.json({ createTime: '2026-01-02T03:04:05Z', format: 'DOCKER', sizeBytes: String(this.bytes(key)), ...this.settings.get(key) });
+    }
     const at = `projects/p/locations/${region}/repositories/${repository}/packages`;
     if (image === undefined) return Response.json({ packages: [...images.keys()].map((name) => ({ name: `${at}/${encodeURIComponent(name)}` })) });
     const stored = images.get(image);

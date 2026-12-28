@@ -448,7 +448,7 @@ test('--adopt takes on, holds back and removes clients there is no record of', a
   w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== id(w, CHAT));
   w.answers = ['yes'];
   const held = ok(await w.apply('--adopt'));
-  assert.match(held.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*--accept-client/);
+  assert.match(held.out, /^Sign-in: [^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*--accept-client/);
   assert.match(held.out, /- MUST BE ACCEPTED[^\n]*\n- name: Chat Client\n- application type: [^\n]+\n- grant types: [^\n]+\n- authentication method: none\n- returns to: https:/);
   assert.equal(grantsOf(w, CHAT).length, 0);
   assert.equal(w.clientRecord(CHAT).description, null);
@@ -510,6 +510,10 @@ test('--adopt says that a loopback client would lose its access while Auth0 skip
   assert.match(all.out, /WARNING: there was no record of the client/);
   assert.equal(grantsOf(w, LOCAL).length, 0);
   assert.match(w.clientRecord(LOCAL).mustBeAccepted, /the setup cut it off while Auth0/);
+  // With no access left to take away, the chat and script app is what the confirmation is needed for.
+  w.configure({ clients: [] });
+  fails(await w.apply('--adopt'), 3, /Turn the confirmation on again/);
+  w.auth0.settings[CONFIRM] = false;
   // It isn't named any more, so it goes, and with it what was turned on for it.
   w.configure({ clients: [] });
   w.answers = ['yes'];
@@ -539,20 +543,22 @@ test('a client’s own grant that was changed or is gone is made afresh, and one
     ok(await w.confirmClient(CHAT));
     assert.equal(w.clientRecord(CHAT).state, 'proven');
   };
-  for (const [change, said] of [
-    [(grant: Record<string, any>) => void (grant['allow_all_scopes'] = true), /had a grant here for people, with every scope of the API/],
+  for (const [change, said, hadAdmin] of [
+    [(grant: Record<string, any>) => void (grant['allow_all_scopes'] = true), /had a grant here for people, with every scope of the API/, true],
+    [(grant: Record<string, any>) => void grant['scope'].push('wish-service:admin'), /had a grant here for people/, true],
     [(grant: Record<string, any>) => void (grant['scope'] = ['x:read']), /had a grant here for people, with x:read, and not one/],
     [(grant: Record<string, any>) => void (w.auth0.grants = w.auth0.grants.filter((g) => g !== grant)), /had no grant here/],
   ] as const) {
     await prove();
     change(grantsOf(w, CHAT)[0]!);
-    const result = ok(await w.apply());
+    const result = hadAdmin ? fails(await w.apply(), 5, /had a grant here with the admin scope\. It was put right/) : ok(await w.apply());
     assert.match(result.out, said);
     assert.match(result.out, /everyone has to agree to the client again, and confirm-client is needed again/);
     const [grant, ...more] = grantsOf(w, CHAT);
     assert.deepEqual([more.length, grant!['allow_all_scopes'], grant!['scope'].length], [0, undefined, 2]);
     assert.equal(w.auth0.agreements.length, 0);
     assert.equal(w.clientRecord(CHAT).state, 'unproven');
+    ok(await w.apply());
   }
   w.auth0.register(LOCAL);
   w.auth0.grants.push({ id: 'g-local', client_id: id(w, LOCAL), audience: w.audience(), subject_type: 'user', scope: [] });
@@ -621,7 +627,7 @@ test('a client that fails its check loses its access until it is accepted', asyn
     fails(await w.confirmClient(address), 2, /--accept-client/);
     // Not even one whose description can't be read, or that is gone, stops a run now.
     w.auth0.documents.delete(address);
-    assert.match(ok(await w.apply()).out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED/);
+    assert.match(ok(await w.apply()).out, /^Sign-in: [^\n]*\nThe client \S+ MUST BE ACCEPTED/);
     assert.equal(grantsOf(w, address).length, 1);
     w.configure();
     assert.match(ok(await w.apply()).out, /is forgotten with its record/);
@@ -683,7 +689,8 @@ test('the check from outside ends with what each caller got', async () => {
   assert.equal(callers.length, 10);
   const line = (who: string): string => callers.find((text) => text.startsWith(`- ${who}:`)) ?? assert.fail(who);
   for (const who of ['the owner', 'another Google account']) assert.match(line(who), /not tried yet/);
-  for (const who of ['the script', 'one who registers a client', 'another app in the Auth0 tenant']) assert.match(line(who), /Tried in this run/);
+  assert.match(line('a token in the name of a script key that another key signed'), /takes no script key/);
+  for (const who of ['one who registers a client', 'another app in the Auth0 tenant']) assert.match(line(who), /Tried in this run/);
   for (const who of [
     'a stranger who signs up', 'one who uses a social account', "one whose account gives the owner's email address", "one whose client shows a description the owner didn't name",
     "a password account made with the owner's email address",
@@ -710,7 +717,7 @@ test('an unknown Rule, Hook or Action closes the service in step 3, whatever els
     put();
     w.auth0.writes.length = 0;
     const runs = w.tofu.runs.length;
-    fails(await w.apply('--remake', 'script'), 5, shown, /may still be in Auth0/, /--remake or --accept-client again/);
+    fails(await w.apply('--remake', 'database'), 5, shown, /may still be in Auth0/, /--remake or --accept-client again/);
     assert.notEqual(w.service()!.ingress, OPEN);
     assert.deepEqual(w.auth0.writes, []);
     assert.equal(w.tofu.runs.length, runs);
@@ -755,7 +762,7 @@ test('a client that failed its check stays out when only its record is lost', as
   const forget = (): void => rmSync(`${w.stateDir}/clients.json`);
   forget();
   for (let run = 0; run < 2; run++) {
-    assert.match(ok(await w.apply()).out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*whose record was lost/);
+    assert.match(ok(await w.apply()).out, /^Sign-in: [^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*whose record was lost/);
     assert.equal(grantsOf(w, CHAT).length, 0);
     assert.match(w.clientRecord(CHAT).mustBeAccepted, /there is no record of it/);
   }
@@ -902,14 +909,16 @@ test('a loopback client without a record is cut off while the confirmation is of
     w.auth0.agree(id(w, LOCAL), OWNER, w.audience());
     if (settingIsOff) w.auth0.settings[SUPPORTED] = false;
     const result = fails(await w.apply(), 5, /is set not to ask people to confirm/, /WARNING: there was no record of the client/);
-    assert.match(result.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*may have been lost, and the setup cut it off while/);
+    assert.match(result.out, /^Sign-in: [^\n]*\nThe client \S+ MUST BE ACCEPTED[^\n]*may have been lost, and the setup cut it off while/);
     assert.match(result.out, /WARNING: there was no record of the client/);
     assert.deepEqual([grantsOf(w, LOCAL).length, w.auth0.agreements.length], [0, 0]);
     assert.match(w.clientRecord(LOCAL).mustBeAccepted, /the setup cut it off while Auth0/);
     assert.equal(w.auth0.settings[SUPPORTED], !settingIsOff);
     for (const confirmationIsOff of [true, false]) {
       w.auth0.settings[CONFIRM] = confirmationIsOff;
-      assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED[^\n]*the setup cut it off while/);
+      // With no access left to lose, the confirmation alone refuses the run.
+      if (confirmationIsOff) fails(await w.apply(), 3, /Turn the confirmation on again/);
+      else assert.match(ok(await w.apply()).out, /MUST BE ACCEPTED[^\n]*the setup cut it off while/);
       assert.equal(grantsOf(w, LOCAL).length, 0);
     }
     w.auth0.settings[CONFIRM] = true;
@@ -1072,7 +1081,7 @@ for (const isStillNamed of [true, false]) {
     w.auth0.settings[CONFIRM] = true;
     w.auth0.faults.clientGrantsStay = true;
     const stopped = fails(await w.apply(), 5, /couldn't be taken away/);
-    assert.match(stopped.out, /^Membership stub[^\n]*\nThe client \S+ MUST BE ACCEPTED/);
+    assert.match(stopped.out, /^Sign-in: [^\n]*\nThe client \S+ MUST BE ACCEPTED/);
     assert.notEqual(w.service()!.ingress, OPEN);
     if (isStillNamed) {
       // Held back by now, and still not passed over while its grant is there.
@@ -1080,6 +1089,10 @@ for (const isStillNamed of [true, false]) {
       assert.notEqual(w.service()!.ingress, OPEN);
     } else w.configure({ clients: [] });
     w.auth0.faults.clientGrantsStay = false;
+    // The access goes first, though the run fails over the confirmation.
+    fails(await w.apply(), 5, /is set not to ask people to confirm/);
+    assert.equal(grantsOf(w, LOCAL).length, 0);
+    w.auth0.settings[CONFIRM] = false;
     ok(await w.apply());
     assert.equal(w.service()!.ingress, OPEN);
     assert.equal(w.auth0.grants.some((g) => g['audience'] === w.audience() && g['client_id'] === w.auth0.named(LOCAL)?.['client_id']), false);

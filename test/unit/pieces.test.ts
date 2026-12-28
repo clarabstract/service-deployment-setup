@@ -6,7 +6,8 @@ import { parse } from 'yaml';
 import { parseCommand } from '../../src/cli.ts';
 import { databaseUrl, parseDatabaseUrl } from '../../src/database/connection.ts';
 import { Api, VendorError } from '../../src/http.ts';
-import { parseImage } from '../../src/image.ts';
+import { parseConfig } from '../../src/config.ts';
+import { checkOwnImage, parseImage } from '../../src/image.ts';
 import { init, starterConfig } from '../../src/init.ts';
 import { namesFor } from '../../src/names.ts';
 import { newPassword } from '../../src/apply/passwords.ts';
@@ -15,46 +16,73 @@ import { checkDescription, describeService } from '../../src/service-code/descri
 import { StateDir, type SignInSubject } from '../../src/state-dir.ts';
 import { MANAGEMENT_SCOPES } from '../../src/vendors/auth0.ts';
 import { isWireId } from '../../src/wire-id.ts';
-import { membershipProblems } from '../../src/auth0/token-claims.ts';
+import { memberIn } from '../../src/auth0/token-claims.ts';
 import { ADMIN_ON, DESCRIPTION, makeService } from '../support/fixture-service.ts';
 
 const root = mkdtempSync(path.join(process.env['LOCALAPPDATA'] === undefined ? '/tmp' : path.join(process.env['LOCALAPPDATA'], 'Temp'), 'setup-unit-'));
 after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
 test('arguments', () => {
-  const command = parseCommand(['apply', 'c.yaml', '--image', 'x', '--remake', 'database', '--remake', 'script', '--adopt']);
-  assert.deepEqual(command, { name: 'apply', config: 'c.yaml', image: 'x', newApi: false, adopt: true, remake: new Set(['database', 'script']), acceptClients: new Set() });
-  assert.deepEqual(parseCommand(['apply', 'c']), { name: 'apply', config: 'c', image: undefined, newApi: false, adopt: false, remake: new Set(), acceptClients: new Set() });
+  const command = parseCommand(['apply', 'c.yaml', '--image', 'x', '--remake', 'database', '--remake', 'signing-key', '--adopt', '--check-other-api', '--remove-return-address', 'https://a.example/cb']);
+  assert.deepEqual(command, { name: 'apply', config: 'c.yaml', image: 'x', newApi: false, adopt: true, remake: new Set(['database', 'signing-key']), acceptClients: new Set(), checkOtherApi: true, removeReturnAddresses: new Set(['https://a.example/cb']) });
+  assert.deepEqual(parseCommand(['apply', 'c']), { name: 'apply', config: 'c', image: undefined, newApi: false, adopt: false, remake: new Set(), acceptClients: new Set(), checkOtherApi: false, removeReturnAddresses: new Set() });
   const accepting = parseCommand(['apply', 'c', '--adopt', '--accept-client', 'https://a.example/c', '--accept-client', 'https://b.example/c']);
   assert.deepEqual(accepting.name === 'apply' && [...accepting.acceptClients], ['https://a.example/c', 'https://b.example/c']);
   assert.deepEqual(parseCommand(['confirm-client', 'c', 'https://a.example/c']), { name: 'confirm-client', config: 'c', address: 'https://a.example/c' });
+  const tenant = '01jdq8m2k4t9v6x3c5b7n0p2r4';
+  assert.deepEqual(parseCommand(['add-script-key', 'c', '--role', 'SCRIPT', '--role', 'CHAT', '--write', '--person-tenant', tenant, '--last-day', '2027-02-28']), {
+    name: 'add-script-key', config: 'c', replace: false, roles: ['SCRIPT', 'CHAT'], write: true, personTenant: tenant, lastDay: '2027-02-28',
+  });
   for (const args of [
+    ['add-script-key', 'c'], ['add-script-key', 'c', '--role', 'A', '--role', 'A'], ['add-script-key', 'c', '--replace', '--role', 'A'], ['add-script-key', 'c', '--replace', '--write'],
+    ['add-script-key', 'c', '--role', 'A', '--person-tenant', 'x'], ['add-script-key', 'c', '--role', 'A', '--last-day', '2027-02-30'], ['add-script-key', 'c', '--role', 'A', '--adopt'],
+    ['apply', 'c', '--role', 'A'], ['confirm-sign-in', 'c', '--write'], ['apply', 'c', '--remake', 'script'], ['apply', 'c', '--remove-return-address', 'a', '--remove-return-address', 'a'],
     [], ['deploy', 'c'], ['apply'], ['apply', '--image', 'x'], ['apply', 'c', 'd', '--image', 'x'], ['init', 'c', '--adopt'], ['apply', 'c', '--image', 'x', '--image', 'y'],
-    ['apply', 'c', '--image', 'x', '--remake', 'neon'], ['apply', 'c', '--image', 'x', '--remake', 'script', '--remake', 'script'], ['apply', 'c', '--image', 'x', '--force'],
+    ['apply', 'c', '--image', 'x', '--remake', 'neon'], ['apply', 'c', '--image', 'x', '--remake', 'database', '--remake', 'database'], ['apply', 'c', '--image', 'x', '--force'],
     ['apply', 'c', '--accept-client', 'a', '--accept-client', 'a'], ['confirm-client', 'c'], ['confirm-client', 'c', 'a', 'b'], ['confirm-client', 'c', 'a', '--adopt'], ['confirm-sign-in', 'c', 'a'],
   ]) {
     assert.throws(() => parseCommand(args), { code: 2 }, args.join(' '));
   }
 });
 
-test('init writes every key, three new IDs and the scopes, and never over a file', () => {
+test('init writes every key, new IDs and the scopes, and never over a file', () => {
   const file = path.join(root, 'c.yaml');
   init(file);
-  const config = parse(readFileSync(file, 'utf8'));
-  assert.ok([config.owner['user-id'], config.owner['household-id'], config.script['user-id']].every(isWireId));
-  assert.equal(new Set([config.owner['user-id'], config.owner['household-id'], config.script['user-id']]).size, 3);
+  const text = readFileSync(file, 'utf8');
+  const config = parse(text);
+  assert.equal(config.owner, undefined);
+  assert.equal(config.service['is-membership-service'], false);
+  assert.ok(!text.includes('spend-cap'));
   for (const scope of MANAGEMENT_SCOPES) assert.ok(starterConfig().includes(scope));
-  for (const url of config.owner['redirect-urls']) assert.ok(!url.includes('http:'));
   assert.throws(() => init(file), { code: 2 });
+
+  // What is commented out is in place once the # is gone, for either kind of service.
+  const taken = (keys: RegExp) => text.replace(keys, '$1$2').replace(/<number>/g, '123').replace(/<[^>\n]*apps\.googleusercontent\.com>/, '1-a.apps.googleusercontent.com')
+    .replace(/<tenant>/g, 'tenant').replace(/https:\/\/<a picture>/, 'https://a.example/logo.png').replace(/<smtp\.example\.com>/, 'smtp.example.com').replace(/<sign-in@example\.com>/, 'a@example.com')
+    .replace(/<project ID>/, 'my-project').replace(/<organisation ID>/, 'org-1');
+  const membership = parseConfig(
+    taken(/^( *)# ((?:owner|membership-action|mail|sign-in-page):$|(?:google-account-id|user-id|household-id|  host|  from-address|  real-message-arrived|  name|  logo-address|  main-colour|  background-colour): .*)/gm)
+      .replace('is-membership-service: false', 'is-membership-service: true').replace(/^ *sign-in-ways: .*$/m, ''), root);
+  const ids = [membership.owner.userId, membership.owner.householdId, membership.membershipAction.userId];
+  assert.ok(ids.every(isWireId));
+  assert.equal(new Set(ids).size, 3);
+  assert.equal(membership.auth0.mail?.host, 'smtp.example.com');
+  assert.equal(membership.auth0.signInPage.mainColour, '#334455');
+  const other = parseConfig(taken(/^( *)# ((?:name|custom-domain|shown-name|discord-client-id): .*)/gm), root);
+  assert.deepEqual([other.service.name, other.service.shownName, other.auth0.discordClientId], ['my-service', 'My service', '123']);
 });
 
 test('images by digest from the places Cloud Run can take them', () => {
-  const google = { project: 'my-project', region: 'us-west1', spendCap: 1 } as const;
+  const google = { project: 'my-project', region: 'us-west1' } as const;
   const digest = `@sha256:${'a'.repeat(64)}`;
-  for (const name of ['docker.io/library/x', 'us-west1-docker.pkg.dev/my-project/repo/x']) assert.equal(parseImage(name + digest, google).ref, name + digest);
+  for (const name of ['docker.io/library/x', 'us-west1-docker.pkg.dev/my-project/repo/x', 'us-docker.pkg.dev/my-project/service-images/x']) assert.equal(parseImage(name + digest, google).ref, name + digest);
   for (const ref of ['ghcr.io/a/b:latest', `x${digest}`, `quay.io/a/b${digest}`, `us-east1-docker.pkg.dev/my-project/repo/x${digest}`, `us-west1-docker.pkg.dev/other/repo/x${digest}`]) {
     assert.throws(() => parseImage(ref, google), { code: 2 }, ref);
   }
+  const shared = `us-docker.pkg.dev/my-project/service-images/`;
+  checkOwnImage({ ref: `${shared}wish${digest}` }, 'my-project', 'wish');
+  checkOwnImage({ ref: `us-west1-docker.pkg.dev/my-project/repo/x${digest}` }, 'my-project', 'wish');
+  for (const other of ['wish-two', 'wish/x', 'other']) assert.throws(() => checkOwnImage({ ref: `${shared}${other}${digest}` }, 'my-project', 'wish'), { code: 2 }, other);
 });
 
 test('text for the owner loses every secret, as it is or encoded', () => {
@@ -99,15 +127,15 @@ test('the state folder', () => {
   assert.equal(existsSync(lock), false);
 
   const subject: SignInSubject = {
-    googleAccountId: 'a', ownerUserId: 'b', householdId: 'c', ownerClientId: 'd', adminClientId: null, roles: 'h', namespace: 'e', audience: 'f', stubHash: 'g',
+    ownerAuth0UserId: 'a', chatClientId: 'd', adminClientId: null, adminUi: false, roles: 'h', adminScope: 'i', namespace: 'e', audience: 'f', actionHash: 'g',
   };
   assert.equal(state.isProvenFor(subject), false);
-  state.writeSignIn({ date: '2026-01-02T00:00:00.000Z', passedFor: subject });
+  state.writeSignIn({ date: '2026-01-02T00:00:00.000Z', passedFor: subject, member: null });
   assert.equal(state.isProvenFor(subject), true);
   for (const key of Object.keys(subject)) assert.equal(state.isProvenFor({ ...subject, [key]: 'other' }), false, key);
   state.writeFailedSignIn({ date: '2026-01-03T00:00:00.000Z', found: 'x', serviceWasOpen: true });
   assert.equal(state.isProvenFor(subject), false);
-  state.writeSignIn({ date: '2026-01-04T00:00:00.000Z', passedFor: subject });
+  state.writeSignIn({ date: '2026-01-04T00:00:00.000Z', passedFor: subject, member: null });
   assert.equal(state.standingFailure(), undefined);
 });
 
@@ -129,37 +157,48 @@ test('a vendor’s busy answers are tried again, and a change is never sent twic
 });
 
 test('a description is held to the contract', () => {
-  assert.equal(checkDescription(DESCRIPTION).adminUi, false);
-  const on = checkDescription({ ...DESCRIPTION, ...ADMIN_ON });
+  const check = (value: unknown, setsFixedCallers = false) => checkDescription(value, { setsFixedCallers });
+  assert.equal(check(DESCRIPTION).adminUi, false);
+  const on = check({ ...DESCRIPTION, ...ADMIN_ON });
   assert.deepEqual([on.adminUi, on.variables.signInApp, on.roles], [true, 'SIGN_IN_APP', ['CHAT', 'SCRIPT', 'ADMIN']]);
   const without = (setting: string) => DESCRIPTION.settings.filter((s) => s.setting !== setting);
   for (const change of [
-    { audiencePath: '/' }, { schemas: ['service_deployment_setup'] }, { schemas: [] }, { roles: [{ name: 'CHAT' }] }, { scopes: { read: 'a', write: 'a' } },
+    { audiencePath: '/' }, { schemas: ['service_deployment_setup'] }, { schemas: [] }, { roles: [{ name: 'SCRIPT' }] }, { scopes: { read: 'a', write: 'b' } }, { scopes: { read: 'a', write: 'b', admin: 'a' } }, { scopes: { read: 'a b', write: 'b', admin: 'c' } },
+    { schemas: ['app', 'service_runtime'] }, { schemas: ['record_history'] }, { runtimeSchema: 'app' }, { runtimeSchema: undefined }, { maxDatabaseConnections: 0 }, { maxDatabaseConnections: '5' },
+    { sharedTables: undefined }, { sharedTables: [{ name: 'a', insert: 'everyone', update: ['NOBODY'], delete: [] }] }, { sharedTables: [{ name: 'a', insert: 'anyone', update: [], delete: [] }] },
+    { sharedTables: [{ name: 'a', insert: [], update: [], delete: [] }, { name: 'a', insert: [], update: [], delete: [] }] }, { settings: [...DESCRIPTION.settings, { setting: 'directDatabaseUrl', variable: 'D', required: true }] },
     { settings: without('trustedIssuers') }, { settings: [...DESCRIPTION.settings, { setting: 'mail', variable: 'MAIL', required: true }] }, { surfaces: undefined },
     { adminUi: undefined }, { adminUi: { signInReturnPath: '/other/' }, settings: ADMIN_ON.settings }, { adminUi: ADMIN_ON.adminUi }, { settings: ADMIN_ON.settings },
     { roles: [...DESCRIPTION.roles, { name: 'NOT A NAME' }] }, { roles: [...DESCRIPTION.roles, { name: 'CHAT' }] },
     { settings: DESCRIPTION.settings.map((s) => (s.setting === 'publicAddress' ? { ...s, variable: 'K_SERVICE' } : s)) },
   ]) {
-    assert.throws(() => checkDescription({ ...DESCRIPTION, ...change }), { code: 2 }, JSON.stringify(change));
+    assert.throws(() => check({ ...DESCRIPTION, ...change }), { code: 2 }, JSON.stringify(change));
   }
+});
+
+test('the variable for fixed callers is needed only when the run gives the service one', () => {
+  const settings = DESCRIPTION.settings.filter((s) => s.setting !== 'fixedCallerIssuers');
+  assert.equal(checkDescription({ ...DESCRIPTION, settings }, { setsFixedCallers: false }).variables.fixedCallerIssuers, undefined);
+  assert.throws(() => checkDescription({ ...DESCRIPTION, settings }, { setsFixedCallers: true }), { code: 2, message: /fixedCallerIssuers/ });
+  assert.equal(checkDescription(DESCRIPTION, { setsFixedCallers: true }).variables.fixedCallerIssuers, 'FIXED_CALLERS');
 });
 
 test('a service is described in a process that sees no credential', async () => {
   const folder = path.join(root, 'service');
   makeService(folder, path.join(root, 'keys.json'));
   const environment = { ...process.env, AUTH0_CLIENT_SECRET: 'x', GOOGLE_OAUTH_ACCESS_TOKEN: 'y', NEON_API_KEY: 'z', TF_LOG: 'TRACE' };
-  assert.equal((await describeService(folder, environment)).name, 'wish-service');
+  assert.equal((await describeService(folder, environment, { setsFixedCallers: false })).name, 'wish-service');
   writeFileSync(path.join(folder, 'index.js'), 'export const other = 1;');
-  await assert.rejects(describeService(folder, environment), { code: 2, message: /no export named service/ });
+  await assert.rejects(describeService(folder, environment, { setsFixedCallers: false }), { code: 2, message: /no export named service/ });
 });
 
-test('the claims in the namespace are exactly the stub’s three', () => {
+test('the member a token names is read from the Action’s claims alone', () => {
   const ns = 'https://a.test/';
-  const expected = { userId: 'u', householdId: 'h', role: 'SCRIPT' } as const;
-  const token = (payload: object): string => `x.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.y`;
-  const good = { [`${ns}user_id`]: 'u', [`${ns}tenants`]: { h: ['SCRIPT'] }, [`${ns}default_tenant`]: 'h', sub: 's' };
-  assert.deepEqual(membershipProblems(token(good), ns, expected), []);
-  for (const change of [{ [`${ns}default_tenant`]: undefined }, { [`${ns}tenants`]: { h: ['SCRIPT', 'CHAT'] } }, { [`${ns}admin`]: true }, { [`${ns}user_id`]: 'v' }]) {
-    assert.equal(membershipProblems(token({ ...good, ...change }), ns, expected).length, 1, JSON.stringify(change));
-  }
+  const good = { [`${ns}user_id`]: 'u', [`${ns}tenants`]: { h: ['CHAT', 'ADMIN'], other: ['CHAT'] }, [`${ns}default_tenant`]: 'h', [`${ns}tenant_names`]: { h: 'Home' }, sub: 's' };
+  assert.deepEqual(memberIn(good, ns), { userId: 'u', tenantId: 'h', roles: ['CHAT', 'ADMIN'] });
+  for (const change of [
+    { [`${ns}admin`]: true }, { [`${ns}user_id`]: 7 }, { [`${ns}default_tenant`]: 'constructor' }, { [`${ns}tenants`]: ['h'] }, { [`${ns}tenants`]: { h: 'CHAT' } },
+  ]) assert.ok(Array.isArray(memberIn({ ...good, ...change }, ns)), JSON.stringify(change));
+  const { [`${ns}user_id`]: _, ...without } = good;
+  assert.deepEqual(memberIn(without, ns), ['the claim user_id is missing']);
 });

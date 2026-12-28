@@ -1,6 +1,7 @@
 // The setup's whole outside in memory, but for Postgres, which is real, and
 // the service's own code, which runs in child processes as it does for real.
 import assert from 'node:assert/strict';
+import { createPublicKey, verify } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import postgres from 'postgres';
@@ -10,7 +11,7 @@ import type { DatabaseTarget } from '../../src/database/connection.ts';
 import { OWNER_ROLE } from '../../src/names.ts';
 import type { World } from '../../src/world.ts';
 import { PACKAGE_ROOT, clusterInfo, clusterSql, createTestDatabase, type TestDatabase } from './cluster.ts';
-import { FakeAuth0 } from './fake-auth0.ts';
+import { FakeAuth0, type Person } from './fake-auth0.ts';
 import { FakeGoogle } from './fake-google.ts';
 import { FAKE_BASE, FakeRegistry, IMAGE, OTHER_IMAGE } from './fake-registry.ts';
 import { FakeTofu } from './fake-tofu.ts';
@@ -19,7 +20,8 @@ import { DESCRIPTION, makeService } from './fixture-service.ts';
 export const OWNER = 'google-oauth2|100000000000000000001';
 export const SECOND = 'google-oauth2|200000000000000000002';
 export const GOOGLE_CLIENT = { id: '123-abc.apps.googleusercontent.com', secret: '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789' };
-export const IDS = { user: '01jdq8m2k4t9v6x3c5b7n0p2r4', household: '01jdq8m2k4t9v6x3c5b7n0p2r5', script: '01jdq8m2k4t9v6x3c5b7n0p2r6' };
+export const IDS = { user: '01jdq8m2k4t9v6x3c5b7n0p2r4', household: '01jdq8m2k4t9v6x3c5b7n0p2r5', action: '01jdq8m2k4t9v6x3c5b7n0p2r6' };
+export const DISCORD_CLIENT = { id: '112233445566778899', secret: 'discord-client-secret-0123456789' };
 export { IMAGE, OTHER_IMAGE };
 const NEON_KEY = 'neon-key-0123456789abcdef';
 const OWNER_PASSWORD = 'neon-owner-password-0123456789';
@@ -29,6 +31,7 @@ let count = 0;
 
 class FakeNeon {
   plan = 'free';
+  storedBytes: number | undefined = 50_000_000;
   projects: { id: string; name: string; org: string; region: string; database: string }[] = [];
   restarts = 0;
   readonly #restart: () => Promise<void>;
@@ -43,7 +46,7 @@ class FakeNeon {
     const project = this.projects.find((p) => p.id === parts[1]);
     if (project === undefined) return json(404, { message: 'no project' });
     const rest = parts.slice(2).join('/');
-    if (rest === '') return json(200, { project });
+    if (rest === '') return json(200, { project: { ...project, synthetic_storage_size: this.storedBytes } });
     if (rest === 'branches') return json(200, { branches: [{ id: 'br', default: true }] });
     if (rest === 'branches/br/databases') return json(200, { databases: [{ name: project.database, owner_name: OWNER_ROLE }] });
     if (rest === 'endpoints') return json(200, { endpoints: [{ id: 'ep', branch_id: 'br', type: 'read_write', hosts: { read_write_host: 'ep.neon.test', read_write_pooled_host: 'ep-pooler.neon.test' } }] });
@@ -63,11 +66,29 @@ export interface Result {
   err: string;
 }
 
+interface Change {
+  region?: string;
+  domain?: string;
+  known?: string[];
+  returns?: string[];
+  org?: string;
+  owner?: object;
+  googleClient?: string;
+  otherApps?: string[];
+  clients?: string[];
+  ways?: string[];
+  scriptKeys?: object[];
+  mail?: object;
+  page?: object;
+  mine?: boolean;
+  isMembershipService?: boolean;
+}
+
 export class FakeWorld {
   readonly folder: string;
   readonly name: string;
   readonly auth0: FakeAuth0;
-  readonly google = new FakeGoogle();
+  readonly google: FakeGoogle;
   readonly neon: FakeNeon;
   readonly tofu: FakeTofu;
   readonly database: TestDatabase;
@@ -77,8 +98,16 @@ export class FakeWorld {
   /** Each address opened in the browser, and in which kind of window. */
   opened: string[] = [];
   browserOpens = true;
+  /** What the owner picks while a sign-in is waited for. Without any, they wait for the sign-in itself. */
+  picksWhileWaiting: ('held' | 'not yet')[] = [];
+  /** Runs as a pick is asked for. */
+  onWaiting: (() => Promise<void>) | undefined;
+  input = '';
+  /** Runs as a revision starts, before it can fail. */
+  onRevision: () => void = () => {};
   environment: Record<string, string | undefined>;
   revisionFails = false;
+  base = FAKE_BASE;
   /** How often Cloud Run still fails by itself. */
   internalErrors = 0;
   tofuFails = '';
@@ -96,22 +125,23 @@ export class FakeWorld {
   /** Runs as the database's endpoint restarts. */
   onRestart: () => void = () => {};
 
-  private constructor(folder: string, name: string, database: TestDatabase) {
+  private constructor(folder: string, name: string, database: TestDatabase, tenant?: FakeWorld) {
     this.folder = folder;
     this.name = name;
     this.database = database;
     mkdirSync(folder, { recursive: true });
     const keysFile = path.join(folder, 'keys.json');
-    this.auth0 = new FakeAuth0(keysFile);
+    this.auth0 = tenant?.auth0 ?? new FakeAuth0(keysFile);
+    this.google = tenant?.google ?? new FakeGoogle();
     this.neon = new FakeNeon(() => (this.onRestart(),
       clusterSql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${database.name}'`)));
     this.tofu = new FakeTofu(this);
     this.environment = {
       ...process.env, AUTH0_CLIENT_ID: this.auth0.setup.id, AUTH0_CLIENT_SECRET: this.auth0.setup.secret,
       GOOGLE_OAUTH_ACCESS_TOKEN: this.google.token, NEON_API_KEY: NEON_KEY,
-      GOOGLE_SIGN_IN_CLIENT_SECRET: GOOGLE_CLIENT.secret,
+      GOOGLE_SIGN_IN_CLIENT_SECRET: GOOGLE_CLIENT.secret, DISCORD_SIGN_IN_CLIENT_SECRET: undefined,
     };
-    this.#keysFile = keysFile;
+    this.#keysFile = tenant === undefined ? keysFile : tenant.#keysFile;
     this.describe();
     this.configure();
   }
@@ -122,13 +152,24 @@ export class FakeWorld {
     makeService(path.join(this.folder, 'service'), this.#keysFile, { ...DESCRIPTION, name: this.name, ...more });
   }
 
-  static async make(root: string): Promise<FakeWorld> {
+  /** A service in a tenant where the membership service has been set up, with the owner let in as this one's admin. With `tenant`, in that one's accounts. */
+  static async make(root: string, tenant?: FakeWorld | 'empty'): Promise<FakeWorld> {
     const name = `wish-${process.pid}-${++count}`;
     await clusterSql(`DO $$ BEGIN CREATE ROLE ${OWNER_ROLE} LOGIN PASSWORD '${OWNER_PASSWORD}' CREATEROLE CREATEDB BYPASSRLS;
       EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$`);
     const database = await createTestDatabase('apply');
     await clusterSql(`ALTER DATABASE ${database.name} OWNER TO ${OWNER_ROLE}; GRANT TEMPORARY ON DATABASE ${database.name} TO PUBLIC`);
-    return new FakeWorld(path.join(root, name), name, database);
+    const world = new FakeWorld(path.join(root, name), name, database, tenant === 'empty' ? undefined : tenant);
+    if (tenant === undefined) {
+      world.auth0.installMembership({ auth0UserId: OWNER, userId: IDS.user, tenantId: IDS.household });
+      world.letIn(OWNER);
+    }
+    return world;
+  }
+
+  /** As the owner does in the membership service. */
+  letIn(user: string, person: Partial<Person> = {}): void {
+    this.auth0.people.set(user, { userId: IDS.user, tenantId: IDS.household, role: 'ADMIN', ...person });
   }
 
   async drop(): Promise<void> {
@@ -140,21 +181,26 @@ export class FakeWorld {
     return path.join(this.folder, 'state');
   }
 
-  configure(change: { region?: string; domain?: string; cap?: number; access?: string; known?: string[]; redirects?: string[]; org?: string; household?: string; googleClient?: string; otherApps?: string[]; clients?: string[]; isMembershipService?: boolean } = {}): void {
+  configure(change: Change = {}): void {
+    const isMembership = change.isMembershipService === true;
     writeFileSync(path.join(this.folder, 'config.yaml'), JSON.stringify({
       service: {
-        folder: './service', ...(change.domain === undefined ? {} : { 'custom-domain': change.domain }),
-        ...(change.clients === undefined ? {} : { 'named-clients': change.clients, 'is-membership-service': change.isMembershipService ?? false }),
+        folder: './service', ...(change.domain === undefined ? {} : { 'custom-domain': change.domain }), 'is-membership-service': isMembership,
+        ...(change.clients === undefined ? {} : { 'named-clients': change.clients }), ...(change.ways === undefined ? {} : { 'sign-in-ways': change.ways }),
+        ...(change.scriptKeys === undefined ? {} : { 'script-keys': change.scriptKeys }),
       },
       'state-dir': this.stateDir,
-      google: { project: this.google.project, region: change.region ?? 'us-west1', 'spend-cap': change.cap ?? 1 },
+      google: { project: this.google.project, region: change.region ?? 'us-west1' },
       neon: { organization: change.org ?? 'org-1' },
-      auth0: { domain: this.auth0.domain, 'known-items': change.known ?? [], 'google-client-id': change.googleClient ?? GOOGLE_CLIENT.id, 'other-google-apps': change.otherApps ?? [] },
-      owner: {
-        'google-account-id': OWNER.split('|')[1], 'user-id': IDS.user, 'household-id': change.household ?? IDS.household,
-        'redirect-urls': change.redirects ?? ['https://chat.example.com/callback'],
+      auth0: {
+        domain: this.auth0.domain, 'all-first-party-apps-are-mine': change.mine ?? true, 'known-items': change.known ?? [], 'google-client-id': change.googleClient ?? GOOGLE_CLIENT.id,
+        'other-google-apps': change.otherApps ?? [], 'chat-return-addresses': change.returns ?? (isMembership ? [] : ['https://chat.example.com/callback']),
+        ...(change.ways?.includes('discord') ? { 'discord-client-id': DISCORD_CLIENT.id } : {}),
+        ...(change.mail === undefined ? {} : { mail: change.mail }), ...(change.page === undefined ? {} : { 'sign-in-page': change.page }),
       },
-      script: { 'user-id': IDS.script, access: change.access ?? 'read' },
+      ...(isMembership
+        ? { owner: { 'google-account-id': OWNER.split('|')[1], 'user-id': IDS.user, 'household-id': IDS.household }, 'membership-action': { 'user-id': IDS.action } }
+        : change.owner === undefined ? {} : { owner: change.owner }),
     }));
   }
 
@@ -173,7 +219,7 @@ export class FakeWorld {
   }
 
   #connect = (target: DatabaseTarget): postgres.Sql => {
-    assert.match(target.host, /^ep(-pooler)?\.neon\.test$/);
+    assert.match(target.host, /^ep\.neon\.test$/);
     assert.equal(target.database, 'service');
     return postgres({
       host: '127.0.0.1', port: this.#port, user: target.user, password: target.password, database: this.database.name, max: 1, prepare: false, onnotice: () => {},
@@ -190,9 +236,20 @@ export class FakeWorld {
     const odd = this.misbehave?.(token);
     if (odd !== undefined) return odd;
     const payload = token === undefined ? undefined : decodeToken(token);
-    const audience = `${service.settings['PUBLIC_ADDRESS']}/mcp`;
-    if (payload?.['aud'] !== audience || payload[`${service.settings['PUBLIC_ADDRESS']}/user_id`] === undefined) return json(401, { error: 'unauthenticated' });
+    const { settings } = service.revisions[service.ready - 1]!;
+    const audience = `${settings['PUBLIC_ADDRESS']}/mcp`;
+    const isPersons = payload?.[`${settings['PUBLIC_ADDRESS']}/user_id`] !== undefined && !isFixedCallers(String(payload['iss']));
+    if (payload?.['aud'] !== audience || !(isPersons || this.takesKeyOf(token!, settings))) return json(401, { error: 'unauthenticated' });
     return new Response(null, { status: 404 });
+  }
+
+  /** Whether a fixed caller's key, as the service was given it, signed the token. */
+  takesKeyOf(token: string, settings = this.service()!.revisions[this.service()!.ready - 1]!.settings): boolean {
+    const [head, body, signature] = token.split('.') as [string, string, string];
+    const caller = (JSON.parse(settings['FIXED_CALLERS'] ?? '[]') as { issuer: string; publicKey: object }[]).find(({ issuer }) => issuer === decodeToken(token)?.['iss']);
+    return caller !== undefined && verify(
+      'sha256', Buffer.from(`${head}.${body}`), { key: createPublicKey({ key: caller.publicKey as never, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'),
+    );
   }
 
   #fetch: typeof fetch = async (input, init) => {
@@ -216,12 +273,25 @@ export class FakeWorld {
     let out = '';
     let err = '';
     const world: World = {
-      environment: this.environment, fetch: this.#fetch, connect: this.#connect, infrastructure: () => this.tofu, baseImage: () => FAKE_BASE,
+      environment: this.environment, fetch: this.#fetch, connect: this.#connect, infrastructure: () => this.tofu, baseImage: () => this.base,
+      readInput: async () => this.input,
       sleep: async (ms) => void (this.#clock += ms), now: () => Date.now() + this.#clock,
       stdout: (text) => { out += text; this.onOutput(text); },
       stderr: (text) => void (err += text),
       ask: async (question) => { this.questions.push(question); this.onQuestion?.(question); return this.answers.shift() ?? ''; },
-      choose: async (question, choices) => {
+      choose: async (question, choices, noLongerAsked) => {
+        if (noLongerAsked !== undefined) {
+          await this.onWaiting?.();
+          const pick = this.picksWhileWaiting.shift();
+          if (pick !== undefined) return choices.find((c) => c.value === pick)!.value;
+          if (!noLongerAsked.aborted) {
+            await new Promise<void>((resolve, reject) => {
+              const waited = setTimeout(() => reject(new Error('the test signed nobody in')), 20_000);
+              noLongerAsked.addEventListener('abort', () => { clearTimeout(waited); resolve(); });
+            });
+          }
+          return undefined;
+        }
         this.questions.push(question);
         this.onQuestion?.(question);
         const answer = this.answers.shift();
@@ -258,11 +328,12 @@ export class FakeWorld {
     return this.record('clients.json')?.find((r: any) => r.address === address);
   }
 
-  readonly #everySecret = new Set<string>([NEON_KEY, OWNER_PASSWORD, GOOGLE_CLIENT.secret]);
+  readonly #everySecret = new Set<string>([NEON_KEY, OWNER_PASSWORD, GOOGLE_CLIENT.secret, DISCORD_CLIENT.secret]);
   #searchForSecrets(out: string, err: string): void {
     for (const value of [this.auth0.setup.secret, this.google.token, ...this.auth0.tokens]) this.#everySecret.add(value);
     for (const versions of this.google.secrets.values()) for (const { value } of versions) if (value !== '') this.#everySecret.add(value);
     for (const client of this.auth0.clients) if (client['client_secret'] !== undefined) this.#everySecret.add(client['client_secret']);
+    for (const held of this.auth0.actionSecrets.values()) for (const value of Object.values(held)) if (value.startsWith('{')) this.#everySecret.add(value).add(JSON.parse(value).d);
     for (const url of [...this.#everySecret].filter((v) => v.startsWith('postgresql://'))) this.#everySecret.add(new URL(url).password);
     const left: [string, string][] = [['stdout', out], ['stderr', err], ['OpenTofu’s variables', JSON.stringify(this.tofu.runs)]];
     if (existsSync(this.stateDir)) {
@@ -275,12 +346,14 @@ export class FakeWorld {
 
   /** Everything at the vendors, to compare two moments. */
   snapshot(): string {
-    const { clients, apis, grants, actions, bindings, settings, connections, agreements } = this.auth0;
+    const { clients, apis, grants, actions, bindings, settings, connections, agreements, forms, flows, branding } = this.auth0;
     const { services, secrets, accounts, exclusions, budgets, mappings, enabled } = this.google;
-    return JSON.stringify([clients, apis, grants, actions, bindings, settings, connections, agreements, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
+    return JSON.stringify([clients, apis, grants, actions, bindings, settings, connections, agreements, forms, flows, branding, services, [...secrets], [...accounts], [...exclusions], budgets, mappings, [...enabled], this.neon.projects,
       [...this.google.registry.repositories].map(([key, images]) => [key, [...images].map(([name, { tags }]) => [name, [...tags]])])]);
   }
 }
+
+const isFixedCallers = (issuer: string): boolean => new URL(issuer).hostname.endsWith('.invalid');
 
 /** A folder outside any git working tree, as `state-dir` has to be. The run's own TEMP is inside the package. */
 export const tempRoot = (label: string): string =>

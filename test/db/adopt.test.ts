@@ -8,7 +8,7 @@ const makeWorld = worlds('adopt');
 test('a lost folder refuses the run, and --adopt takes everything back after a yes', async () => {
   const w = await makeWorld();
   await w.apply();
-  const old = { database: w.secret('database-url'), script: w.secret('script-credential') };
+  const old = w.secret('direct-database-url');
   const ids = w.auth0.clients.map((c) => c['client_id']);
   rmSync(w.stateDir, { recursive: true });
   const before = w.snapshot();
@@ -26,8 +26,8 @@ test('a lost folder refuses the run, and --adopt takes everything back after a y
   assert.match(adopted.out, /there is no sign-in record/);
   assert.deepEqual(w.auth0.clients.map((c) => c['client_id']), ids);
   assert.equal(w.neon.projects.length, 1);
-  assert.notEqual(w.secret('database-url'), old.database);
-  assert.notEqual(w.secret('script-credential'), old.script);
+  assert.notEqual(w.secret('direct-database-url'), old);
+  assert.match(adopted.err, /the service's own entry in the settings of/);
   assert.equal((await w.apply()).code, 0);
 });
 

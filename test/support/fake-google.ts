@@ -5,6 +5,13 @@ type Row = Record<string, any>;
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status });
 const missing = (): Response => json(404, { error: { status: 'NOT_FOUND', message: 'not found' } });
 
+export interface FakeRevision {
+  image: string;
+  settings: Record<string, string>;
+  secretSettings: Record<string, { secret: string; version: string }>;
+  account: string;
+  labels: Record<string, string>;
+}
 export interface FakeService {
   region: string;
   name: string;
@@ -14,8 +21,8 @@ export interface FakeService {
   secretSettings: Record<string, { secret: string; version: string }>;
   image: string;
   marker: string;
-  /** The image of each revision, by its number less one. */
-  images: string[];
+  /** Each revision, by its number less one. */
+  revisions: FakeRevision[];
   created: number;
   ready: number;
 }
@@ -41,7 +48,9 @@ export class FakeGoogle {
   /** Roles on one secret or account, by its name. */
   roles = new Map<string, Row[]>();
   accountKeys: string[] = [];
-  faults = { ingressFails: false, ingressAnswerIsLost: false };
+  faults = { ingressFails: false, ingressAnswerIsLost: false, hidesWhenStopped: false, capIsTripped: false, revisionRunsAs: '' };
+  /** Every deletion of a secret or a repository, in order. */
+  readonly deleted: string[] = [];
 
   service(region = 'us-west1', name = 'wish-service'): FakeService | undefined {
     return this.services.find((s) => s.region === region && s.name === name);
@@ -81,8 +90,21 @@ export class FakeGoogle {
           });
         }
         if ((m = /^\/v2\/projects\/[^/]+\/locations\/([^/]+)\/services\/([^/]+)\/revisions\/r-(\d+)$/.exec(path))) {
-          const image = this.service(m[1], m[2])?.images[Number(m[3]) - 1];
-          return image === undefined ? missing() : json(200, { containers: [{ image }] });
+          const service = this.service(m[1], m[2]);
+          const revision = service?.revisions[Number(m[3]) - 1];
+          if (revision === undefined) return missing();
+          const isActive = Number(m[3]) === service!.ready;
+          return json(200, {
+            serviceAccount: this.faults.revisionRunsAs || revision.account, labels: revision.labels,
+            conditions: this.faults.hidesWhenStopped ? [] : [{ type: 'Active', state: isActive ? 'CONDITION_SUCCEEDED' : 'CONDITION_FAILED', lastTransitionTime: '2026-12-27T10:11:12Z' }],
+            containers: [{
+              image: revision.image,
+              env: [
+                ...Object.entries(revision.settings).map(([name, value]) => ({ name, value })),
+                ...Object.entries(revision.secretSettings).map(([name, { secret, version }]) => ({ name, valueSource: { secretKeyRef: { secret, version } } })),
+              ],
+            }],
+          });
         }
         if ((m = /^\/v1\/projects\/[^/]+\/locations\/([^/]+)\/domainmappings(?:\/([^/]+))?$/.exec(path))) {
           const [, region, domain] = m;
@@ -108,6 +130,11 @@ export class FakeGoogle {
         m = /^\/([^/:]+)(?:(:addVersion)|\/versions(?:\/(\d+):(access|destroy))?)?$/.exec(rest);
         const versions = this.secrets.get(m?.[1] ?? '');
         if (m === null || versions === undefined) return missing();
+        if (method === 'DELETE') {
+          this.secrets.delete(m[1]!);
+          this.deleted.push(m[1]!);
+          return json(200, {});
+        }
         if (m[2] !== undefined) {
           versions.push({ version: versions.length + 1, value: Buffer.from(body['payload'].data, 'base64').toString(), state: 'ENABLED' });
           return json(200, { name: `projects/1/secrets/${m[1]}/versions/${versions.length}` });
@@ -133,6 +160,12 @@ export class FakeGoogle {
       case 'cloudbilling.googleapis.com':
         return json(200, { billingEnabled: true, billingAccountName: 'billingAccounts/ABC-123' });
       case 'billingbudgets.googleapis.com':
+        if (method === 'PATCH') {
+          if (this.faults.capIsTripped) return json(400, { error: { status: 'FAILED_PRECONDITION' } });
+          const budget = this.budgets.find((b) => path === `/v1/${b['name']}`)!;
+          Object.assign(budget['amount'].specifiedAmount, body['amount'].specifiedAmount);
+          return json(200, budget);
+        }
         if (method === 'POST') {
           const project = { ...body['budgetFilter'], projects: [`projects/${this.number}`] };
           const amount = { specifiedAmount: { currencyCode: 'CAD', ...body['amount'].specifiedAmount } };
@@ -140,11 +173,15 @@ export class FakeGoogle {
         }
         return json(200, { budgets: this.budgets });
       case 'artifactregistry.googleapis.com':
-        if (path.endsWith('/locations')) return json(200, { locations: [{ locationId: 'us-west1' }] });
+        if (path.endsWith('/locations')) return json(200, { locations: [{ locationId: 'us' }] });
         m = /\/locations\/([^/]+)\/repositories(?:\/(.+))?$/.exec(path)!;
-        if (m[2] !== undefined) return this.registry.api(method, m[1]!, m[2], url.searchParams.get('view'));
+        if (method === 'POST') return this.registry.make(`${m[1]}/${url.searchParams.get('repositoryId')}`, body);
+        if (m[2] !== undefined) {
+          if (method === 'DELETE' && !m[2].includes('/')) this.deleted.push(`${m[1]}/${m[2]}`);
+          return this.registry.api(method, m[1]!, m[2], url.searchParams.get('view'), body);
+        }
         return json(200, {
-          repositories: [{ sizeBytes: String(this.imageBytes) }, ...[...this.registry.repositories.keys()].map((key) => ({ sizeBytes: String(this.registry.bytes(key)) }))],
+          repositories: [{ sizeBytes: String(this.imageBytes) }, ...[...this.registry.repositories.keys()].map((key) => ({ sizeBytes: this.registry.settings.get(key)?.['sizeBytes'] ?? String(this.registry.bytes(key)) }))],
         });
     }
     return missing();

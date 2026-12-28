@@ -7,16 +7,19 @@ import { fileURLToPath } from 'node:url';
 export const DESCRIPTION = {
   name: 'wish-service',
   audiencePath: '/mcp',
-  scopes: { read: 'wish-service:read', write: 'wish-service:write' },
+  scopes: { read: 'wish-service:read', write: 'wish-service:write', admin: 'wish-service:admin' },
   roles: [{ name: 'CHAT' }, { name: 'SCRIPT' }],
   schemas: ['app'],
+  runtimeSchema: 'service_runtime',
+  sharedTables: [] as object[],
+  maxDatabaseConnections: 5,
   surfaces: ['mcp'],
   adminUi: null,
   settings: [
     { setting: 'databaseUrl', variable: 'DATABASE_URL', required: true },
-    { setting: 'directDatabaseUrl', variable: 'DIRECT_DATABASE_URL', required: true },
     { setting: 'publicAddress', variable: 'PUBLIC_ADDRESS', required: true },
     { setting: 'trustedIssuers', variable: 'TRUSTED_ISSUERS', required: true },
+    { setting: 'fixedCallerIssuers', variable: 'FIXED_CALLERS', required: false },
     { setting: 'port', variable: 'PORT', required: false },
   ],
 };

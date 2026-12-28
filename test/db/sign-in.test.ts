@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { OWNER, SECOND, type FakeWorld } from '../support/fake-world.ts';
+import { IDS, OWNER, SECOND, type FakeWorld } from '../support/fake-world.ts';
 import { ADMIN_ON } from '../support/fixture-service.ts';
 import { worlds } from '../support/worlds.ts';
 
@@ -12,77 +12,190 @@ const CALLBACK = 'http://127.0.0.1:8976/callback';
 const OPEN = 'INGRESS_TRAFFIC_ALL';
 const CLOSED = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
 
+/** Goes through one sign-in as this user. Gives undefined when Auth0 shows the Action's form, and nothing comes back. */
+const visit = async (w: FakeWorld, url: string, user: string): Promise<number | undefined> => {
+  const back = await w.auth0.authorize(new URL(url), user);
+  return back === undefined ? undefined : (await fetch(back)).status;
+};
+const signInAddress = (text: string): string | undefined => /https:\/\/tenant\.example\.auth0\.com\/authorize\S+/.exec(text)?.[0];
 /** Signs in at each address the command prints, as these users in turn. */
-function browser(w: FakeWorld, ...users: string[]): Promise<number>[] {
-  const visits: Promise<number>[] = [];
+function browser(w: FakeWorld, ...users: string[]): Promise<number | undefined>[] {
+  const visits: Promise<number | undefined>[] = [];
   w.onOutput = (text) => {
-    const url = /https:\/\/tenant\.example\.auth0\.com\/authorize\S+/.exec(text)?.[0];
-    if (url !== undefined) visits.push(fetch(w.auth0.authorize(new URL(url), users.shift()!)).then((r) => r.status));
+    const url = signInAddress(text);
+    if (url !== undefined) visits.push(visit(w, url, users.shift()!));
   };
   return visits;
 }
+/** The second account is shown the form that asks for a code, so the owner picks that. */
+const held = (w: FakeWorld, visits?: Promise<unknown>[]): void => {
+  let waits = 0;
+  w.onWaiting = async () => {
+    if (++waits !== 2) return;
+    await visits?.[1];
+    w.picksWhileWaiting = ['held'];
+  };
+};
 
-const callbacks = (w: FakeWorld): string[] => w.auth0.clients.find((c) => c['name'] === `${w.name}-owner`)!['callbacks'];
-
-test('confirm-sign-in proves the stub, and the next apply takes its address away', async () => {
+test('confirm-sign-in proves the sign-in, until something it depends on changes', async () => {
   const w = await makeWorld();
   assert.equal((await w.confirm()).code, 2);
   await w.apply();
-  assert.ok(callbacks(w).includes(CALLBACK));
   const visits = browser(w, OWNER, SECOND);
+  held(w, visits);
   w.answers = ['none'];
+  w.calls.length = 0;
   const result = await w.confirm();
   assert.equal(result.code, 0, result.err);
-  assert.deepEqual(await Promise.all(visits), [200, 200]);
+  assert.deepEqual(await Promise.all(visits), [200, undefined]);
+  assert.match(result.out, /the service lets the owner's first token in: passed/);
+  assert.match(result.out, /is asked for an invite code or a verified address: passed/);
+  assert.equal(w.calls.length, 1);
   assert.equal(w.auth0.liveRefreshTokens, 0);
   assert.equal(w.auth0.revoked.length, 1);
+  const record = w.record('sign-in.json');
+  assert.deepEqual(record.member, { userId: IDS.user, tenantId: IDS.household });
+  assert.equal(record.passedFor.ownerAuth0UserId, OWNER);
 
   const proven = await w.apply();
   assert.equal(proven.code, 0, proven.err);
-  assert.match(proven.out, /^Membership stub: proven/);
-  assert.ok(!callbacks(w).includes(CALLBACK));
+  assert.match(proven.out, /^Sign-in: proven/);
   const again = await w.confirm();
   assert.equal(again.code, 0);
   assert.match(again.out, /Nobody has to sign in/);
 
-  // Another household is another thing to prove.
-  w.configure({ household: '01jdq8m2k4t9v6x3c5b7n0p2r7' });
+  w.configure({ returns: [] });
   assert.equal((await w.confirm()).code, 2);
-  assert.match((await w.apply()).out, /^Membership stub: UNPROVEN/);
-  assert.ok(callbacks(w).includes(CALLBACK));
+  w.describe({ scopes: { read: 'wish-service:read', write: 'wish-service:write', admin: 'wish-service:all' } });
+  assert.match((await w.apply()).out, /^Sign-in: UNPROVEN/);
 });
 
-test('a stranger with the household’s claims closes the service until a sign-in check passes', async () => {
+test('the owner has to be let in first, and is told how', async () => {
   const w = await makeWorld();
   await w.apply();
-  const secrets = [...w.auth0.actionSecrets.values()].find((s) => 'OWNER_AUTH0_USER_ID' in s)!;
-  // As if an Action gave the owner's claims to anyone: the second login gets them, once the owner has signed in.
-  const visits: Promise<unknown>[] = [];
-  const users = [OWNER, SECOND];
+  w.auth0.people.clear();
+  const visits = browser(w, OWNER);
+  w.picksWhileWaiting = ['not yet', 'held'];
+  const result = await w.confirm();
+  await Promise.all(visits);
+  assert.equal(result.code, 5);
+  assert.match(result.err, /let your own address in to wish-\S+, as its admin\. Then run confirm-sign-in again/);
+  assert.equal(w.opened.length, 2);
+  assert.equal(w.auth0.knownServices[0]!['audience'], w.audience());
+
+  // Let in, but not as an admin.
+  w.letIn(OWNER, { role: 'MEMBER' });
+  browser(w, OWNER);
+  const member = await w.confirm();
+  assert.equal(member.code, 5);
+  assert.match(member.err, /roles are not exactly the ones the service declares/);
+});
+
+test("the owner's tokens are held to the config's IDs, and to each other", async () => {
+  const w = await makeWorld();
+  w.configure({ owner: { 'user-id': IDS.action, 'household-id': IDS.action } });
+  await w.apply();
+  browser(w, OWNER);
+  assert.match((await w.confirm()).err, /the user isn't owner\.user-id; the tenant isn't owner\.household-id/);
+  w.configure({ owner: { 'user-id': IDS.user, 'household-id': IDS.household } });
+  await w.apply();
+  browser(w, OWNER);
+  const print = w.onOutput;
   w.onOutput = (text) => {
-    const url = /https:\/\/tenant\S+\/authorize\S+/.exec(text)?.[0];
-    if (url === undefined) return;
-    const user = users.shift()!;
-    secrets['OWNER_AUTH0_USER_ID'] = user;
-    visits.push(fetch(w.auth0.authorize(new URL(url), user)));
+    if (text.includes("the owner's first token: passed")) w.letIn(OWNER, { tenantId: IDS.action });
+    print(text);
   };
+  assert.match((await w.confirm()).err, /refreshed token isn't as it has to be: the tenant is another than in the first token/);
+});
+
+test("an admin scope that Auth0 doesn't give fails the check, and so does a service that refuses the owner", async () => {
+  const w = await makeWorld();
+  await w.apply();
+  w.auth0.grants.find((g) => g['audience'] === w.audience())!['scope'].pop();
+  browser(w, OWNER);
+  assert.match((await w.confirm()).err, /first token isn't as it has to be/);
+  await w.apply();
+  w.misbehave = () => new Response('{}', { status: 401 });
+  browser(w, OWNER);
+  const refused = await w.confirm();
+  assert.equal(refused.code, 5);
+  assert.match(refused.err, /The service didn't let the owner's first token in: HTTP 401/);
+});
+
+test('the second login passes when Auth0 refuses it, and is tried again when the membership service was down', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  w.auth0.faults.showsNoForm = true;
+  browser(w, OWNER, SECOND, SECOND);
+  const print = w.onOutput;
+  let seconds = 0;
+  w.onOutput = (text) => {
+    if (text.includes('Step 2 of')) w.auth0.faults.membershipIsDown = ++seconds === 1;
+    print(text);
+  };
+  w.answers = ['none'];
+  const result = await w.confirm();
+  assert.equal(result.code, 0, result.err);
+  assert.equal(seconds, 2);
+  assert.match(result.out, /That is no result: the membership service couldn't be asked/);
+  assert.match(result.out, /a second login is refused by Auth0: You need an invite to use this service[^\n]*: passed/);
+});
+
+test('a second login with a token that holds no membership passes', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  browser(w, OWNER, SECOND);
+  const print = w.onOutput;
+  w.onOutput = (text) => {
+    if (text.includes('Step 2 of')) w.auth0.faults.skipsAction = true;
+    print(text);
+  };
+  w.answers = ['none'];
+  const result = await w.confirm();
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.out, /a second login's token holds no membership: passed/);
+});
+
+test('an answer that has arrived counts in place of the pick', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  let visited: Promise<number | undefined> | undefined;
+  const users = [OWNER, OWNER];
+  w.onOutput = (text) => {
+    const url = signInAddress(text);
+    if (url !== undefined) visited = visit(w, url, users.shift()!);
+  };
+  // The pick that a page came is made after the answer is in.
+  w.onWaiting = async () => { await visited; w.picksWhileWaiting = ['held']; };
+  const result = await w.confirm();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /the owner's own/);
+});
+
+test('a stranger who gets a membership closes the service until a sign-in check passes', async () => {
+  const w = await makeWorld();
+  await w.apply();
+  w.letIn(SECOND, { userId: IDS.action, tenantId: IDS.action, role: 'MEMBER' });
+  browser(w, OWNER, SECOND);
   const result = await w.confirm();
   assert.equal(result.code, 5);
   assert.match(result.err, /A STRANGER GETS IN/);
-  assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_INTERNAL_ONLY');
+  assert.equal(w.service()!.ingress, CLOSED);
   assert.equal(w.auth0.liveRefreshTokens, 0);
   assert.deepEqual(Object.keys(w.record('failed-sign-in.json')).sort(), ['date', 'found', 'serviceWasOpen']);
-  secrets['OWNER_AUTH0_USER_ID'] = OWNER;
 
   w.calls.length = 0;
   const kept = await w.apply();
   assert.equal(kept.code, 5);
   assert.match(kept.err, /stays closed/);
   assert.equal(w.calls.length, 0);
+  w.auth0.people.delete(SECOND);
   browser(w, OWNER, SECOND);
+  held(w);
   w.answers = ['none'];
   const passed = await w.confirm();
   assert.equal(passed.code, 0, passed.err);
+  assert.match(passed.out, /first token in: not tried, since the service is closed/);
   assert.match(passed.out, /The service is open again.*run apply now/);
   assert.equal(w.service()!.ingress, OPEN);
   const after = await w.apply();
@@ -90,16 +203,27 @@ test('a stranger with the household’s claims closes the service until a sign-i
   assert.equal(w.service()!.ingress, OPEN);
 });
 
+test("a second login's token with a claim in the namespace closes the service, though the token check refuses it", async () => {
+  const w = await makeWorld();
+  await w.apply();
+  browser(w, OWNER, SECOND);
+  const print = w.onOutput;
+  w.onOutput = (text) => {
+    if (text.includes('Step 2 of')) Object.assign(w.auth0.faults, { skipsAction: true, extraClaims: { [`${w.audience().slice(0, -3)}default_tenant`]: IDS.household } });
+    print(text);
+  };
+  const result = await w.confirm();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /A STRANGER GETS IN: a second login's token holds a claim/);
+  assert.equal(w.service()!.ingress, CLOSED);
+});
+
 test('without a Google token the owner is told to close the service', async () => {
   const w = await makeWorld();
   await w.apply();
   w.environment['GOOGLE_OAUTH_ACCESS_TOKEN'] = undefined;
-  const secrets = [...w.auth0.actionSecrets.values()].find((s) => 'OWNER_AUTH0_USER_ID' in s)!;
-  const users = [OWNER, SECOND];
-  w.onOutput = (text) => {
-    const url = /https:\/\/tenant\S+\/authorize\S+/.exec(text)?.[0];
-    if (url !== undefined) void fetch(w.auth0.authorize(new URL(url), (secrets['OWNER_AUTH0_USER_ID'] = users.shift()!)));
-  };
+  w.letIn(SECOND, { userId: IDS.action, tenantId: IDS.action });
+  browser(w, OWNER, SECOND);
   const result = await w.confirm();
   assert.equal(result.code, 5);
   assert.match(result.out, /GOOGLE_OAUTH_ACCESS_TOKEN isn't set/);
@@ -109,8 +233,9 @@ test('without a Google token the owner is told to close the service', async () =
 test('what isn’t a pass leaves no record, and the refresh token is always revoked', async () => {
   const w = await makeWorld();
   await w.apply();
-  const fails = async (expected: RegExp, users: string[], answers: string[] = []): Promise<void> => {
+  const fails = async (expected: RegExp, users: string[], answers: string[] = [], isHeld = false): Promise<void> => {
     browser(w, ...users);
+    if (isHeld) held(w);
     w.answers = answers;
     const result = await w.confirm();
     assert.equal(result.code, 5);
@@ -119,9 +244,12 @@ test('what isn’t a pass leaves no record, and the refresh token is always revo
     assert.equal(w.record('sign-in.json'), undefined);
     assert.equal(w.record('failed-sign-in.json'), undefined);
   };
-  await fails(/is 100000000000000000001, and the Google account that signed in is 200000000000000000002/, [SECOND]);
+  // Let in, so that Auth0 gives a token for it.
+  w.letIn(SECOND, { userId: IDS.action, tenantId: IDS.action });
+  await fails(/there is 100000000000000000001, and the Google account that signed in is 200000000000000000002/, [SECOND]);
+  w.auth0.people.delete(SECOND);
   await fails(/the owner's own/, [OWNER, OWNER]);
-  await fails(/didn't confirm/, [OWNER, SECOND], ['some']);
+  await fails(/didn't confirm/, [OWNER, SECOND], ['some'], true);
 
   const busy = createServer().listen(8976, '127.0.0.1');
   await new Promise((resolve) => busy.once('listening', resolve));
@@ -130,6 +258,7 @@ test('what isn’t a pass leaves no record, and the refresh token is always revo
 
   w.auth0.faults.revokeFails = true;
   browser(w, OWNER, SECOND);
+  held(w);
   w.answers = ['none'];
   assert.match((await w.confirm()).out, /couldn't be revoked/);
 });
@@ -140,13 +269,14 @@ test('an answer with another state is not taken', async () => {
   const seen: number[] = [];
   const users = [OWNER, SECOND];
   w.onOutput = (text) => {
-    const url = /https:\/\/tenant\S+\/authorize\S+/.exec(text)?.[0];
+    const url = signInAddress(text);
     if (url === undefined) return;
     void (async () => {
       seen.push((await fetch(`${CALLBACK}?code=planted&state=wrong`)).status);
-      await fetch(w.auth0.authorize(new URL(url), users.shift()!));
+      await visit(w, url, users.shift()!);
     })();
   };
+  w.auth0.faults.showsNoForm = true;
   w.answers = ['none'];
   assert.equal((await w.confirm()).code, 0);
   assert.deepEqual(seen, [400, 400]);
@@ -158,6 +288,7 @@ async function withAdminPage(): Promise<FakeWorld> {
   w.describe(ADMIN_ON);
   const result = await w.apply();
   assert.equal(result.code, 0, result.err);
+  w.auth0.faults.showsNoForm = true;
   return w;
 }
 
@@ -172,13 +303,13 @@ test('with the admin UI on, the owner also tries its page', async () => {
   assert.ok(result.out.includes(`\n  ${w.audience().replace('/mcp', '')}/admin/\n`));
   assert.match(result.out, /Google doesn't ask which account to use/);
   assert.match(result.out, /https:\/\/tenant\.example\.auth0\.com\/v2\/logout there ends it/);
-  assert.match((await w.apply()).out, /^Membership stub: proven/);
+  assert.match((await w.apply()).out, /^Sign-in: proven/);
 
   // Another role, or no admin UI any more, is another thing to prove.
   w.describe({ ...ADMIN_ON, roles: [...ADMIN_ON.roles, { name: 'MORE' }] });
-  assert.match((await w.apply()).out, /^Membership stub: UNPROVEN/);
+  assert.match((await w.apply()).out, /^Sign-in: UNPROVEN/);
   w.describe();
-  assert.match((await w.apply()).out, /^Membership stub: UNPROVEN/);
+  assert.match((await w.apply()).out, /^Sign-in: UNPROVEN/);
 });
 
 test('a slip at a question repeats that question alone, and each page opens in the right window', async () => {
@@ -221,6 +352,7 @@ test('without a browser to open, the owner is told to open each address', async 
   const w = await makeWorld();
   await w.apply();
   w.browserOpens = false;
+  w.auth0.faults.showsNoForm = true;
   browser(w, OWNER, SECOND);
   w.answers = ['none'];
   const result = await w.confirm();
@@ -279,6 +411,7 @@ test('a service that something else may have closed waits for apply after the si
   for (const admin of [true, false]) {
     const w = admin ? await withAdminPage() : await makeWorld();
     if (!admin) await w.apply();
+    w.auth0.faults.showsNoForm = true;
     failedBefore(w, false);
     w.google.ingressChanges.length = 0;
     browser(w, OWNER, SECOND);
@@ -327,6 +460,7 @@ test('a service that can’t be opened after the last part is left to apply', as
   const w = await makeWorld();
   await w.apply();
   failedBefore(w);
+  w.auth0.faults.showsNoForm = true;
   browser(w, OWNER, SECOND);
   w.answers = ['none'];
   w.onQuestion = () => { w.google.faults.ingressFails = true; };
@@ -345,7 +479,7 @@ test('an opening that Google does but doesn’t confirm is closed again', async 
   browser(w, OWNER, SECOND);
   const print = w.onOutput;
   w.onOutput = (text) => {
-    if (text.includes('holds no membership')) w.google.faults.ingressAnswerIsLost = true;
+    if (text.includes('a second login is refused')) w.google.faults.ingressAnswerIsLost = true;
     print(text);
   };
   const result = await w.confirm();
@@ -396,7 +530,7 @@ test('a part at the admin page that fails, or that nobody answers, fails the che
     [[], /admin page refused the second login/], [['not yet'], /admin page refused the second login/], [['refused', 'not shown'], /shows the owner/],
     [['refused', 'shown', 'not signed out'], /Auth0 refused the way back .* or it still remembers the browser/],
     [['refused', 'shown'], /didn't say whether signing out/],
-    [['refused', 'shown', 'signed out'], /Nobody said whether Google asked/], [['refused', 'shown', 'signed out', 'asked', 'some'], /no linked identity/],
+    [['refused', 'shown', 'signed out'], /Nobody said whether Google asked/], [['refused', 'shown', 'signed out', 'asked', 'some'], /nothing on the tenant links accounts/],
   ] as [string[], RegExp][]) {
     browser(w, OWNER, SECOND);
     w.answers = [...answers];
@@ -417,26 +551,26 @@ test('Auth0’s own reason is shown when it denies the owner', async () => {
   const visits = browser(w, OWNER);
   const atSignIn = await w.confirm();
   assert.equal(atSignIn.code, 5);
-  assert.match(atSignIn.err, /access_denied: The Auth0 user has a linked identity/);
+  assert.match(atSignIn.err, /Auth0 refused the owner's sign-in: access_denied: This login isn't set up in a way/);
   assert.deepEqual(await Promise.all(visits), [200]);
 
   // A denial of the refresh alone.
   w.auth0.linked.clear();
   w.onOutput = (text) => {
-    const url = /https:\/\/tenant\S+\/authorize\S+/.exec(text)?.[0];
-    if (url !== undefined) void fetch(w.auth0.authorize(new URL(url), OWNER));
+    const url = signInAddress(text);
+    if (url !== undefined) void visit(w, url, OWNER);
     if (text.includes("the owner's first token: passed")) w.auth0.linked.add(OWNER);
   };
   const atRefresh = await w.confirm();
   assert.equal(atRefresh.code, 5);
-  assert.match(atRefresh.err, /didn't refresh the owner's token \(HTTP 403 access_denied\): The Auth0 user has a linked identity/);
+  assert.match(atRefresh.err, /didn't refresh the owner's token \(HTTP 403 access_denied\): This login isn't set up in a way/);
 });
 
 test('a reason from Auth0 is cut and loses its control characters', async () => {
   const w = await makeWorld();
   await w.apply();
   w.onOutput = (text) => {
-    const url = /https:\/\/tenant\S+\/authorize\S+/.exec(text)?.[0];
+    const url = signInAddress(text);
     if (url === undefined) return;
     const back = new URL(CALLBACK);
     back.searchParams.set('state', new URL(url).searchParams.get('state')!);
@@ -453,9 +587,32 @@ test('a Google token that doesn’t work is said before the first sign-in', asyn
   const w = await makeWorld();
   await w.apply();
   w.environment['GOOGLE_OAUTH_ACCESS_TOKEN'] = 'expired-google-token';
+  w.auth0.faults.showsNoForm = true;
   browser(w, OWNER, SECOND);
   w.answers = ['none'];
   const result = await w.confirm();
   assert.equal(result.code, 0, result.err);
   assert.ok(result.out.indexOf("GOOGLE_OAUTH_ACCESS_TOKEN doesn't work") < result.out.indexOf('Step 1') && result.out.includes("doesn't work"));
+});
+
+test("for the membership service the admin page's steps are the whole check", async () => {
+  const w = await makeWorld('empty');
+  w.describe(ADMIN_ON);
+  w.configure({ isMembershipService: true });
+  assert.equal((await w.apply()).code, 0);
+  w.answers = [...PASSES];
+  const result = await w.confirm();
+  assert.equal(result.code, 0, result.err);
+  assert.ok(!result.out.includes('/authorize?'));
+  assert.deepEqual([...result.out.matchAll(/^Step (\d) of 5: /gm)].map((m) => m[1]), ['1', '2', '3', '4', '5']);
+  assert.equal(w.auth0.revoked.length, 0);
+  assert.equal(w.record('sign-in.json').member, null);
+  assert.match((await w.apply()).out, /^Sign-in: proven/);
+
+  // The owner's word that a stranger got in counts here as anywhere.
+  w.describe({ ...ADMIN_ON, roles: [...ADMIN_ON.roles, { name: 'MORE' }] });
+  await w.apply();
+  w.answers = ['let in', 'let in'];
+  assert.match((await w.confirm()).err, /A STRANGER GETS IN: the admin page/);
+  assert.equal(w.service()!.ingress, CLOSED);
 });

@@ -1,7 +1,8 @@
-// The admin page's app and the tenant's Google sign-in, as `apply` sees to them.
+// The two apps that all services share and the tenant's Google sign-in, as `apply` sees to them.
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
 import { test } from 'node:test';
+import { ADMIN_APP, CHAT_APP } from '../../src/auth0/apps.ts';
+import { MEMBERSHIP_ORIGIN } from '../support/fake-auth0.ts';
 import { GOOGLE_CLIENT, type FakeWorld } from '../support/fake-world.ts';
 import { ADMIN_ON } from '../support/fixture-service.ts';
 import { worlds } from '../support/worlds.ts';
@@ -9,9 +10,12 @@ import { worlds } from '../support/worlds.ts';
 const makeWorld = worlds('admin-page');
 const CLOSED = 'INGRESS_TRAFFIC_INTERNAL_ONLY';
 
-const adminApp = (w: FakeWorld) => w.auth0.client(`${w.name}-admin`);
-const stubSecrets = (w: FakeWorld): Record<string, string> => [...w.auth0.actionSecrets.values()].find((s) => 'OWNER_AUTH0_USER_ID' in s)!;
-const told = (w: FakeWorld): unknown[] => w.tofu.runs.filter((r) => r.root === 'auth0').map((r) => r.variables['admin_told']);
+const adminApp = (w: FakeWorld) => w.auth0.client(ADMIN_APP.name)!;
+const chatApp = (w: FakeWorld) => w.auth0.client(CHAT_APP.name)!;
+const pageOf = (w: FakeWorld): string => `${w.audience().replace('/mcp', '')}/admin/`;
+const MEMBERSHIP_PAGE = `${MEMBERSHIP_ORIGIN}/admin/`;
+const entryOf = (w: FakeWorld) => w.auth0.actionSettings.services.find((entry) => entry.audience === w.audience())!;
+const grantOf = (w: FakeWorld, app: { [key: string]: any }) => w.auth0.grants.find((g) => g['client_id'] === app['client_id'] && g['audience'] === w.audience());
 
 async function online(admin = true): Promise<FakeWorld> {
   const w = await makeWorld();
@@ -21,134 +25,147 @@ async function online(admin = true): Promise<FakeWorld> {
   return w;
 }
 
-test('with the admin UI on, its app is made, read back, and only then told to the stub', async () => {
+test('with the admin UI on, the shared app may return to its page, and the grant comes before the address', async () => {
   const w = await makeWorld();
   w.describe(ADMIN_ON);
   const result = await w.apply();
   assert.equal(result.code, 0, result.err);
-  const app = adminApp(w)!;
-  const page = `${w.audience().replace('/mcp', '')}/admin/`;
-  assert.deepEqual([app['app_type'], app['callbacks'], app['allowed_logout_urls'], app['web_origins'], app['grant_types']], ['spa', [page], [page], [], ['authorization_code']]);
-  assert.deepEqual(told(w), [false, true]);
-  assert.equal(stubSecrets(w)['ADMIN_UI_CLIENT_ID'], app['client_id']);
-  assert.equal(stubSecrets(w)['SERVICE_ROLES'], 'CHAT SCRIPT ADMIN');
-  assert.deepEqual(JSON.parse(w.service()!.settings['SIGN_IN_APP']!), { issuer: 'https://tenant.example.auth0.com/', clientId: app['client_id'] });
+  const [admin, chat, page] = [adminApp(w), chatApp(w), pageOf(w)];
+  assert.deepEqual([admin['callbacks'], admin['allowed_logout_urls']], [[MEMBERSHIP_PAGE, page], [MEMBERSHIP_PAGE, page]]);
+  for (const app of [admin, chat]) assert.deepEqual(grantOf(w, app)!['scope'], ['wish-service:read', 'wish-service:write', 'wish-service:admin']);
+  assert.equal(entryOf(w).adminPageAddress, page);
+  assert.equal(entryOf(w).adminPagesClientId, admin['client_id']);
+  assert.deepEqual(entryOf(w).roles, ['CHAT', 'SCRIPT', 'ADMIN']);
+  assert.deepEqual(JSON.parse(w.service()!.settings['SIGN_IN_APP']!), { issuer: 'https://tenant.example.auth0.com/', clientId: admin['client_id'] });
   assert.ok(result.out.includes(`Admin page: ${page}`));
+  const { writes } = w.auth0;
+  const at = (what: string): number => writes.lastIndexOf(what);
+  assert.ok(writes.indexOf('POST client-grants') < at(`PATCH clients/${admin['client_id']}`) && at(`PATCH clients/${admin['client_id']}`) < at(`PATCH actions/actions/${w.auth0.action!['id']}`), writes.join('\n'));
 
-  // Google sign-in is open to the two apps people sign in through, and every other connection to none of the service's.
-  const owner = w.auth0.client(`${w.name}-owner`)!;
-  assert.deepEqual([...w.auth0.google!['clients']].sort(), [app['client_id'], owner['client_id']].sort());
+  // The app made for all services is an app of the kind the contract says.
+  assert.deepEqual([chat['app_type'], chat['token_endpoint_auth_method'], chat['grant_types']], ['native', 'none', ['authorization_code', 'refresh_token']]);
+  assert.deepEqual([chat['refresh_token'].rotation_type, chat['refresh_token'].token_lifetime, admin['refresh_token'].token_lifetime], ['rotating', 31_557_600, 604_800]);
+  // Google sign-in is open to the two, and every other connection to neither.
+  assert.deepEqual([...w.auth0.google!['clients']].sort(), [admin['client_id'], chat['client_id']].sort());
   assert.deepEqual(w.auth0.connections[0]!['clients'], ['someone-else']);
   assert.equal(w.auth0.google!['options'].upstream_params.prompt.value, 'select_account');
 
   const before = w.snapshot();
+  writes.length = 0;
   const again = await w.apply();
   assert.equal(again.code, 0, again.err);
   assert.equal(w.snapshot(), before);
-  assert.equal(told(w).at(-1), true);
+  assert.deepEqual(writes.filter((what) => what.includes('actions') || what.startsWith('PATCH clients')), []);
 });
 
-test('with the admin UI off, there is no such app, and the service gets no setting for it', async () => {
+test('with the admin UI off, the service has no part in the admin pages’ app', async () => {
   const w = await online(false);
-  assert.equal(adminApp(w), undefined);
-  assert.ok(!('ADMIN_UI_CLIENT_ID' in stubSecrets(w)));
+  assert.deepEqual(adminApp(w)['callbacks'], [MEMBERSHIP_PAGE]);
+  assert.equal(grantOf(w, adminApp(w)), undefined);
+  assert.equal(entryOf(w).adminPageAddress, undefined);
   assert.ok(!('SIGN_IN_APP' in w.service()!.settings));
 });
 
-test('turning the admin UI off takes the app from the stub first, and then deletes it', async () => {
+test('turning the admin UI off takes the page from the Action first, and then the grant and the address', async () => {
   const w = await online();
   w.describe();
+  w.auth0.writes.length = 0;
+  const grant = grantOf(w, adminApp(w))!['id'];
   const result = await w.apply();
   assert.equal(result.code, 0, result.err);
-  assert.equal(adminApp(w), undefined);
-  assert.equal(w.auth0.grants.length, 2);
-  assert.equal(w.tofu.deletedWhileTold, false);
-  assert.ok(!('ADMIN_UI_CLIENT_ID' in stubSecrets(w)));
-  assert.ok(!('SIGN_IN_APP' in w.service()!.settings));
-  assert.match(result.out, /The admin UI is off, so its app in Auth0 was deleted/);
-  assert.equal((await w.apply()).code, 0);
+  const { writes } = w.auth0;
+  const order = [`PATCH actions/actions/${w.auth0.action!['id']}`, `DELETE client-grants/${grant}`, `PATCH clients/${adminApp(w)['client_id']}`].map((what) => writes.indexOf(what));
+  assert.ok(order[0]! >= 0 && order[0]! < order[1]! && order[1]! < order[2]!, writes.join('\n'));
+  assert.deepEqual([adminApp(w)['callbacks'], adminApp(w)['allowed_logout_urls']], [[MEMBERSHIP_PAGE], [MEMBERSHIP_PAGE]]);
+  assert.equal(entryOf(w).adminPageAddress, undefined);
+  assert.match(result.out, /The admin UI is off, so .* lost its grant/);
+  const again = await w.apply();
+  assert.equal(again.code, 0, again.err);
 });
 
-test('the admin page’s app that is about to be deleted doesn’t count towards the ten', async () => {
+test('an app that is over the free plan’s ten refuses the run', async () => {
   const w = await online();
   while (w.auth0.clients.length < 10) w.auth0.clients.push({ client_id: `x${w.auth0.clients.length}`, name: 'x', is_first_party: true });
-  assert.equal((await w.apply()).code, 3);
-  w.describe();
   const result = await w.apply();
-  assert.equal(result.code, 0, result.err);
+  assert.equal(result.code, 3);
+  assert.match(result.err, /would have 1\d apps, with the one the check makes and deletes, and its free plan has 10/);
 });
 
-test('an app of the admin page’s deleted by hand leaves the state too, or is made again', async () => {
+test('a shared app deleted by hand is made again, and two with one mark refuse the run', async () => {
   const w = await online();
-  const old = adminApp(w)!['client_id'];
-  const remove = (): void => {
-    const id = adminApp(w)!['client_id'];
+  for (const app of [chatApp, adminApp]) {
+    const id = app(w)['client_id'];
     w.auth0.clients = w.auth0.clients.filter((c) => c['client_id'] !== id);
     w.auth0.grants = w.auth0.grants.filter((g) => g['client_id'] !== id);
     for (const connection of w.auth0.connections) connection['clients'] = connection['clients'].filter((c: string) => c !== id);
-  };
-  remove();
-  const made = await w.apply();
-  assert.equal(made.code, 0, made.err);
-  assert.notEqual(adminApp(w)!['client_id'], old);
-  assert.equal(stubSecrets(w)['ADMIN_UI_CLIENT_ID'], adminApp(w)!['client_id']);
-  remove();
-  w.describe();
+    const made = await w.apply();
+    assert.equal(made.code, 0, made.err);
+    assert.match(made.out, /^Sign-in: UNPROVEN/);
+    assert.notEqual(app(w)['client_id'], id);
+  }
+  assert.equal(entryOf(w).adminPagesClientId, adminApp(w)['client_id']);
+  const before = w.auth0.clients;
+  w.auth0.clients = [...before, { ...chatApp(w), client_id: 'cli_twin' }];
+  const twice = await w.apply();
+  assert.equal(twice.code, 3);
+  assert.match(twice.err, /2 apps marked as the chat and script app: cli_\S+ and cli_twin/);
+  // An app that isn't first-party can carry any mark, and is never taken for the setup's.
+  w.auth0.clients = [...before, { ...chatApp(w), client_id: 'cli_twin', is_first_party: false }];
   assert.equal((await w.apply()).code, 0);
 });
 
-test('--adopt takes the admin page’s app back, and deletes it when the admin UI is off by now', async () => {
+test('a shared app’s own settings are put right, and what could hand a sign-in to others closes the service', async () => {
   const w = await online();
-  const id = adminApp(w)!['client_id'];
-  rmSync(w.stateDir, { recursive: true });
-  w.answers = ['yes'];
-  const back = await w.apply('--adopt');
-  assert.equal(back.code, 0, back.err);
-  assert.equal(adminApp(w)!['client_id'], id);
-  rmSync(w.stateDir, { recursive: true });
-  w.describe();
-  w.answers = ['yes'];
-  const off = await w.apply('--adopt');
-  assert.equal(off.code, 0, off.err);
-  assert.match(off.err, /which is then deleted because the admin UI is off/);
-  assert.equal(adminApp(w), undefined);
-});
+  chatApp(w)['refresh_token'] = { ...chatApp(w)['refresh_token'], infinite_token_lifetime: true };
+  chatApp(w)['app_type'] = 'spa';
+  const put = await w.apply();
+  assert.equal(put.code, 0, put.err);
+  assert.match(put.out, /Put app_type, refresh_token of the chat and script app right/);
+  assert.equal(chatApp(w)['refresh_token'].infinite_token_lifetime, false);
 
-test('a drifted app is taken from the stub until it is right again', async () => {
-  const w = await online();
-  adminApp(w)!['callbacks'].push('https://elsewhere.example/');
-  const from = told(w).length;
-  const result = await w.apply();
-  assert.equal(result.code, 0, result.err);
-  assert.deepEqual(told(w).slice(from), [false, true]);
-  assert.equal(adminApp(w)!['callbacks'].length, 1);
-});
-
-test('an app that keeps another way back closes the service, and the next run takes it from the stub', async () => {
-  const w = await online();
-  w.auth0.faults.newApp = { web_origins: ['https://elsewhere.example'] };
-  const result = await w.apply();
-  // The first run finds it right and OpenTofu's own run spoils it, so the read-back is what sees it.
-  assert.equal(result.code, 5);
-  assert.match(result.err, /web origin https:\/\/elsewhere\.example/);
-  assert.equal(w.service()!.ingress, CLOSED);
-  const still = await w.apply();
-  assert.equal(still.code, 5);
-  assert.match(still.err, /wasn't told of it/);
-  assert.ok(!('ADMIN_UI_CLIENT_ID' in stubSecrets(w)));
-  w.auth0.faults.newApp = {};
-  const right = await w.apply();
-  assert.equal(right.code, 0, right.err);
+  for (const [app, change, expected] of [
+    [adminApp, { web_origins: ['https://elsewhere.example'] }, /web origin https:\/\/elsewhere\.example/],
+    [adminApp, { callbacks: [MEMBERSHIP_PAGE, pageOf(w), 'https://elsewhere.example/admin/'] }, /which is no service's admin page/],
+    [chatApp, { grant_types: ['authorization_code', 'refresh_token', 'password'] }, /grant type password/],
+    [chatApp, { allowed_logout_urls: ['https://elsewhere.example/'] }, /logout address/],
+  ] as const) {
+    const client = app(w);
+    const right = Object.fromEntries(Object.keys(change).map((key) => [key, client[key]]));
+    Object.assign(client, change);
+    const result = await w.apply();
+    assert.equal(result.code, 5, String(expected));
+    assert.match(result.err, expected);
+    assert.equal(w.service()!.ingress, CLOSED);
+    Object.assign(client, right);
+    const fixed = await w.apply();
+    assert.equal(fixed.code, 0, fixed.err);
+    assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
+  }
+  // A page whose service lost its grant is left to that service's own run, and fails this one.
+  w.auth0.apis.push({ id: 'api_o', identifier: 'https://other.example/mcp', name: 'other' });
+  adminApp(w)['callbacks'].push('https://other.example/admin/');
+  const other = await w.apply();
+  assert.equal(other.code, 5);
+  assert.match(other.err, /though it has no grant on the API other/);
   assert.equal(w.service()!.ingress, 'INGRESS_TRAFFIC_ALL');
 });
 
-test('roles whose claims the stub would refuse are code 2 before anything is made', async () => {
+test('a grant nobody named on the membership service’s API fails the run', async () => {
+  const w = await online();
+  w.auth0.grants.push({ id: 'cgr_other', client_id: chatApp(w)['client_id'], audience: `${MEMBERSHIP_ORIGIN}/mcp`, subject_type: 'user', scope: [] });
+  const result = await w.apply();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /the membership service's API has the grant cgr_other/);
+});
+
+test('what the admin UI needs of the config is code 2 before anything is made', async () => {
   const w = await makeWorld();
-  w.describe({ ...ADMIN_ON, roles: [...ADMIN_ON.roles, ...Array.from({ length: 100 }, (_, i) => ({ name: `${'R'.repeat(40)}${i}` }))] });
+  w.describe(ADMIN_ON);
+  w.configure({ mine: false });
   const before = w.snapshot();
   const result = await w.apply();
   assert.equal(result.code, 2);
-  assert.match(result.err, /4096/);
+  assert.match(result.err, /all-first-party-apps-are-mine has to be true/);
   assert.equal(w.snapshot(), before);
 });
 

@@ -57,18 +57,6 @@ test('a run plans, applies that plan, and leaves nothing behind', async () => {
   }
 });
 
-test("an app's credentials that were made halfway are updated, not deleted", async () => {
-  const { tofu, calls } = make('same');
-  const state = path.join(folder, 'halfway.tfstate');
-  const resource = (type: string, name: string, status?: string) => ({ mode: 'managed', type, name, instances: [{ attributes: { id: 'x' }, status }] });
-  writeFileSync(state, JSON.stringify({ version: 4, resources: [
-    resource('auth0_client_credentials', 'owner'), resource('auth0_client_credentials', 'script', 'tainted'), resource('auth0_action', 'post_login', 'tainted'),
-  ] }));
-  await tofu.apply({ ...run, state });
-  assert.deepEqual(calls().map((c) => c.args), [calls()[0].args, ['untaint', '-no-color', 'auth0_client_credentials.script'], calls()[2].args]);
-  assert.equal(calls()[2].args[0], 'plan');
-});
-
 test('what a run forgets is taken out of the state before the plan, if it is there', async () => {
   const { tofu, calls } = make('same');
   const state = path.join(folder, 'forget.tfstate');

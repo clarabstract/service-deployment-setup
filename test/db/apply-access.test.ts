@@ -92,7 +92,7 @@ test('stopping once the old password has ended still starts the revision with th
   assert.equal(w.service()!.ready, 2);
 });
 
-test('a standing failed sign-in closes the service even when the run then fails', async () => {
+test('a standing failed sign-in closes the service even when a check then can’t run', async () => {
   const w = await makeWorld();
   await w.apply();
   writeFileSync(`${w.stateDir}/failed-sign-in.json`, JSON.stringify({ date: '2026-01-02T00:00:00.000Z', found: 'x' }));
@@ -103,7 +103,7 @@ test('a standing failed sign-in closes the service even when the run then fails'
   assert.equal(w.service()!.ingress, OPEN);
   delete w.auth0.settings['default_audience'];
   w.auth0.faults.tokenStatus = 503;
-  assert.equal((await w.apply()).code, 1);
+  assert.equal((await w.apply()).code, 5);
   assert.equal(w.service()!.ingress, CLOSED);
 });
 
@@ -125,7 +125,7 @@ test('a tenant that can’t have Hooks passes, and the run says so', async () =>
   assert.match(result.out, /this tenant can't have Hooks/);
 });
 
-for (const fault of ['registersAnyone', 'ignoresGrants', 'ignoresScopes'] as const) {
+for (const fault of ['registersAnyone', 'ignoresGrants'] as const) {
   test(`the check from outside closes the service when Auth0 ${fault}`, async () => {
     const w = await makeWorld();
     await w.apply();

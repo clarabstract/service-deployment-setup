@@ -1,7 +1,10 @@
 // An Auth0 tenant in memory: its Management API, its sign-in endpoints, and
-// the Actions it runs, which are the real stub's code.
+// the membership Action, which is the real one's code. The membership service
+// that the Action asks is here too, as far as a sign-in needs it.
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { ADMIN_APP, GRANT_TYPES } from '../../src/auth0/apps.ts';
+import { ACTION_NAME, ACTION_RUNTIME, ACTION_TRIGGER, KEY_SECRET, formWith, readActionPackage, withSettings, type ActionSettings, readSettings } from '../../src/auth0/membership-action.ts';
 import { MANAGEMENT_SCOPES } from '../../src/vendors/auth0.ts';
 
 type Row = Record<string, any>;
@@ -30,6 +33,8 @@ const QUERIES: readonly (readonly [RegExp, Readonly<Record<string, (value: strin
   [/^grants$/, { ...pages, audience: anyText, client_id: anyText, user_id: anyText }],
   [/^client-grants$/, { ...pages, audience: anyText, client_id: anyText, subject_type: oneOf('client', 'user', 'anonymous_user'), default_for: oneOf('third_party_clients') }],
   [/^actions\/(actions|triggers\/[^/]+\/bindings)$/, actionPages],
+  [/^(forms|flows)$/, pages],
+  [/^emails\/provider$/, { fields: anyText, include_fields: bool }],
   [/^connections$/, { ...pages, ...connectionFields }],
   [/^connections\/[^/]+$/, connectionFields],
   [/^connections\/[^/]+\/clients$/, { take: number(1, 1000), from: anyText }],
@@ -43,6 +48,14 @@ function queryProblem(path: string, query: URLSearchParams): string | undefined 
   }
   return undefined;
 }
+
+/** Someone the membership service has let in. */
+export interface Person {
+  userId: string;
+  tenantId: string;
+  role: 'ADMIN' | 'MEMBER';
+}
+export const MEMBERSHIP_ORIGIN = 'https://membership-123456789012.us-west1.run.app';
 
 const assertNoOptionsShown = (left: string[]): void => {
   if (!left.includes('options')) throw new Error("the setup asked for other connections' options");
@@ -75,6 +88,21 @@ export class FakeAuth0 {
   rules: Row[] = [];
   hooks: Row[] = [];
   connections: Row[] = [{ id: 'con_1', name: 'Username-Password-Authentication', strategy: 'auth0', clients: ['someone-else'] }];
+  forms: Row[] = [];
+  flows: Row[] = [];
+  branding: Row = { colors: { primary: '#000000', page_background: '#ffffff' } };
+  mail: Row | undefined;
+  /** Which of Auth0's own messages are on. */
+  readonly messages = new Map<string, boolean>();
+  protection: Row = {
+    'brute-force-protection': { enabled: true, shields: ['block', 'user_notification'] },
+    'suspicious-ip-throttling': { enabled: true, shields: ['block'], stage: { 'pre-login': { max_attempts: 100 }, 'pre-user-registration': { max_attempts: 50 } } },
+  };
+  /** Whom the membership service has let in, by their Auth0 user, and the services it has heard of. */
+  readonly people = new Map<string, Person>();
+  readonly knownServices: Row[] = [];
+  /** What the membership service makes of the Action's token. */
+  membershipTakes: (token: string) => boolean = () => true;
   /** The users whose Auth0 user has a second identity. */
   readonly linked = new Set<string>();
   /** Every access and refresh token given out, for a search of what the run left behind. */
@@ -82,7 +110,14 @@ export class FakeAuth0 {
   machineTokens = 0;
   readonly revoked: string[] = [];
   /** Turned on to make the tenant misbehave. */
-  faults = { registersAnyone: false, ignoresGrants: false, ignoresScopes: false, tokenStatus: 0, revokeFails: false, readFails: '', hooksNotAllowed: false,
+  faults = { registersAnyone: false, ignoresGrants: false,
+    /** The membership service can't answer, or a browser can't be shown the form. */
+    membershipIsDown: false, showsNoForm: false,
+    /** Tokens come without the Action having run, or with these claims besides. */
+    skipsAction: false, extraClaims: {} as Row,
+    /** What a new Action's build ends as. */
+    buildFails: false,
+    tokenStatus: 0, revokeFails: false, readFails: '', hooksNotAllowed: false,
     /** Auth0 leaves the options of a connection out of its answer, or only the secret in them. */
     hidesOptions: false, hidesSecret: false,
     /** What a new app comes with beyond what was asked for. */
@@ -92,15 +127,70 @@ export class FakeAuth0 {
     /** Auth0 refuses to register a client, or says yes to a deletion and does nothing. */
     registerFails: false, registerAnswerLost: false, agreementsStay: false, clientGrantsStay: false, settingsFail: false,
     /** The address of a client whose settings Auth0 refuses to change. */
-    clientChangesFail: '' };
+    clientChangesFail: '', formsChange: false,
+    /** The start of a change that Auth0 refuses, as `PATCH actions/act_1`. */
+    writeFails: '' };
+  /** Runs before each change, as another run at the same time might. */
+  onWrite: (what: string, body: Row) => void = () => {};
   readonly #refresh = new Map<string, { sub: string; client: string; audience: string; scope: string }>();
-  readonly #codes = new Map<string, { sub: string; client: string; audience: string; scope: string; challenge: string; redirect: string }>();
+  readonly #codes = new Map<string, { sub: string; client: string; audience: string; scope: string; challenge: string; redirect: string; claims: Row }>();
   readonly #key: KeyObject;
 
   constructor(keysFile: string) {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     this.#key = privateKey;
     writeFileSync(keysFile, JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig', alg: 'RS256' }] }));
+  }
+
+  get action(): Row | undefined {
+    return this.actions.find((a) => a.name === ACTION_NAME);
+  }
+  get actionSettings(): ActionSettings {
+    return readSettings(this.action!.code)!;
+  }
+  /** Leaves the tenant as the membership service's apply does: its API, the admin pages' app, the form and the Action with its key. */
+  installMembership(owner: { auth0UserId: string; userId: string; tenantId: string }, more: Row = {}): void {
+    const { code, form, flows } = readActionPackage();
+    const page = `${MEMBERSHIP_ORIGIN}/admin/`;
+    const audience = `${MEMBERSHIP_ORIGIN}/mcp`;
+    const app = {
+      client_id: newId('cli'), name: ADMIN_APP.name, is_first_party: true, app_type: 'spa', grant_types: [...GRANT_TYPES], token_endpoint_auth_method: 'none', callbacks: [page],
+      allowed_logout_urls: [page], web_origins: [], allowed_origins: [], refresh_token: { ...ADMIN_APP.refreshToken },
+      client_metadata: { 'service-deployment-setup': 'all services', 'service-deployment-setup-shared': ADMIN_APP.id },
+    };
+    this.clients.push(app);
+    this.apis.push({ id: newId('api'), identifier: audience, name: 'membership' });
+    this.grants.push({ id: newId('cgr'), client_id: app.client_id, audience, subject_type: 'user', scope: ['m:read', 'm:write', 'm:admin'] });
+    const flowIds = Object.fromEntries(Object.entries(flows).map(([marker, flow]) => {
+      this.flows.push({ id: newId('flw'), ...structuredClone(flow) });
+      return [marker, this.flows.at(-1)!.id as string];
+    }));
+    this.forms.push({ id: newId('frm'), ...formWith(form, flowIds) });
+    const settings = {
+      membershipAudience: audience, services: [],
+      membershipService: {
+        claimNamespace: `${MEMBERSHIP_ORIGIN}/`, roles: ['CHAT', 'SCRIPT'], adminPagesClientId: app.client_id, adminPageAddress: page, owner,
+        tokenIssuer: `https://${this.domain}/`, address: MEMBERSHIP_ORIGIN, signInFormId: this.forms.at(-1)!.id, sendsMessages: false, ...more,
+      },
+    } as ActionSettings;
+    const id = newId('act');
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const { kty, crv, x, y, d } = privateKey.export({ format: 'jwk' });
+    this.actions.push({ id, name: ACTION_NAME, code: withSettings(code, settings), runtime: ACTION_RUNTIME, supported_triggers: [ACTION_TRIGGER], dependencies: [], secrets: [{ name: KEY_SECRET }], status: 'built' });
+    this.actionSecrets.set(id, { [KEY_SECRET]: JSON.stringify({ kty, crv, x, y, d }) });
+    this.#deploy(this.actions.at(-1)!);
+    this.bindings['post-login']!.push({ id: newId('bnd'), display_name: ACTION_NAME, action: { id, name: ACTION_NAME } });
+  }
+  /** Writes other settings into the installed Action, as another service's run or a person would. */
+  changeSettings(change: (settings: ActionSettings) => ActionSettings): void {
+    this.action!.code = withSettings(this.action!.code, change(this.actionSettings));
+    this.#deploy(this.action!);
+  }
+  readonly #deployedSecrets = new Map<string, Record<string, string>>();
+  #deploy(action: Row): void {
+    action.deployed_version = { code: action.code, runtime: action.runtime, secrets: action.secrets, dependencies: action.dependencies };
+    action.all_changes_deployed = true;
+    this.#deployedSecrets.set(action.id, { ...this.actionSecrets.get(action.id) });
   }
 
   /** As when an app is made in the dashboard: it starts out on every connection. */
@@ -143,17 +233,22 @@ export class FakeAuth0 {
     return this.clients.find((c) => c.name === name);
   }
 
-  /** The browser's part of a sign-in: gives where Auth0 sends it back to. */
-  authorize(url: URL, sub: string): URL {
+  /** The browser's part of a sign-in: gives where Auth0 sends it back to, or undefined when it shows the Action's form instead. */
+  async authorize(url: URL, sub: string): Promise<URL | undefined> {
     const q = url.searchParams;
     const client = this.clients.find((c) => c.client_id === q.get('client_id'));
     const redirect = q.get('redirect_uri')!;
     if (!client?.callbacks?.includes(redirect)) throw new Error('callback mismatch');
     const connection = this.connections.find((c) => c.name === q.get('connection'));
     if (!connection?.clients.includes(client.client_id)) throw new Error('the app is not on that connection');
+    const audience = q.get('audience')!;
+    const scope = q.get('scope')!;
     const back = new URL(redirect);
     back.searchParams.set('state', q.get('state')!);
-    const { denied } = this.#runActions('post-login', client, q.get('audience')!, sub, 'oidc-basic-profile');
+    const { denied, page, claims } = await this.#runAction(client, audience, sub, {
+      protocol: 'oidc-basic-profile', redirect_uri: redirect, requested_scopes: scope.split(' '),
+    });
+    if (page) return undefined;
     if (denied !== undefined) {
       back.searchParams.set('error', 'access_denied');
       back.searchParams.set('error_description', denied);
@@ -161,9 +256,7 @@ export class FakeAuth0 {
     }
     const code = randomBytes(24).toString('base64url');
     this.tokens.push(code);
-    this.#codes.set(code, {
-      sub, client: client.client_id, audience: q.get('audience')!, scope: q.get('scope')!, challenge: q.get('code_challenge')!, redirect,
-    });
+    this.#codes.set(code, { sub, client: client.client_id, audience, scope, challenge: q.get('code_challenge')!, redirect, claims });
     back.searchParams.set('code', code);
     return back;
   }
@@ -176,35 +269,55 @@ export class FakeAuth0 {
     return token;
   }
 
-  /** The handlers wait for nothing, so what they did is there as soon as they return. */
-  #runActions(trigger: 'post-login' | 'credentials-exchange', client: Row, audience: string, sub: string, protocol: string): { claims: Row; denied?: string } {
-    const claims: Row = {};
+  /** What the membership service answers the Action. */
+  readonly #membershipAnswers = async (input: string, init: { headers: Record<string, string>; body: string }): Promise<Response> => {
+    if (this.faults.membershipIsDown) throw new TypeError('fetch failed');
+    if (new URL(input).pathname !== '/jsonrpc') return json(404, {});
+    if (!this.membershipTakes(init.headers['authorization']!.slice(7))) return json(401, {});
+    const { id, method, params } = JSON.parse(init.body) as { id: number; method: string; params: Row };
+    const refuse = (name: string): Response => json(200, { jsonrpc: '2.0', id, error: { code: -32009, message: name, data: { errors: [{ __typename: name }] } } });
+    if (method === 'makeServiceKnown') {
+      if (this.knownServices.some((service) => service.audience === params.audience)) return refuse('ServiceAlreadyKnown');
+      this.knownServices.push(params);
+      return json(200, { jsonrpc: '2.0', id, result: {} });
+    }
+    const person = this.people.get(params.subject);
+    if (person === undefined) return refuse('InviteNeeded');
+    const { userId, tenantId, role } = person;
+    return json(200, { jsonrpc: '2.0', id, result: { signIn: { userId, role, otherRoles: [], tenancyGroups: [{ tenantId, name: 'Home' }], defaultTenantId: tenantId }, addressUnverified: false } });
+  };
+
+  /** Runs what is deployed of the Action, if it is bound. */
+  async #runAction(client: Row, audience: string, sub: string, transaction: Row): Promise<{ claims: Row; denied?: string; page?: boolean }> {
+    const claims: Row = { ...this.faults.extraClaims };
     let denied: string | undefined;
-    for (const binding of this.bindings[trigger]!) {
+    let page = false;
+    for (const binding of this.faults.skipsAction ? [] : this.bindings['post-login']!) {
       const action = this.actions.find((a) => a.id === binding.action.id);
-      if (action === undefined || !action.code.includes('exports.')) continue;
+      if (action?.name !== ACTION_NAME) continue;
       const module = { exports: {} as Row };
-      new Function('exports', 'module', 'require', action.code)(module.exports, module, () => ({}));
-      const handler = trigger === 'post-login' ? module.exports['onExecutePostLogin'] : module.exports['onExecuteCredentialsExchange'];
-      void handler(
-        { secrets: this.actionSecrets.get(action.id) ?? {}, resource_server: { identifier: audience }, client: { client_id: client.client_id },
-          user: { user_id: sub, identities: this.linked.has(sub) ? [{}, {}] : [{}] }, transaction: { protocol } },
-        { accessToken: { setCustomClaim: (k: string, v: unknown) => (claims[k] = v) }, access: { deny: (...why: string[]) => { denied = why.at(-1)!; } } },
+      new Function('exports', 'module', 'require', 'fetch', 'console', action.deployed_version.code)(module.exports, module, () => ({}), this.#membershipAnswers, { log: () => {} });
+      const provider = sub.split('|')[0]!;
+      await module.exports['onExecutePostLogin'](
+        {
+          secrets: this.#deployedSecrets.get(action.id) ?? {}, resource_server: { identifier: audience }, client: { client_id: client.client_id }, connection: { name: provider },
+          user: { user_id: sub, email: `${sub.slice(-6)}@example.com`, email_verified: true, identities: this.linked.has(sub) ? [{}, {}] : [{}] }, transaction,
+        },
+        {
+          accessToken: { setCustomClaim: (k: string, v: unknown) => (claims[k] = v) }, access: { deny: (...why: string[]) => { denied = why.at(-1)!; } },
+          redirect: { canRedirect: () => !this.faults.showsNoForm }, prompt: { render: () => { page = true; } },
+        },
       );
     }
-    return denied === undefined ? { claims } : { claims, denied };
+    return denied === undefined ? { claims, page } : { claims, denied };
   }
 
-  /** Gives no token when an Action denies it. */
-  #issue(trigger: 'post-login' | 'credentials-exchange', client: Row, audience: string, sub: string, scopes: string[], protocol = ''): { token: string } | { denied: string } {
-    const { claims, denied } = this.#runActions(trigger, client, audience, sub, protocol);
-    if (denied !== undefined) return { denied };
+  #issue(client: Row, audience: string, sub: string, scopes: string[], claims: Row = {}): string {
     const now = Math.floor(Date.now() / 1000);
-    const token = this.#sign({
+    return this.#sign({
       iss: `https://${this.domain}/`, sub, aud: audience, iat: now, exp: now + 3600, client_id: client.client_id, jti: randomBytes(8).toString('hex'),
       scope: scopes.join(' '), ...claims,
     });
-    return { token };
   }
 
   async #token(body: Row): Promise<Response> {
@@ -219,23 +332,18 @@ export class FakeAuth0 {
       if (client === undefined || client.client_secret !== body['client_secret']) return json(401, { error: 'access_denied', error_description: 'Unauthorized' });
       const grant = this.grants.find((g) => g.client_id === client.client_id && g.audience === body['audience'] && g.subject_type === 'client');
       if (grant === undefined && !this.faults.ignoresGrants) return json(403, { error: 'access_denied', error_description: 'no grant' });
-      let scopes: string[] = grant?.scope ?? [];
-      const asked = String(body['scope'] ?? '').split(' ').filter((s) => s !== '');
-      if (asked.length > 0) {
-        if (this.faults.ignoresScopes) scopes = asked;
-        else if (!asked.every((s) => scopes.includes(s))) return json(403, { error: 'access_denied', error_description: 'not granted' });
-      }
+      const scopes: string[] = grant?.scope ?? [];
       this.machineTokens++;
-      const made = this.#issue('credentials-exchange', client, body['audience'], `${client.client_id}@clients`, scopes);
-      if ('denied' in made) return json(403, { error: 'server_error', error_description: made.denied });
-      return json(200, { access_token: made.token, token_type: 'Bearer', expires_in: 3600 });
+      return json(200, { access_token: this.#issue(client, body['audience'], `${client.client_id}@clients`, scopes), token_type: 'Bearer', expires_in: 3600 });
     }
     let session: { sub: string; client: string; audience: string; scope: string } | undefined;
+    let claims: Row | undefined;
     if (body['grant_type'] === 'authorization_code') {
       const code = this.#codes.get(body['code']);
       this.#codes.delete(body['code']);
       if (code?.challenge !== createHash('sha256').update(String(body['code_verifier'])).digest('base64url')) return json(400, { error: 'invalid_grant' });
       session = code;
+      claims = code?.claims;
     } else {
       session = this.#refresh.get(body['refresh_token']);
       this.#refresh.delete(body['refresh_token']);
@@ -244,10 +352,13 @@ export class FakeAuth0 {
     const client = this.clients.find((c) => c.client_id === session.client)!;
     const grant = this.grants.find((g) => g.client_id === session.client && g.audience === session.audience && g.subject_type === 'user');
     if (grant === undefined) return json(403, { error: 'access_denied' });
-    const protocol = body['grant_type'] === 'refresh_token' ? 'oauth2-refresh-token' : 'oidc-basic-profile';
-    const made = this.#issue('post-login', client, session.audience, session.sub, grant.scope, protocol);
-    if ('denied' in made) return json(403, { error: 'access_denied', error_description: made.denied });
-    const answer: Row = { access_token: made.token, token_type: 'Bearer', expires_in: 3600, scope: session.scope };
+    if (claims === undefined) {
+      const ran = await this.#runAction(client, session.audience, session.sub, { protocol: 'oauth2-refresh-token' });
+      if (ran.denied !== undefined) return json(403, { error: 'access_denied', error_description: ran.denied });
+      claims = ran.claims;
+    }
+    const scopes = session.scope.split(' ').filter((one) => (grant['scope'] as string[]).includes(one));
+    const answer: Row = { access_token: this.#issue(client, session.audience, session.sub, scopes, claims), token_type: 'Bearer', expires_in: 3600, scope: session.scope };
     if (session.scope.includes('offline_access')) {
       const refresh = `v1.${randomBytes(24).toString('base64url')}`;
       this.tokens.push(refresh);
@@ -282,7 +393,12 @@ export class FakeAuth0 {
     if (kind === 'hooks' && this.faults.hooksNotAllowed) {
       return json(403, { statusCode: 403, error: 'Forbidden', message: 'Feature is deprecated to read-only.', errorCode: 'hooks_not_allowed' });
     }
-    if (method !== 'GET' && !url.pathname.endsWith('/preview')) this.writes.push(`${method} ${url.pathname.slice('/api/v2/'.length)}`);
+    if (method !== 'GET' && !url.pathname.endsWith('/preview')) {
+      const what = `${method} ${url.pathname.slice('/api/v2/'.length)}`;
+      if (this.faults.writeFails !== '' && what.startsWith(this.faults.writeFails)) return json(400, { message: 'no' });
+      this.writes.push(what);
+      this.onWrite(what, body);
+    }
     const refused = queryProblem(url.pathname.slice('/api/v2/'.length), url.searchParams);
     if (refused !== undefined) {
       return json(400, { statusCode: 400, error: 'Bad Request', message: `Query validation error: ${refused}`, errorCode: 'invalid_query_string' });
@@ -330,8 +446,58 @@ export class FakeAuth0 {
       if (method === 'PATCH') Object.assign(this.settings, body);
       return json(200, this.settings);
     }
-    if (kind === 'actions' && id === 'triggers') return list('bindings', this.bindings[more!]!);
-    if (kind === 'actions') return more === undefined ? list('actions', this.actions) : one(this.actions.find((a) => a.id === more));
+    if (kind === 'actions' && id === 'triggers') {
+      if (method === 'PATCH') {
+        this.bindings[more!] = (body['bindings'] as Row[]).map(({ ref, display_name }) => {
+          const old = Object.values(this.bindings).flat().find((b) => b.id === ref.value);
+          const action = this.actions.find((a) => a.id === (ref.type === 'action_id' ? ref.value : old?.action.id));
+          return { id: old?.id ?? newId('bnd'), display_name, action: { id: action?.id ?? old?.action.id, name: action?.name ?? old?.action.name } };
+        });
+      }
+      return list('bindings', this.bindings[more!]!);
+    }
+    if (kind === 'actions') {
+      const action = this.actions.find((a) => a.id === more);
+      if (method === 'POST' && more === undefined) {
+        const made: Row = { id: newId('act'), all_changes_deployed: false, status: this.faults.buildFails ? 'failed' : 'built', ...body };
+        this.actions.push(made);
+        this.actionSecrets.set(made.id, {});
+        return json(201, made);
+      }
+      if (more === undefined) return list('actions', this.actions);
+      if (action === undefined) return one(undefined);
+      if (url.pathname.endsWith('/deploy')) this.#deploy(action);
+      else if (method === 'PATCH') {
+        const { secrets, ...rest } = body as { secrets?: { name: string; value: string }[] };
+        Object.assign(action, rest, { all_changes_deployed: false });
+        if (secrets !== undefined) {
+          this.actionSecrets.set(action.id, Object.fromEntries(secrets.map(({ name, value }) => [name, value])));
+          action.secrets = secrets.map(({ name }) => ({ name }));
+        }
+      } else if (method === 'DELETE') {
+        this.actions = this.actions.filter((a) => a !== action);
+        return new Response(null, { status: 204 });
+      }
+      return one(action);
+    }
+    if (kind === 'forms' || kind === 'flows') {
+      const rows = this[kind];
+      if (method === 'POST') {
+        rows.push({ id: newId(kind === 'forms' ? 'frm' : 'flw'), created_at: 'now', ...body });
+        return json(201, rows.at(-1));
+      }
+      if (id === undefined) return list(kind, rows.map(({ id: its, name }) => ({ id: its, name })));
+      const row = rows.find((one_) => one_.id === id);
+      if (row !== undefined && method === 'PATCH') Object.assign(row, body);
+      return one(this.faults.formsChange && kind === 'forms' && row !== undefined ? { ...row, start: { hidden_fields: [{ key: 'x' }] } } : row);
+    }
+    if (kind === 'branding') {
+      if (method === 'PATCH') Object.assign(this.branding, body);
+      return json(200, this.branding);
+    }
+    if (kind === 'emails') return one(this.mail);
+    if (kind === 'email-templates') return one(this.messages.has(id!) ? { enabled: this.messages.get(id!) } : undefined);
+    if (kind === 'attack-protection') return one(this.protection[id!]);
     if (kind === 'connections' && more === 'clients' && method === 'PATCH') {
       const connection = this.connections.find((c) => c.id === id)!;
       for (const { client_id, status } of body as unknown as { client_id: string; status: boolean }[]) {
@@ -375,6 +541,10 @@ export class FakeAuth0 {
       }
       set([...rows(), made]);
       return json(201, made);
+    }
+    if (method === 'PATCH' && kind === 'client-grants') {
+      const row = rows().find((r) => r[idKey] === id);
+      return one(row === undefined ? undefined : Object.assign(row, body));
     }
     if (method === 'PATCH' && kind === 'clients') {
       const row = rows().find((r) => r[idKey] === id);
