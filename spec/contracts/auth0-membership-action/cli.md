@@ -216,10 +216,6 @@ tenant. If one fails, this contract has to change first.
   plan, through its email provider. Auth0's price list has "Email
   Workflow" as not available on the free plan, and doesn't say whether
   that covers a form's message.
-- `logoAddress`: a message sent with one shows the picture, and one
-  sent without it has no empty or broken picture in its place. A
-  browser that sends the form's requests again with an added
-  `logo_address` gets no picture of its choosing into the message.
 - `sendsMessages`, and again when the form changes: with an address
   nobody verified, the form's requests are sent again with an added
   `vars`, an added `verified_address` field, a jump past the message
@@ -277,8 +273,7 @@ string.
         "tokenIssuer": "https://sign-in.example.test/",
         "address": "https://members.example.test",
         "signInFormId": "ap_fake",
-        "sendsMessages": false,
-        "logoAddress": "https://pictures.example.test/logo.png"
+        "sendsMessages": false
       },
       "services": [
         {
@@ -294,12 +289,10 @@ string.
       ]
     }
 
-In `membershipService`, the first five are for the owner's way in.
-`address`, `signInFormId` and `sendsMessages` are for asking the
-membership service about sign-ins to other services. `tokenIssuer` is
-for both, and `logoAddress`, which may be left out, is for the message
-alone. A fault in a field only one of the two ways uses changes
-nothing for the other.
+In `membershipService`, the first five are for the owner's way in, and
+the last three for asking the membership service about sign-ins to
+other services. `tokenIssuer` is for both. A fault in a field only one
+of them uses changes nothing for the other.
 
 - `membershipService claimNamespace`: what the membership service's
   own claim names start with. Same form as a service's.
@@ -334,14 +327,6 @@ nothing for the other.
 - `membershipService sendsMessages`: true or false: whether the form
   may offer to send a message, which needs an email provider at Auth0.
   @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
-- `membershipService logoAddress`: the picture at the top of the
-  form's message, for every service. A web address of 1 to 500
-  characters that starts with `https://`, of printable ASCII
-  characters only, with no white space, quotation mark, apostrophe,
-  backtick, `<`, `>`, `\`, `{` or `}`, where anyone can load a PNG or
-  JPEG. Left out when there is none. One not in this form counts as
-  left out, and the log says so. It is never at fault, so a wrong
-  picture stops nobody signing in.
 - `services name`: what people call the service. Sent to the
   membership service, and shown in the form and its message. 1 to 64
   characters with no control character or line break, and no white
@@ -575,9 +560,8 @@ scopes asked for.
   `vars` stay on Auth0's side but for what a screen shows: `start`,
   one of the four in Usage; `service_name`; `address`, but at start
   `code`; `provider_name`; `sign_out_address`; `explanation`, at start
-  `code`; `message_reference`, a new random value that ties a message
-  code to this one sign-in; and `logo_address`, the `logoAddress` when
-  there is one, for the message alone. The explanation is one of a few
+  `code`; and `message_reference`, a new random value that ties a
+  message code to this one sign-in. The explanation is one of a few
   fixed texts. It says that this way of signing in can't use the
   service yet or, when there is an `existingAccountProvider`, that the
   person already has an account here, which provider it signs in with,
@@ -594,15 +578,8 @@ scopes asked for.
   sign-in sends 4 messages and allows 40 tries at most. It says that
   the code is to confirm the address for a sign-in to the service, by
   name, to type it only on the page that asked for it, and to ignore
-  the message if that wasn't them. It holds no link. With a
-  `logoAddress` it opens with that picture, 64 pixels wide, marked as
-  decoration so that a screen reader skips it. It is not a link, and
-  its address is written into the message through the template's
-  `escape` filter. Its address is the same in every message and has
-  nothing added to it. Whoever hosts it may see when it is loaded and
-  from which network address, but not for which message or email
-  address. A mail app that doesn't load pictures loses nothing else.
-  Without one the message has no picture. Its wording may change.
+  the message if that wasn't them. It holds no link. Its wording may
+  change.
   @spec(framework-runtime:requirements.memberships.several-ways-to-sign-in)
 - `contracts.membership-service.schema.Mutation.makeServiceKnown`:
   called by `onExecutePostLogin` at every login that isn't a renewal,
@@ -647,14 +624,13 @@ scopes asked for.
 - `log`: one line, through `console.log`, when a request ends as
   `denied: try again` or `denied: settings`, when the owner's way in
   is refused because of the settings, when a service couldn't be made
-  known, when the form is shown with `sendsMessages` true and a
-  `logoAddress` not in its form, and whenever `SETTINGS` as a whole
-  can't be read. It names the step and how it failed: an HTTP status,
-  a JSON-RPC code, that it timed out, wasn't reached or answered
-  oddly, which fields named in this contract are at fault or not in
-  their form, or only that something unexpected failed. It never holds
-  a code, an address, a name, an ID, a token, a key or any value from
-  the settings. Nothing parses it, and nothing else is logged.
+  known, and whenever `SETTINGS` as a whole can't be read. It names
+  the step and how it failed: an HTTP status, a JSON-RPC code, that it
+  timed out, wasn't reached or answered oddly, which fields named in
+  this contract are at fault, or only that something unexpected
+  failed. It never holds a code, an address, a name, an ID, a token, a
+  key or any value from the settings. Nothing parses it, and nothing
+  else is logged.
   @spec(framework-runtime:requirements.memberships.current-groups-in-token)
 - `nothing else`: no claim on the ID token, no scope added or removed,
   and no change to the user's profile or metadata.
