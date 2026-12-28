@@ -58,7 +58,7 @@ export interface Look {
   /** Whether the Action has its key. */
   readonly actionHasKey: boolean;
   /** Every revision that serves, this run's region first, with its region and whether the service is closed there. */
-  readonly serving: readonly (Revision & { readonly region: Region; readonly isClosed: boolean })[];
+  readonly serving: readonly (Revision & { readonly region: Region })[];
   /** Whether the service still has to move from a version of the setup that had the stub. */
   readonly isMoving: boolean;
   /** The secret that an earlier version kept the script's credential in, if it is there. */
@@ -220,7 +220,7 @@ export async function look(options: LookOptions): Promise<Look> {
   return {
     saved, oldAudiences, oldRegions, found,
     tenant: inAuth0.tenant, settingsAreLost: inAuth0.settingsAreLost, actionHasKey: inAuth0.actionHasKey, serving, cost,
-    isMoving: stillMoves(serving),
+    isMoving: serving.length > 0 && !serving.some(isFromThisVersion),
     pooledAddress: inGoogle.versions.has(names.earlier.pooledDatabaseUrl) ? names.earlier.pooledDatabaseUrl : undefined,
     scriptCredential: inGoogle.versions.has(names.earlier.scriptCredential) ? names.earlier.scriptCredential : undefined,
     notFound: [...inAuth0.notFound, ...inNeon.notFound, ...inGoogle.notFound],
@@ -233,15 +233,9 @@ async function servingRevisions({ config, names, google }: LookOptions, oldRegio
     const service = await google.service(region, names.service);
     const name = service?.latestReadyRevision;
     const revision = name === undefined ? undefined : await google.revision(region, names.service, name);
-    return revision === undefined ? [] : [{ ...revision, region, isClosed: service?.ingress === CLOSED }];
+    return revision === undefined ? [] : [{ ...revision, region }];
   }));
   return found.flat();
-}
-
-/** Once a revision of this version serves, one of an earlier version in a region the service leaves counts only while it is open. */
-function stillMoves(serving: Look['serving']): boolean {
-  const earlier = serving.filter((revision) => !isFromThisVersion(revision));
-  return earlier.some(({ isClosed }) => !isClosed) || (earlier.length > 0 && earlier.length === serving.length);
 }
 
 /** What the project's stored things cost a month once the run has ended, and how much of that the run adds. */

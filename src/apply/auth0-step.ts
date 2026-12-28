@@ -488,6 +488,22 @@ export class Auth0Step {
     this.#o.report.line(`Added the service to the membership Action's settings.`);
   }
 
+  /**
+   * So that no new token works at a revision of an earlier version that couldn't be closed.
+   *
+   * @spec(framework-runtime:requirements.deploy.only-intended-callers)
+   */
+  async takeEntryOut(): Promise<void> {
+    const { auth0, found, audiences, report } = this.#o;
+    const hasEntry = (settings: ActionSettings): boolean => settings.services.some(({ audience }) => audiences.includes(audience));
+    if (found.action === undefined || found.settings === undefined || !hasEntry(found.settings)) return;
+    this.#actionId = found.action.id;
+    await this.#writeSettings((before) => ({ ...before, services: before.services.filter(({ audience }) => !audiences.includes(audience)) }), audiences);
+    const after = readSettings((await auth0.action(this.#actionId))?.code);
+    if (after === undefined || hasEntry(after)) throw checkFailed("The membership Action, read back, still has the service's entry.");
+    report.line("Took the service's entry out of the membership Action, so nobody can sign in to it.");
+  }
+
   /** Last of all, with --new-api, and right before the old APIs go: what else names them. */
   async forgetAudiences(old: readonly string[]): Promise<void> {
     await this.#closeWays(old);

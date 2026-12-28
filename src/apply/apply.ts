@@ -196,6 +196,8 @@ interface KeyToGo {
 const isForAction = (issuer: string): boolean => issuer === ACTION_ISSUER;
 const keyTitle = (issuer: string): string => (isForAction(issuer) ? "the membership Action's old key" : `the script key ${issuer}`);
 
+type Serving = 'this version' | 'an earlier one' | 'none' | 'unknown';
+
 /** Steps 3 to 7 of one `apply`, with the lock held. */
 class ApplyRun {
   readonly #p: Parts;
@@ -207,8 +209,8 @@ class ApplyRun {
   #closed = false;
   /** From the login's old password ending until a revision has the new one, when stopping would leave the service down. */
   #mustGoOn = false;
-  /** Whether the revision that serves was started by this version of the setup, in this run or before. */
-  #newOneServes = false;
+  /** Whose revision serves. Undefined before it is read, and from asking for a new one until that serves. */
+  #whoServes: Serving | undefined;
   /** The revision this run got to serve in its region. */
   #tookOver: string | undefined;
   #keysToGo: readonly KeyToGo[] = [];
@@ -226,13 +228,12 @@ class ApplyRun {
     const access = new PublicAccess(google, names.service, [config.google.region, ...readOldRegions(this.#p)], report);
     try {
       report.doing('Reading what is in the three accounts now.');
+      this.#whoServes = await this.#whoseServes();
       const { sleep, now } = this.#p.world;
       const seen = await look({
         ...this.#p, newApi: options.newApi, adopt: options.adopt, acceptClients: options.acceptClients, signInSecrets: this.#p.credentials.signInSecrets,
         checksOtherApi: this.#otherApi === 'try', sleep, now, onServing: (serving) => {
           this.#keysToGo = this.#findKeysToGo(serving);
-          // A revision this version started looks for the key table where a run moved it to.
-          this.#newOneServes = serving.some((revision) => revision.region === config.google.region && isFromThisVersion(revision));
         },
       });
       if (seen.pooledAddress !== undefined) this.#pooled = { secret: seen.pooledAddress, readBy: this.#readerOf(seen.serving, seen.pooledAddress) };
@@ -255,7 +256,7 @@ class ApplyRun {
         state.removeLastApply();
         await this.#closeOnce(access);
       }
-      if (!this.#newOneServes) error = await this.#putKeyTableBack(error);
+      error = await this.#putKeyTableBack(error);
       const more: string[] = [];
       const stillTaken = this.#keysToGo.filter(({ region, revision }) => region !== config.google.region || this.#tookOver === undefined || revision === this.#tookOver);
       if (stillTaken.length > 0) {
@@ -278,7 +279,7 @@ class ApplyRun {
   }
 
   /** Whose revision serves, in any region the service is in. One of this version's outweighs the others, which are on their way out. */
-  async #whoseServes(): Promise<'this version' | 'an earlier one' | 'none' | 'unknown'> {
+  async #whoseServes(): Promise<Serving> {
     const { state, google, config, names } = this.#p;
     let found: 'an earlier one' | 'none' | 'unknown' = 'none';
     for (const region of [config.google.region, ...readOldRegions(this.#p)]) {
@@ -303,7 +304,7 @@ class ApplyRun {
     try {
       const projectId = readSavedState(state.stateFile('neon')).attributes('neon_project.service')?.['id'] as string | undefined;
       if (this.#database === undefined && projectId === undefined) return error;
-      const whose = await this.#whoseServes();
+      const whose = this.#whoServes ?? (await this.#whoseServes());
       if (whose === 'this version' || (whose === 'none' && this.#database === undefined)) return error;
       this.#database ??= await this.#openDatabase(projectId!);
       if (whose !== 'unknown') {
@@ -483,6 +484,8 @@ class ApplyRun {
       },
       makeApis: () => this.#makeApis(imports, [address.audience, ...seen.oldAudiences]),
     });
+    if (seen.isMoving) state.moving = true;
+    else if (await this.#closeEarlierOnesFirst(access, seen.serving, step)) closedAtTheStart = true;
     let auth0: Auth0Result;
     try {
       auth0 = await step.setUp();
@@ -521,7 +524,11 @@ class ApplyRun {
       state.replacingKey = false;
     }
     if (seen.isMoving) {
-      await this.#closeEarlierOnes(access, seen.oldRegions);
+      try {
+        await this.#closeEarlierOnes(access, seen.oldRegions);
+      } catch (error) {
+        throw checkFailed(`${message(error)} So the service's entry isn't in the membership Action yet, and nobody can sign in. Run apply again.`);
+      }
       await step.finishMove();
     }
     if (seen.isMoving || keys.newPrivateKey !== undefined) await step.readBack(false);
@@ -530,7 +537,10 @@ class ApplyRun {
 
     // Step 7.
     this.#tellWhatThereIs(auth0, keys.callers, step);
-    if (seen.isMoving) this.#tellNextStepsOfMove();
+    if (state.moving) {
+      this.#tellNextStepsOfMove();
+      state.moving = false;
+    }
     const { packed } = this.#p;
     const outside = new OutsideCheck({
       address, names, isMembershipService: isMembership, waysToSignIn: config.service.signInWays, auth0: this.#p.auth0, signIn: this.#p.signIn,
@@ -605,8 +615,9 @@ class ApplyRun {
    *
    * @spec(framework-runtime:requirements.deploy.only-intended-callers)
    */
-  async #closeEarlierOnes(access: PublicAccess, regions: readonly Region[]): Promise<void> {
+  async #closeEarlierOnes(access: PublicAccess, regions: readonly Region[]): Promise<Region[]> {
     const { google, names } = this.#p;
+    const closed: Region[] = [];
     for (const region of regions) {
       try {
         const service = await google.service(region, names.service);
@@ -614,12 +625,27 @@ class ApplyRun {
         const revision = service.latestReadyRevision === undefined ? undefined : await google.revision(region, names.service, service.latestReadyRevision);
         if (revision !== undefined && isFromThisVersion(revision)) continue;
         await access.closeIn(region);
+        closed.push(region);
       } catch (error) {
-        throw checkFailed(
-          `The service in ${region}, which this one replaces, runs an earlier version's revision and couldn't be closed: ${message(error)}. So the service's entry isn't in the membership Action yet, ` +
-            'and nobody can sign in. Run apply again.',
-        );
+        throw new Error(`The service in ${region} runs an earlier version's revision and couldn't be closed: ${message(error)}.`);
       }
+    }
+    return closed;
+  }
+
+  /** For a run that isn't a move, as a revision of this version serves already: the entry may be in. Says whether the service this run sets up was closed. */
+  async #closeEarlierOnesFirst(access: PublicAccess, serving: Look['serving'], step: Auth0Step): Promise<boolean> {
+    const regions = serving.filter((revision) => !isFromThisVersion(revision)).map(({ region }) => region);
+    try {
+      return (await this.#closeEarlierOnes(access, regions)).includes(this.#p.config.google.region);
+    } catch (error) {
+      const taken = await step.takeEntryOut().then(
+        () => "The service's entry isn't in the membership Action now, so nobody can sign in. Run apply again.",
+        (failure: unknown) =>
+          `Its entry couldn't be taken out of the membership Action either: ${message(failure)}. So whoever can sign in to the service may get in there, whatever their roles. ` +
+          "Close it in Google Cloud's console: Cloud Run, the service, Networking, Ingress, Internal. Then run apply again.",
+      );
+      throw checkFailed(`${message(error)} ${taken}`);
     }
   }
 
@@ -829,6 +855,7 @@ class ApplyRun {
         secret_settings: { [variables.databaseUrl]: databaseUrl },
         revision_marker: marker,
       });
+    this.#whoServes = undefined;
     for (let attempt = 1; ; attempt++) {
       try {
         await start();
@@ -855,7 +882,7 @@ class ApplyRun {
         if (now.latestReadyRevision !== before?.latestReadyRevision) report.line(`Started the revision ${now.latestReadyRevision}.`);
         serving = now.latestReadyRevision;
         // It looks for the key table in its new place, whatever happens next.
-        this.#newOneServes = true;
+        this.#whoServes = 'this version';
         this.#tookOver = serving;
         break;
       }

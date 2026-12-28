@@ -31,7 +31,7 @@ export class FakeGoogle {
   readonly registry = new FakeRegistry('ya29.google-token-0123456789');
   readonly project = 'my-project';
   readonly number = '123456789012';
-  readonly token = 'ya29.google-token-0123456789';
+  token = 'ya29.google-token-0123456789';
   enabled = new Set(['serviceusage.googleapis.com']);
   services: FakeService[] = [];
   secrets = new Map<string, { version: number; value: string; state: string }[]>();

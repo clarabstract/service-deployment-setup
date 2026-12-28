@@ -172,11 +172,14 @@ test('a run that ends between the revision and the entry leaves the entry to the
   assert.equal(w.service()!.ready, 2);
   assert.deepEqual(entries(w), []);
   assert.equal(await keyTable(w), 'service_runtime', 'the new revision serves, and looks for it here');
+  assert.doesNotMatch(cut.out, /has moved/);
   w.onRevision = () => {};
   w.auth0.faults.writeFails = '';
   const next = await w.apply();
   assert.equal(next.code, 0, next.err);
+  assert.match(next.out, /has moved to the membership Action/, 'the run that finishes the move says what comes next');
   await isMoved(w);
+  assert.doesNotMatch((await w.apply()).out, /has moved/, 'and only that one');
 });
 
 test('Discord is turned on only after the new revision serves and the entry is in', async () => {
@@ -244,12 +247,12 @@ test('the service in a region it leaves is closed before the entry goes in, and 
   assert.deepEqual(entries(w), [w.audience(EAST)]);
 });
 
-test('when the service in the old region can’t be closed, no entry goes in', async () => {
+test('when the service in the old region canâ€™t be closed, no entry goes in', async () => {
   const w = await leavingItsRegion();
   w.google.faults.ingressFails = true;
   const failed = await w.apply('--new-api');
   assert.equal(failed.code, 5, failed.err);
-  assert.match(failed.err, /The service in us-west1, which this one replaces, runs an earlier version's revision and couldn't be closed/);
+  assert.match(failed.err, /The service in us-west1 runs an earlier version's revision and couldn't be closed/);
   assert.deepEqual(entries(w), []);
   assert.equal(await keyTable(w), 'service_runtime');
   w.google.faults.ingressFails = false;
@@ -259,7 +262,7 @@ test('when the service in the old region can’t be closed, no entry goes in', asy
   assert.deepEqual(entries(w), [w.audience(EAST)]);
 });
 
-test('an old region closed by a run that failed later doesn’t make the next run a move', async () => {
+test('an old region closed by a run that failed later doesnâ€™t make the next run a move', async () => {
   const w = await leavingItsRegion();
   w.google.ingressChanges.length = 0;
   w.misbehave = () => new Response(null, { status: 500 });
@@ -298,7 +301,7 @@ test('the key table stays where a revision of this version that serves looks for
   assert.doesNotMatch(refused.err, /key table/);
 });
 
-test('the key table stays, and stderr says so, when which revision serves can’t be told', async () => {
+test('the key table stays, and stderr says so, when which revision serves canâ€™t be told', async () => {
   const w = await earlier();
   assert.equal((await w.apply()).code, 0);
   await markAsMoved(w);
@@ -316,7 +319,7 @@ test('the key table stays, and stderr says so, when which revision serves can’t 
   w.google.services = kept;
 });
 
-test('a run that is refused early still moves the table back for an earlier version’s revision', async () => {
+test('a run that is refused early still moves the table back for an earlier versionâ€™s revision', async () => {
   const w = await earlier();
   w.revisionFails = true;
   assert.equal((await w.apply()).code, 4);
@@ -325,6 +328,133 @@ test('a run that is refused early still moves the table back for an earlier vers
   w.configure({ org: 'org-2', owner: { 'user-id': IDS.user } });
   assert.equal((await w.apply()).code, 3);
   assert.equal(await keyTable(w), 'app');
+});
+
+test('Google failing before a new revision is asked for moves the key table back all the same', async () => {
+  const w = await earlier();
+  let tables = '';
+  // From right after the database step, Google answers nothing any more.
+  const apply = w.tofu.apply.bind(w.tofu);
+  w.tofu.apply = async (run) => {
+    if (run.root === 'google') {
+      tables = await keyTable(w);
+      w.google.token = 'expired';
+      w.tofuFails = 'google';
+    }
+    return apply(run);
+  };
+  const failed = await w.apply();
+  assert.notEqual(failed.code, 0);
+  assert.equal(tables, 'service_runtime', 'it had moved by then');
+  assert.equal(w.service()!.created, 1);
+  assert.equal(await keyTable(w), 'app');
+  assert.doesNotMatch(failed.err, /key table/);
+});
+
+test('a run that fails there leaves the key table for the new revision that a killed run left serving', async () => {
+  const w = await earlier();
+  assert.equal((await w.apply()).code, 0);
+  await markAsMoved(w);
+  w.tofuFails = 'google';
+  assert.notEqual((await w.apply()).code, 0);
+  assert.equal(await keyTable(w), 'service_runtime');
+});
+
+test('once a new revision was asked for, the key table stays when Google canâ€™t say which one serves', async () => {
+  const w = await earlier();
+  w.onRevision = () => { w.google.token = 'expired'; };
+  const failed = await w.apply();
+  assert.notEqual(failed.code, 0);
+  assert.match(failed.err, /which revision serves couldn't be read, so the table stays there/);
+  assert.equal(await keyTable(w), 'service_runtime');
+});
+
+/** A move to another region with Discord, whose last checks failed, and whose old service somebody then opened by hand. */
+async function reopened(): Promise<FakeWorld> {
+  const w = await earlier();
+  w.configure({ region: EAST, ways: ['google', 'discord'], owner: { 'user-id': IDS.user } });
+  w.environment['DISCORD_SIGN_IN_CLIENT_SECRET'] = DISCORD_CLIENT.secret;
+  w.misbehave = () => new Response(null, { status: 500 });
+  const failed = await w.apply('--new-api');
+  assert.equal(failed.code, 5, failed.err);
+  assert.match(failed.out, /has moved to the membership Action/);
+  w.misbehave = undefined;
+  oldRegion(w).ingress = OPEN;
+  w.google.ingressChanges.length = 0;
+  w.auth0.writes.length = 0;
+  return w;
+}
+
+test('an old region that was opened again is closed before Auth0 is touched, and the entry stays in', async () => {
+  const w = await reopened();
+  let least = 1;
+  let atFirstWrite: string | undefined;
+  w.auth0.onWrite = () => {
+    atFirstWrite ??= oldRegion(w).ingress;
+    least = Math.min(least, entries(w).length);
+  };
+  const next = await w.apply('--new-api');
+  assert.equal(next.code, 0, next.err);
+  assert.equal(atFirstWrite, CLOSED);
+  assert.equal(least, 1);
+  assert.equal(w.google.ingressChanges[0], `us-west1 ${CLOSED}`);
+  assert.doesNotMatch(next.out, /has moved/);
+  assert.equal(w.service('us-west1'), undefined);
+});
+
+test('when an old region that was opened again canâ€™t be closed, the entry comes out, and goes in again once it can', async () => {
+  const w = await reopened();
+  w.google.faults.ingressFails = true;
+  const failed = await w.apply('--new-api');
+  assert.equal(failed.code, 5, failed.err);
+  assert.match(failed.err, /The service in us-west1 runs an earlier version's revision and couldn't be closed[^]*entry isn't in the membership Action now/);
+  assert.deepEqual(entries(w), []);
+  // An entry that can't be taken out either is said, with what the owner has to do.
+  w.google.faults.ingressFails = false;
+  w.misbehave = () => new Response(null, { status: 500 });
+  assert.equal((await w.apply('--new-api')).code, 5);
+  assert.deepEqual(entries(w), [w.audience(EAST)]);
+  oldRegion(w).ingress = OPEN;
+  w.google.faults.ingressFails = true;
+  w.auth0.faults.writeFails = 'PATCH actions/';
+  const both = await w.apply('--new-api');
+  assert.equal(both.code, 5, both.err);
+  assert.match(both.err, /couldn't be taken out of the membership Action either[^]*Close it in Google Cloud's console/);
+  w.google.faults.ingressFails = false;
+  w.auth0.faults.writeFails = '';
+  w.misbehave = undefined;
+  const last = await w.apply('--new-api');
+  assert.equal(last.code, 0, last.err);
+  assert.deepEqual(entries(w), [w.audience(EAST)]);
+});
+
+test('a run back in the old region closes it first, and opens it only with a revision of this version', async () => {
+  const w = await reopened();
+  w.configure({ ways: ['google', 'discord'], owner: { 'user-id': IDS.user } });
+  let atFirstWrite: string | undefined;
+  let atRevision: string | undefined;
+  w.auth0.onWrite = () => { atFirstWrite ??= oldRegion(w).ingress; };
+  w.onRevision = () => { atRevision ??= oldRegion(w).ingress; };
+  const back = await w.apply('--new-api');
+  assert.equal(back.code, 0, back.err);
+  assert.deepEqual([atFirstWrite, atRevision], [CLOSED, CLOSED]);
+  assert.equal(oldRegion(w).ingress, OPEN);
+  assert.equal(oldRegion(w).ready, 2);
+  assert.equal(await keyTable(w), 'service_runtime');
+  assert.equal(w.service(EAST), undefined);
+});
+
+test('the next steps are printed by the run that finishes a move to another region, when Googleâ€™s answer to the closing was lost', async () => {
+  const w = await leavingItsRegion();
+  w.onRevision = () => { w.google.faults.ingressAnswerIsLost = true; };
+  const cut = await w.apply('--new-api');
+  assert.equal(cut.code, 5, cut.err);
+  assert.doesNotMatch(cut.out, /has moved/);
+  w.onRevision = () => {};
+  w.google.faults.ingressAnswerIsLost = false;
+  const next = await w.apply('--new-api');
+  assert.equal(next.code, 0, next.err);
+  assert.match(next.out, /has moved to the membership Action/);
 });
 
 test('--adopt lists the pooled address that the run goes on to delete', async () => {

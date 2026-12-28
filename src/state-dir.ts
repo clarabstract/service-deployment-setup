@@ -77,6 +77,7 @@ const RECORDS = {
   clients: 'clients.json',
   otherApi: 'other-api-refused.json',
   replacingKey: 'replacing-signing-key.json',
+  moving: 'moving-from-an-earlier-version.json',
 } as const;
 const LOCK = 'lock';
 
@@ -189,6 +190,15 @@ export class StateDir {
   set replacingKey(value: boolean) {
     if (value) this.#write('replacingKey', { date: new Date().toISOString() });
     else rmSync(path.join(this.folder, RECORDS.replacingKey), { force: true });
+  }
+
+  /** Whether a move from an earlier version has begun and its next steps haven't been printed yet, by whichever run finishes it. */
+  get moving(): boolean {
+    return existsSync(path.join(this.folder, RECORDS.moving));
+  }
+  set moving(value: boolean) {
+    if (value) this.#write('moving', { date: new Date().toISOString() });
+    else rmSync(path.join(this.folder, RECORDS.moving), { force: true });
   }
 
   /** The last time a token for another API was refused, and for what. */
