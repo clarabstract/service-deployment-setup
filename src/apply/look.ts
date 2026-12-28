@@ -400,7 +400,8 @@ async function lookAtAuth0(
   }
 
   const { action, settings: actionSettings, settingsAreLost } = lookAtAction(options, [address.audience, ...saved.keys('auth0_resource_server.service')], named, reasons);
-  if (options.adopt && entryFor(actionSettings, address.audience) !== undefined) {
+  // Saved or running: a run whose deploy failed leaves the two different.
+  if (options.adopt && [actionSettings, readSettings(action?.deployed_version?.code)].some((one) => entryFor(one, address.audience) !== undefined)) {
     found.push({ account, kind: "the service's own entry in the settings of", name: ACTION_NAME, id: action!.id, madeAt: undefined, root: 'auth0', imports: [] });
   }
 

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { CHAT_APP } from '../../src/auth0/apps.ts';
+import { readSettings } from '../../src/auth0/membership-action.ts';
 import { ROLES } from '../support/cluster.ts';
 import { makeItAnEarlierVersions } from '../support/earlier-version.ts';
 import { DISCORD_CLIENT, IDS, OWNER, type FakeWorld } from '../support/fake-world.ts';
@@ -426,6 +427,28 @@ test('when an old region that was opened again can’t be closed, the entry come
   const last = await w.apply('--new-api');
   assert.equal(last.code, 0, last.err);
   assert.deepEqual(entries(w), [w.audience(EAST)]);
+});
+
+test('the entry comes out of the Action that runs, though an earlier run saved the settings without it and couldn’t deploy them', async () => {
+  const w = await reopened();
+  const saved = (): string[] => entries(w);
+  const running = (): string[] => readSettings(w.auth0.action!['deployed_version'].code)!.services.map(({ audience }) => audience);
+  w.google.faults.ingressFails = true;
+  w.auth0.faults.writeFails = `POST actions/actions/${w.auth0.action!['id']}/deploy`;
+  const undeployed = await w.apply('--new-api');
+  assert.equal(undeployed.code, 5, undeployed.err);
+  assert.match(undeployed.err, /couldn't be taken out of the membership Action either/);
+  assert.deepEqual([saved(), running()], [[], [w.audience(EAST)]]);
+  // Again, with the entry gone from what is saved before the run begins.
+  const again = await w.apply('--new-api');
+  assert.equal(again.code, 5, again.err);
+  assert.match(again.err, /couldn't be taken out of the membership Action either/);
+  assert.doesNotMatch(again.err, /so nobody can sign in/);
+  w.auth0.faults.writeFails = '';
+  const out = await w.apply('--new-api');
+  assert.equal(out.code, 5, out.err);
+  assert.match(out.err, /entry isn't in the membership Action now, so nobody can sign in/);
+  assert.deepEqual([saved(), running()], [[], []]);
 });
 
 test('a run back in the old region closes it first, and opens it only with a revision of this version', async () => {

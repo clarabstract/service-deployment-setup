@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { CHAT_APP } from '../../src/auth0/apps.ts';
-import { ACTION_NAME, KEY_SECRET } from '../../src/auth0/membership-action.ts';
+import { ACTION_NAME, KEY_SECRET, withSettings } from '../../src/auth0/membership-action.ts';
 import { IDS, OWNER, SECOND, type FakeWorld } from '../support/fake-world.ts';
 import { ADMIN_ON } from '../support/fixture-service.ts';
 import { worlds } from '../support/worlds.ts';
@@ -210,6 +210,34 @@ test('what another run changes in the Action at the same time is seen, and never
   const next = await w.apply();
   assert.equal(next.code, 0, next.err);
   assert.deepEqual(w.auth0.actionSettings.services.map((entry) => entry.audience).sort(), ['https://other.example/mcp', w.audience()].sort());
+});
+
+test('settings that are saved and don’t run end the run, and the next one deploys them', async () => {
+  const w = await makeWorld();
+  // Another run saves its change right after this one's deploy, and never deploys it.
+  let deploys = 0;
+  w.auth0.onWrite = (what) => {
+    if (!what.endsWith('/deploy') || ++deploys > 1) return;
+    queueMicrotask(() => { w.auth0.action!['code'] += '\n'; });
+  };
+  const result = await w.apply();
+  assert.equal(result.code, 5);
+  assert.match(result.err, /doesn't run the settings it was given/);
+  assert.equal(w.service(), undefined);
+  const next = await w.apply();
+  assert.equal(next.code, 0, next.err);
+  assert.equal(w.auth0.action!['deployed_version'].code, w.auth0.action!['code']);
+});
+
+test('--adopt lists an entry that only the Action that runs still has', async () => {
+  const w = await makeWorld();
+  assert.equal((await w.apply()).code, 0);
+  const action = w.auth0.action!;
+  action['code'] = withSettings(action['code'], { ...w.auth0.actionSettings, services: [] });
+  action['all_changes_deployed'] = false;
+  rmSync(w.stateDir, { recursive: true });
+  w.answers = ['no'];
+  assert.match((await w.apply('--adopt')).err, /the service's own entry in the settings of membership-action/);
 });
 
 test('an Action that Auth0 can’t build ends the run', async () => {

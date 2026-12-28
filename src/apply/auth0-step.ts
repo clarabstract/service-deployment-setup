@@ -397,10 +397,13 @@ export class Auth0Step {
       await this.#deploy();
       report.line("Changed the membership Action: its code, or this service's part of its settings.");
     }
-    const after = readSettings((await auth0.action(this.#actionId!))?.code);
+    const back = await auth0.action(this.#actionId!);
+    const after = readSettings(back?.code);
     if (after === undefined) throw checkFailed("The membership Action's settings, read back, can't be read.");
     const foreign = foreignChanges(before, after, ownAudiences, this.#isMembership);
     if (foreign.length > 0) throw checkFailed(`Something that isn't this service's changed meanwhile: ${foreign.join('; ')}. Run that service's apply, and then this one again.`);
+    // What is saved counts for nothing until it runs.
+    if (back?.deployed_version?.code !== back?.code) throw checkFailed("The membership Action, read back, doesn't run the settings it was given. Run apply again.");
     this.#settings = wanted;
   }
 
@@ -495,13 +498,13 @@ export class Auth0Step {
    */
   async takeEntryOut(): Promise<void> {
     const { auth0, found, audiences, report } = this.#o;
-    const hasEntry = (settings: ActionSettings): boolean => settings.services.some(({ audience }) => audiences.includes(audience));
-    if (found.action === undefined || found.settings === undefined || !hasEntry(found.settings)) return;
+    if (found.action === undefined) return;
     this.#actionId = found.action.id;
+    // Not decided by the saved settings: those of a run whose deploy failed lack the entry, and the Action that runs may have it.
     await this.#writeSettings((before) => ({ ...before, services: before.services.filter(({ audience }) => !audiences.includes(audience)) }), audiences);
-    const after = readSettings((await auth0.action(this.#actionId))?.code);
-    if (after === undefined || hasEntry(after)) throw checkFailed("The membership Action, read back, still has the service's entry.");
-    report.line("Took the service's entry out of the membership Action, so nobody can sign in to it.");
+    const after = readSettings((await auth0.action(this.#actionId))?.deployed_version?.code);
+    if (after === undefined || after.services.some(({ audience }) => audiences.includes(audience))) throw checkFailed("The membership Action, read back, still has the service's entry.");
+    report.line("The service's entry is out of the membership Action, so nobody can sign in to it.");
   }
 
   /** Last of all, with --new-api, and right before the old APIs go: what else names them. */
