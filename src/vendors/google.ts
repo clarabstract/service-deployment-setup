@@ -464,7 +464,10 @@ export class GoogleCloud {
   /** Changes a cap's amount. Gives false when Google refuses because the cap is stopping use now. */
   async raiseSpendCap(name: string, amount: number): Promise<boolean> {
     try {
-      await this.#apis.budgets.request('PATCH', `/${name}?updateMask=amount`, { amount: { specifiedAmount: { units: String(amount) } } });
+      // Google takes no change to a spend cap whose mask doesn't name its state too.
+      await this.#apis.budgets.request('PATCH', `/${name}?updateMask=amount,spendCap.inputState`, {
+        amount: { specifiedAmount: { units: String(amount) } }, spendCap: { inputState: 'CONFIGURED' },
+      });
       return true;
     } catch (error) {
       if (error instanceof VendorError && (error.code === 'FAILED_PRECONDITION' || error.status === 409)) return false;
