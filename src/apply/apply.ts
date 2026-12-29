@@ -818,10 +818,14 @@ class ApplyRun {
       await google.makeSpendCap(SPEND_CAP);
       return report.line(`Set a spend cap on Cloud Run in ${config.google.project}, for every service in it: ${amount}.`);
     }
+    const raised = new Set<string>();
     for (const cap of caps.filter((one) => one.amount < SPEND_CAP)) {
+      if (await google.raiseSpendCap(cap.name, SPEND_CAP)) raised.add(cap.name);
       report.line(
-        (await google.raiseSpendCap(cap.name, SPEND_CAP))
-          ? `Raised the spend cap on Cloud Run in ${config.google.project} from ${cap.amount} to ${amount}.`
+        raised.has(cap.name)
+          ? `Raised the spend cap on Cloud Run in ${config.google.project} from ${cap.amount} to ${amount}.` +
+            // Google changes a lifted cap only by turning it on again.
+            (cap.lifted ? ' It had been lifted until next month, and is on again now.' : '')
           : `The spend cap on Cloud Run in ${config.google.project} stays at ${cap.amount} ${cap.currency}: Google lets nobody change it, because it has been reached and is stopping every service in the project. ` +
             'The first run in a later month raises it.',
       );
@@ -829,7 +833,7 @@ class ApplyRun {
     if (caps.every((cap) => cap.amount > SPEND_CAP)) {
       report.line(`The spend cap on Cloud Run in ${config.google.project} is ${Math.min(...caps.map((cap) => cap.amount))} ${caps[0]!.currency} a month, as you set it. The setup's own would be ${SPEND_CAP}.`);
     }
-    if (caps.some((cap) => cap.lifted)) report.line('NOTE: a spend cap on Cloud Run has been lifted until next month, so nothing stops the cost until then.');
+    if (caps.some((cap) => cap.lifted && !raised.has(cap.name))) report.line('NOTE: a spend cap on Cloud Run has been lifted until next month, so nothing stops the cost until then.');
   }
 
   async #startRevision(

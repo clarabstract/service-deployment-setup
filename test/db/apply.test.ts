@@ -302,6 +302,14 @@ test('the spend cap is made, raised, and left where the owner set it higher or i
   amount.units = '20';
   assert.match((await w.apply()).out, /is 20 CAD a month, as you set it/);
   assert.equal(amount.units, '20');
+  // One the owner lifted until next month: raising it turns it on again, and a high one is left alone.
+  const lift = () => (w.google.budgets[0]!['spendCap'] = { inputState: 'AWAITING_NEXT_PERIOD', outputState: 'AWAITING_NEXT_PERIOD' });
+  lift();
+  assert.match((await w.apply()).out, /NOTE: a spend cap on Cloud Run has been lifted until next month/);
+  amount.units = '1';
+  const again = await w.apply();
+  assert.match(again.out, /from 1 to 5 a month.* and is on again now\./);
+  assert.doesNotMatch(again.out, /NOTE: a spend cap/);
   assert.equal(w.google.budgets.length, 1);
 });
 

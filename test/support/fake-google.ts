@@ -161,13 +161,14 @@ export class FakeGoogle {
         return json(200, { billingEnabled: true, billingAccountName: 'billingAccounts/ABC-123' });
       case 'billingbudgets.googleapis.com':
         if (method === 'PATCH') {
-          if (this.faults.capIsTripped) return json(400, { error: { status: 'FAILED_PRECONDITION' } });
           // https://docs.cloud.google.com/billing/docs/reference/budget/rest/v1/billingAccounts.budgets
           if (!/(^|,)spendCap(\.inputState)?(,|$)/.test(url.searchParams.get('updateMask') ?? '') || body['spendCap']?.inputState !== 'CONFIGURED') {
             return json(400, { error: { status: 'INVALID_ARGUMENT', message: "Updating a spend cap budget requires 'spend_cap' or 'spend_cap.input_state' in the update mask." } });
           }
+          if (this.faults.capIsTripped) return json(400, { error: { status: 'FAILED_PRECONDITION' } });
           const budget = this.budgets.find((b) => path === `/v1/${b['name']}`)!;
           Object.assign(budget['amount'].specifiedAmount, body['amount'].specifiedAmount);
+          budget['spendCap'] = { inputState: 'CONFIGURED', outputState: 'CONFIGURED' };
           return json(200, budget);
         }
         if (method === 'POST') {
