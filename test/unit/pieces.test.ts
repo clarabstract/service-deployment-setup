@@ -176,6 +176,16 @@ test('a description is held to the contract', () => {
   }
 });
 
+test('the skills a service names are held to the contract', () => {
+  const check = (skills: unknown) => checkDescription({ ...DESCRIPTION, skills }, { setsFixedCallers: false }).skills;
+  assert.deepEqual(check(['shelf-help', '@own/a1']), ['shelf-help', '@own/a1']);
+  // A host from before there were skills says nothing of them.
+  assert.deepEqual([check(undefined), check([])], [[], []]);
+  for (const wrong of ['a', {}, [null], [7], [{ name: 'a' }], [''], ['A'], ['a b'], ['../a'], ['/a'], ['a/b'], ['a--b'], ['a', 'a']]) {
+    assert.throws(() => check(wrong), { code: 2, message: /skill/ }, JSON.stringify(wrong));
+  }
+});
+
 test('the variable for fixed callers is needed only when the run gives the service one', () => {
   const settings = DESCRIPTION.settings.filter((s) => s.setting !== 'fixedCallerIssuers');
   assert.equal(checkDescription({ ...DESCRIPTION, settings }, { setsFixedCallers: false }).variables.fixedCallerIssuers, undefined);

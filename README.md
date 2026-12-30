@@ -8,9 +8,9 @@
 > accounts, and every check passed after two fixes and a re-run. That was
 > before version 0.5.0, which gives people their access in another way: one
 > membership Action, two shared apps, script keys, Discord and passwords, the
-> runtime's own tables and the move of a service off an earlier version have
-> only run against fakes of the vendors. AI models have reviewed it up to
-> 0.5.3. A mistake here can put a service
+> runtime's own tables, the move of a service off an earlier version and a
+> service's skills have only run against fakes of the vendors. AI models have reviewed it up to
+> 0.6.0. A mistake here can put a service
 > online that lets a stranger in. Details in
 > [AI-DECLARATION.md](AI-DECLARATION.md).
 
@@ -163,6 +163,28 @@ The images are kept in one private Artifact Registry repository for all services
 passed every check. To go back to that one, give it as `--image`. `--image` also runs an image
 made elsewhere, by its digest, from Docker Hub, GitHub's registry or the
 project's Artifact Registry.
+
+## The service's skills
+
+A service can hand skills to the chats that connect to it. Each is an npm package,
+a dependency of the service that its code names, as service-surfaces-host's README
+shows. `apply` puts them in the image with the other packages. The config says
+nothing about them.
+
+- What goes online is what is installed in the service's `node_modules`. After a
+  change to a skill, commit it, install that commit there, and deploy.
+- It has to be installed from its git repository, such as with
+  `npm install git+https://github.com/<owner>/<skill>.git`. A skill that is linked in
+  while you work on it, or installed from a folder or the npm registry, stops the run.
+- Chats get only the files that the skill's `package.json` names one by one in
+  `files`. stdout lists them, with the commit and each file's SHA-256 sum.
+- Everyone who can connect to the service can read them, and a script in one may run on
+  their computer. So a skill holds no secret, nothing about any person, and no script
+  that holds or asks for a credential. Nothing but the check for files that look like
+  secrets checks that for you.
+- The run stops before it changes anything if a skill can't be used, such as when a file
+  it names isn't there or its package has dependencies or an install script.
+- With `--image`, chats get the skills that image holds.
 
 ## Tables that every tenant reads
 
@@ -356,6 +378,7 @@ again and deleting old ones worked. The first took 10 seconds and the later ones
   use; turning vulnerability scanning off for the image repository; and how a domain
   mapping behaves while its records are missing.
 - **The service's image:** a whole `apply` that makes it, and Cloud Run starting it.
+- **A service's skills:** all of it on a real deployment.
 - **Changes to a service that is online:** a new image, `--remake`, `--new-api`,
   another region, and closing the service when a stranger gets in.
 

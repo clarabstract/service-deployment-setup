@@ -9,6 +9,8 @@ export interface InstalledPackage {
   readonly manifest: Manifest;
   /** The service, or a package that wasn't downloaded: a link, a copy of a folder, a `file:` tarball or a git dependency. */
   readonly isLocal: boolean;
+  /** The commit npm installed it from, when npm's record says it came from a git repository. */
+  readonly commit?: string;
 }
 
 export interface Manifest {
@@ -74,14 +76,14 @@ class InstallRecords {
     return [...this.#read.keys()].map(recordIn).filter((file) => existsSync(file));
   }
 
-  /** Whether the package at `at` was downloaded, or undefined when no record says where it came from. */
-  isDownloaded(at: string, version: unknown): boolean | undefined {
+  /** Where each record that knows the package at `at` says it came from, or undefined when none does or one is of another version. */
+  #sources(at: string, version: unknown): readonly (string | undefined)[] | undefined {
     const folders = new Set([this.#service]);
     for (let folder = path.dirname(at); ; folder = path.dirname(folder)) {
       if (path.basename(folder) !== 'node_modules') folders.add(folder);
       if (path.dirname(folder) === folder) break;
     }
-    const answers: (boolean | undefined)[] = [];
+    const sources: (string | undefined)[] = [];
     for (const folder of folders) {
       const packages = this.#in(folder);
       let place = path.relative(folder, at).replaceAll('\\', '/');
@@ -93,10 +95,22 @@ class InstallRecords {
         place = place.slice(0, place.lastIndexOf('/node_modules/'));
         entry = packages[place];
       }
-      answers.push(entry?.resolved?.startsWith('https://'));
+      sources.push(entry?.resolved);
     }
-    if (answers.length === 0 || answers.includes(undefined)) return undefined;
-    return !answers.includes(false);
+    return sources.length === 0 ? undefined : sources;
+  }
+
+  /** Whether the package at `at` was downloaded, or undefined when no record says where it came from. */
+  isDownloaded(at: string, version: unknown): boolean | undefined {
+    const sources = this.#sources(at, version);
+    if (sources === undefined || sources.includes(undefined)) return undefined;
+    return sources.every((source) => source!.startsWith('https://'));
+  }
+
+  /** The commit the package at `at` was installed from. npm records a whole one, also when a tag or a branch was asked for. */
+  commitOf(at: string, version: unknown): string | undefined {
+    const commits = new Set((this.#sources(at, version) ?? [undefined]).map((source) => /^git\+[^#]*#([0-9a-f]{40}|[0-9a-f]{64})$/.exec(source ?? '')?.[1]));
+    return commits.size === 1 ? [...commits][0] : undefined;
   }
 }
 
@@ -117,7 +131,7 @@ export function findNeededPackages(serviceFolder: string): NeededPackages {
   const problems: string[] = [];
   const leftOut = new Set<string>();
   const links = new Map<string, PackageLink>();
-  const found = new Map<string, { name: string; folder: string; manifest: Manifest; isLocal: boolean }>();
+  const found = new Map<string, { name: string; folder: string; manifest: Manifest; isLocal: boolean; commit?: string }>();
   const records = new InstallRecords(root);
   const manifest = readManifest(root);
   const service = { name: String(manifest['name']), folder: root, manifest, isLocal: true };
@@ -147,7 +161,8 @@ export function findNeededPackages(serviceFolder: string): NeededPackages {
       const isDownloaded = isLink ? false : records.isDownloaded(at, itsManifest['version']);
       if (isDownloaded === undefined) problems.push(`npm has no record that fits ${name} in ${path.dirname(at)}, so where it came from isn't known. Install again with npm`);
       const isLocal = isDownloaded !== true;
-      if (known === undefined) found.set(real, { name, folder: real, manifest: itsManifest, isLocal });
+      const commit = isLink ? undefined : records.commitOf(at, itsManifest['version']);
+      if (known === undefined) found.set(real, { name, folder: real, manifest: itsManifest, isLocal, ...(commit === undefined ? {} : { commit }) });
       else known.isLocal ||= isLocal;
     }
   }

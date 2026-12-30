@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { sha256 } from '../support/fake-registry.ts';
 import { IMAGE, type FakeWorld } from '../support/fake-world.ts';
+import { WITH_SKILL } from '../support/fixture-service.ts';
 import { worlds } from '../support/worlds.ts';
 
 const makeWorld = worlds('image');
@@ -185,4 +187,60 @@ test('what an earlier version kept images in goes, unless something in it is not
   assert.match(gone.out, /takes \$1\.00 off the monthly bill at Google, which is then \$0\.00/);
   assert.match(gone.out, /Deleted the old image repository wish-\S+-images in us-west1/);
   assert.ok(!registry.repositories.has(old));
+});
+
+/** Installs the skill the service names as npm does a package from a git repository. */
+function installSkill(w: FakeWorld, text: string): string {
+  const service = path.join(w.folder, 'service');
+  const folder = path.join(service, 'node_modules', 'shelf-help');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'shelf-help', version: '1.0.0', files: ['SKILL.md'] }));
+  writeFileSync(path.join(folder, 'SKILL.md'), text);
+  const change = (file: string, more: (content: any) => void): void => {
+    const content = JSON.parse(readFileSync(file, 'utf8'));
+    more(content);
+    writeFileSync(file, JSON.stringify(content));
+  };
+  change(path.join(service, 'package.json'), (content) => { content.dependencies['shelf-help'] = 'git+ssh://git@example.com/shelf-help.git'; });
+  change(path.join(service, 'node_modules', '.package-lock.json'), (content) => {
+    content.packages['node_modules/shelf-help'] = { version: '1.0.0', resolved: `git+ssh://git@example.com/shelf-help.git#${'1'.repeat(40)}` };
+  });
+  return folder;
+}
+
+test("a service's skills go into its image as they are installed, and a changed one makes another", async () => {
+  const w = await makeWorld();
+  w.describe(WITH_SKILL);
+  installSkill(w, 'one');
+  const first = await w.deploy();
+  assert.equal(first.code, 0, first.err);
+  assert.ok(first.out.includes('- shelf-help: SKILL.md, package.json\n'), first.out);
+  assert.ok(first.out.includes(`- Chats get the skill shelf-help, installed from commit ${'1'.repeat(40)}, with these files:\n  SKILL.md ${sha256(Buffer.from('one'))}\n`), first.out);
+
+  const digest = digestOf(w);
+  assert.equal((await w.deploy()).code, 0);
+  assert.equal(digestOf(w), digest);
+  installSkill(w, 'two');
+  assert.equal((await w.deploy()).code, 0);
+  assert.notEqual(digestOf(w), digest);
+
+  const given = await w.deploy('--image', IMAGE);
+  assert.equal(given.code, 0, given.err);
+  assert.match(given.out, /No skill was checked/);
+});
+
+test("a skill that can't be used ends the run before anything is changed", async () => {
+  const w = await makeWorld();
+  w.describe(WITH_SKILL);
+  const before = w.snapshot();
+  const missing = await w.deploy();
+  assert.equal(missing.code, 2);
+  assert.match(missing.err, /shelf-help: SKILL\.md is missing/);
+  const folder = installSkill(w, `-----BEGIN PRIVATE KEY-----\n${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSj'.repeat(2)}`);
+  const secret = await w.deploy();
+  assert.equal(secret.code, 2);
+  assert.match(secret.err, /shelf-help: SKILL\.md can't go into the image: it holds a private key/);
+  rmSync(path.join(folder, 'SKILL.md'));
+  assert.equal((await w.deploy()).code, 2);
+  assert.equal(w.snapshot(), before);
 });

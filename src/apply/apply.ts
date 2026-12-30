@@ -15,6 +15,7 @@ import { describeService, serviceName, type ServiceDescription } from '../servic
 import { RUNTIME_SCHEMA } from '../service-code/runtime-schemas.ts';
 import { ServiceTokenCheck, scriptKeyCallers, tokenCheckValues, type FixedCaller } from '../service-code/token-check.ts';
 import { findNeededPackages } from '../service-image/needed-packages.ts';
+import { checkSkills } from '../service-image/skills.ts';
 import { checkStateDir, packService, type ServiceImage } from '../service-image/pack-service.ts';
 import { EXIT, SetupError, badInput, checkFailed, refused, type ExitCode } from '../setup-error.ts';
 import { StateDir } from '../state-dir.ts';
@@ -98,7 +99,8 @@ export async function apply(options: ApplyOptions, world: World, report: Report,
   const needed = findNeededPackages(config.service.folder);
   checkStateDir(config.stateDir, needed);
   if (given === undefined) report.doing("Putting the service's image together.");
-  const packed = given === undefined ? await packService(needed, options.config, world.baseImage()) : undefined;
+  if (given === undefined) await checkSkills({ folder: config.service.folder, ...description }, world.environment);
+  const packed = given === undefined ? await packService(needed, options.config, world.baseImage(), description.skills) : undefined;
 
   // Step 2.
   const google = googleCloud(world, secrets, config.google.project, credentials.googleToken);
@@ -727,10 +729,11 @@ class ApplyRun {
 
   /** Puts this run's image where Cloud Run can get it, and gives the reference to run it by. */
   async #storeImage(seen: Look): Promise<string> {
-    const { given, givenSize, packed, images, report } = this.#p;
+    const { given, givenSize, packed, images, report, description } = this.#p;
     this.#goOn();
     if (packed === undefined) {
       report.line(`Image: ${given!.ref}, ${(givenSize! / 1e6).toFixed(1)} MB`);
+      if (description.skills.length > 0) report.line('No skill was checked: chats get the skills that this image holds.');
       return given!.ref;
     }
     const ref = await images.upload(packed, seen.runningImage);

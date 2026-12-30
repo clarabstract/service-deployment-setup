@@ -22,6 +22,8 @@ export interface DescribeOptions {
 /** What the setup takes from a service's `DeploymentDescription`, checked. */
 export interface ServiceDescription {
   readonly name: string;
+  /** The name in its package.json. */
+  readonly packageName: string;
   readonly scopes: { readonly read: string; readonly write: string; readonly admin: string };
   /** The service's own, never the runtime's. */
   readonly schemas: readonly string[];
@@ -32,6 +34,8 @@ export interface ServiceDescription {
   readonly maxDatabaseConnections: number;
   /** Whether the service has its admin UI on. */
   readonly adminUi: boolean;
+  /** The npm package of each skill it hands to chats. */
+  readonly skills: readonly string[];
   /** The environment variable each setting is read from. `signInApp` is there exactly while the admin UI is on, and `fixedCallerIssuers` whenever the service has it. */
   readonly variables: Readonly<Record<NeededSetting, string>> & { readonly signInApp?: string; readonly fixedCallerIssuers?: string };
 }
@@ -50,8 +54,11 @@ await send({ description: await step('describe', async () => JSON.parse(JSON.str
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '' && !/[\0-\x1f\x7f]/.test(value);
 
+/** An npm package's name as the host's contract has it for a skill. */
+const SKILL_PACKAGE = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 /** Holds a description to what the contract's Reads asks of it. Nothing in it is trusted to be right. */
-export function checkDescription(value: unknown, { setsFixedCallers }: DescribeOptions): ServiceDescription {
+export function checkDescription(value: unknown, { setsFixedCallers }: DescribeOptions): Omit<ServiceDescription, 'packageName'> {
   const problems: string[] = [];
   const description = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
   const { name, audiencePath, schemas } = description;
@@ -104,6 +111,11 @@ export function checkDescription(value: unknown, { setsFixedCallers }: DescribeO
     if (new Set(sharedTables.map((table) => table?.name)).size !== sharedTables.length) problems.push('it names a shared table twice');
   }
 
+  // A host from before there were skills says nothing of them.
+  const skills: unknown = description['skills'] ?? [];
+  if (!Array.isArray(skills) || !skills.every((name) => typeof name === 'string' && SKILL_PACKAGE.test(name))) problems.push("its skills aren't a list of the names of npm packages");
+  else if (new Set(skills).size !== skills.length) problems.push('it names a skill twice');
+
   const needed: readonly GivenSetting[] = [
     ...NEEDED_SETTINGS, ...(adminUi ? [ADMIN_SETTING] as const : []), ...(setsFixedCallers ? [CALLERS_SETTING] as const : []),
   ];
@@ -131,6 +143,7 @@ export function checkDescription(value: unknown, { setsFixedCallers }: DescribeO
   }
   return {
     name: name as string,
+    skills: skills as string[],
     scopes: { read: scopes['read'] as string, write: scopes['write'] as string, admin: scopes['admin'] as string },
     schemas: schemas as string[],
     sharedTables: sharedTables as SharedTable[],
@@ -166,7 +179,7 @@ export async function describeService(folder: string, environment: NodeJS.Proces
   if (answer.failed !== undefined) {
     throw badInput(`${FAILURES[answer.failed] ?? 'The service could not be described'}${answer.why ? `: ${answer.why}` : '.'}`);
   }
-  return checkDescription(answer.description, options);
+  return { ...checkDescription(answer.description, options), packageName };
 }
 
 /** The Cloud Run service's name: the config's, or else the description's if it can be one. */

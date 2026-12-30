@@ -51,7 +51,7 @@ function make(change: { service?: object; lib?: object; dep?: object; files?: Fi
   symlinkSync(at('lib'), path.join(at('svc'), 'node_modules', 'lib'), 'junction');
   return { folder: at('svc'), config: path.join(top, 'config.yaml') };
 }
-const pack = ({ folder, config }: { folder: string; config: string }) => packService(findNeededPackages(folder), config, FAKE_BASE);
+const pack = ({ folder, config }: { folder: string; config: string }, skills?: readonly string[]) => packService(findNeededPackages(folder), config, FAKE_BASE, skills);
 
 async function entriesOf(layer: Layer): Promise<Record<string, string>> {
   const found: Record<string, string> = {};
@@ -199,4 +199,52 @@ test('the base image on record is whole', () => {
   assert.equal(config.rootfs.diff_ids.length, layers.length);
   assert.deepEqual([config.os, config.architecture], ['linux', 'amd64']);
   assert.ok(config.config.Env?.some((entry) => /^NODE_VERSION=24\./.test(entry)));
+});
+
+const SHA = 'a1'.repeat(20);
+/** A service with a skill `help`, installed as npm's record says. */
+const withSkill = (resolved: string | undefined, files = ['SKILL.md', 'scripts/a.py'], version = '1.0.0') => {
+  const made = make({
+    service: { dependencies: { dep: '1', lib: 'file:../lib', help: 'x' } },
+    records: { 'node_modules/help': { version, ...(resolved === undefined ? {} : { resolved }) } },
+  });
+  write(path.join(made.folder, 'node_modules', 'help'), { 'package.json': manifest('help', { files }), 'SKILL.md': 'x', 'scripts/a.py': 'y', 'scripts/b.py': 'z', 'package-lock.json': '{}' });
+  return made;
+};
+
+test('the files of a skill go in with its package, and are listed with their commit and sums', async () => {
+  for (const [resolved, commit] of [
+    [`git+ssh://git@github.com/x/help.git#${SHA}`, SHA], [`git+https://example.com/help.git#${SHA}`, SHA], [`git+file:///C:/x/help#${'b'.repeat(64)}`, 'b'.repeat(64)],
+  ] as const) {
+    const image = await pack(withSkill(resolved), ['help']);
+    const local = await entriesOf(image.layers[1]!);
+    assert.deepEqual(Object.keys(local).filter((name) => name.includes('/help/')).sort(), ['SKILL.md', 'package.json', 'scripts/a.py'].map((name) => `app/svc/node_modules/help/${name}`));
+    assert.equal(image.contents.at(-1), `Chats get the skill help, installed from commit ${commit}, with these files:\n  SKILL.md ${sha256(Buffer.from('x'))}\n  scripts/a.py ${sha256(Buffer.from('y'))}`);
+  }
+});
+
+for (const [what, made] of Object.entries({
+  'downloaded from the registry': () => withSkill(REGISTRY),
+  'installed from a folder': () => withSkill('file:../help'),
+  'installed from a tarball': () => withSkill('file:../help-1.0.0.tgz'),
+  'with a commit cut short': () => withSkill(`git+ssh://git@github.com/x/help.git#${SHA.slice(0, 12)}`),
+  'with a branch for a commit': () => withSkill('git+ssh://git@github.com/x/help.git#main'),
+  'with no commit': () => withSkill('git+ssh://git@github.com/x/help.git'),
+  'with a record that has no source': () => withSkill(undefined),
+  'of another version than recorded': () => withSkill(`git+ssh://git@github.com/x/help.git#${SHA}`, undefined, '2.0.0'),
+})) {
+  test(`a skill ${what} doesn't go online`, async () => {
+    await assert.rejects(pack(made(), ['help']), { code: 2, message: /the skill help: npm has no record that it was installed from a git repository at one commit/ });
+  });
+}
+
+test("a skill that is linked in doesn't go online, whatever the record says", async () => {
+  const made = make({ lib: { files: ['SKILL.md'] }, files: { 'work/lib/SKILL.md': 'x' }, records: { 'node_modules/lib': { version: '1.0.0', resolved: `git+ssh://git@github.com/x/lib.git#${SHA}` } } });
+  await assert.rejects(pack(made, ['lib']), { code: 2, message: /the skill lib: npm has no record/ });
+  await assert.rejects(pack(made, ['gone']), { code: 2, message: /the skill gone: npm has no record/ });
+});
+
+test('a skill that would be short of a file in the image is refused', async () => {
+  // npm never takes a lock file, whatever `files` says.
+  await assert.rejects(pack(withSkill(`git+ssh://git@github.com/x/help.git#${SHA}`, ['SKILL.md', 'package-lock.json']), ['help']), { code: 2, message: /the skill help: package-lock\.json wouldn't go into the image/ });
 });

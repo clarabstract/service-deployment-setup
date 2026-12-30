@@ -36,6 +36,9 @@ const write = (file: string, text: string): void => {
   writeFileSync(file, text);
 };
 
+/** What changes in the description of a service that names a skill, which a test installs. */
+export const WITH_SKILL = { skills: ['shelf-help'] };
+
 /** `keysFile` is where the fake tenant publishes its keys. */
 export function makeService(folder: string, keysFile: string, description: unknown = DESCRIPTION): void {
   const realCheck = import.meta.resolve('jwt-tenant-auth');
@@ -51,7 +54,15 @@ export function makeService(folder: string, keysFile: string, description: unkno
      console.log('noise'); export const service = {};`,
   );
   write(path.join(modules, 'service-surfaces-host', 'package.json'), JSON.stringify({ name: 'service-surfaces-host', version: '1.0.0', type: 'module', exports: './index.js' }));
-  write(path.join(modules, 'service-surfaces-host', 'index.js'), `export const describeDeployment = () => (${JSON.stringify(description)});`);
+  write(path.join(modules, 'service-surfaces-host', 'index.js'), `export const describeDeployment = () => (${JSON.stringify(description)});
+     // As the real one, as far as the setup's tests go: a stand-in that says what it was given.
+     export { checkSkills } from './skills.js';`);
+  write(path.join(modules, 'service-surfaces-host', 'skills.js'), `import { existsSync } from 'node:fs';
+     export async function checkSkills(service) {
+       if (Object.keys(process.env).some((n) => /AUTH0|GOOGLE|NEON|TF_/.test(n))) throw new Error('a credential is in sight');
+       const missing = ${JSON.stringify((description as { skills?: string[] }).skills ?? [])}.filter((name) => !existsSync('node_modules/' + name + '/SKILL.md'));
+       if (missing.length > 0) throw new Error(missing.map((name) => '- ' + name + ': SKILL.md is missing').join('\\n'));
+     }`);
   write(path.join(modules, '.package-lock.json'), JSON.stringify({
     packages: { 'node_modules/service-surfaces-host': { version: '1.0.0', resolved: 'https://registry.example.com/host.tgz' } },
   }));

@@ -91,8 +91,8 @@ export function checkStateDir(stateDir: string, needed: NeededPackages): void {
   }
 }
 
-/** Puts the service's image together from what is on this computer. Reads files, and changes and sends nothing. */
-export async function packService(needed: NeededPackages, configFile: string, base: BaseImage): Promise<ServiceImage> {
+/** Puts the service's image together from what is on this computer. Reads files, and changes and sends nothing. `skills` are the packages that `checkSkills` passed. */
+export async function packService(needed: NeededPackages, configFile: string, base: BaseImage, skills: readonly string[] = []): Promise<ServiceImage> {
   const { service, others, links } = needed;
   const problems = [...needed.problems];
   const all = [service, ...others];
@@ -111,6 +111,22 @@ export async function packService(needed: NeededPackages, configFile: string, ba
     packed.set(installed, files);
     problems.push(...files.problems);
   }
+  const skillLines = skills.map((name) => {
+    // The service's own dependencies come first, so this is the one it finds itself.
+    const installed = others.find((p) => p.name === name);
+    if (installed?.commit === undefined) {
+      problems.push(`the skill ${name}: npm has no record that it was installed from a git repository at one commit, as a skill has to be to go online. Install it from its repository, and not as a link or from a folder`);
+      return '';
+    }
+    const goingIn = new Map(packed.get(installed)!.files.map((file) => [file.path, file.content]));
+    const lines = (installed.manifest.files as string[]).map((file) => {
+      const content = goingIn.get(file);
+      // It is there, or the check would have found it. npm leaves some files out of a package even when they are named, such as a lock file.
+      if (content === undefined) problems.push(`the skill ${name}: ${file} wouldn't go into the image`);
+      return `\n  ${file} ${content === undefined ? '' : sha256(content)}`;
+    });
+    return `Chats get the skill ${name}, installed from commit ${installed.commit}, with these files:${lines.join('')}`;
+  });
   const start = startFile(service.manifest, packed.get(service)!, problems);
   // A link's own place counts too: it can be in a node_modules above all the packages' real folders.
   const top = commonFolder([...all.map((p) => p.folder), ...links.map((link) => path.dirname(link.at))]);
@@ -172,6 +188,7 @@ export async function packService(needed: NeededPackages, configFile: string, ba
     contents: [
       ...local.map((installed) => describeContents(installed, packed.get(installed)!)),
       `Downloaded packages: ${downloaded.length}`,
+      ...skillLines,
     ],
   };
 }
