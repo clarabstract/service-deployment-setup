@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "service-deployment-setup",
-  "rated": "2026-12-28T08:46:46.788Z",
+  "rated": "2026-12-30T16:15:11.789Z",
   "items": {
     "arguments-and-options.init": {
       "factors": {
@@ -26,10 +26,38 @@
         }
       },
       "specialist": null,
+      "of": "7I6HVVRrs85KNxgw",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "sm6txorh1AdWCemo"
+      "step": 4
+    },
+    "arguments-and-options.add-script-key": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "2BtYeS0l4d7CpN_-",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "arguments-and-options.apply": {
       "factors": {
@@ -52,10 +80,10 @@
         }
       },
       "specialist": null,
+      "of": "TsOn0fBHH_N5UbGV",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "EAZjkN0vPEgQllAZ"
+      "step": 4
     },
     "arguments-and-options.confirm-sign-in": {
       "factors": {
@@ -80,10 +108,36 @@
         }
       },
       "specialist": null,
+      "of": "z6_I3mnF7tb9nBZ-",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "aPnWt-ZLK5wSZa5B"
+      "step": 1
+    },
+    "arguments-and-options.confirm-client": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed what is seen by hand and what a failure does; making it a command of its own is added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The reason is stated: it needs the setup's Auth0 credential, which confirm-sign-in never gets"
+        },
+        "impact": {
+          "value": "low",
+          "why": "The check by hand is needed either way; which command starts it is easy to change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Which commands the owner runs, and when, is usability"
+        }
+      },
+      "specialist": null,
+      "of": "E-bggMJRQGPunqit",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "arguments-and-options.<config>": {
       "factors": {
@@ -106,36 +160,198 @@
         }
       },
       "specialist": null,
+      "of": "Ff1-9fAVIXs2UBJF",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "yLZ5U0al0XMbMXOx"
+      "step": 4
+    },
+    "arguments-and-options.<address>": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Only that one client is checked at a time, given by its address, is added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Follows from the check being by hand, once for each client"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Owner-facing, but routine"
+        }
+      },
+      "specialist": null,
+      "of": "PIBbNEOB1YKABciC",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "arguments-and-options.--image <ref>": {
       "factors": {
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The option for an image made elsewhere was agreed; running an earlier image of the service and taking Google's us location are added"
+          "why": "Keeping --image for an image made elsewhere was agreed; running an earlier image, the us location and that an image brings its own skills are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The limits are stated: old code against a newer database is left to the owner, and where the digest is found is said"
+          "why": "Skills being files in the image, an older image bringing its own skills is what follows, and the row, the owner duty and stdout all say so"
         },
         "impact": {
           "value": "medium",
-          "why": "It is the way back from a bad release, and it runs old code with today's migrations"
+          "why": "It is the way back from a bad release, and it also puts back older skills for every chat, unchecked by that run"
         },
         "leverage": {
           "value": "high",
-          "why": "How the owner goes back a release is functionality"
+          "why": "What going back a release does for the owner and for chats is functionality"
         }
       },
       "specialist": null,
+      "of": "RCHjIQBDmespnoJS",
       "level": "maybe",
       "route": "reviewer",
-      "step": 4,
-      "of": "SG2YZq_pYYkhOYLZ"
+      "step": 4
+    },
+    "arguments-and-options.--role <role>": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "A key having named roles is the requirement's; one option per role, no default role and none with --replace are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Giving no role by default follows the plan's advice to give a key the fewest roles"
+        },
+        "impact": {
+          "value": "low",
+          "why": "An option's form, easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Owner-facing, but routine"
+        }
+      },
+      "specialist": null,
+      "of": "0ok1JIPZw7AWEfT9",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.--write": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "cIstY6oG5Z3i4VHs",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "arguments-and-options.--person-tenant <id>": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "0VOYNEUkvzYX5gW6",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "arguments-and-options.--last-day <day>": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "An end day if wanted is the requirement's; security decided the end of that day, UTC; the option's name and date form are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "No end unless asked is what the requirement says, and the day's end is decided"
+        },
+        "impact": {
+          "value": "low",
+          "why": "An option's form, easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Owner-facing, but routine"
+        }
+      },
+      "specialist": null,
+      "of": "1ldeod2oBKz7BFvy",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "arguments-and-options.--replace": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "l2bntpIbYDpzl_dO",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "arguments-and-options.--remake <credential>": {
       "factors": {
@@ -160,10 +376,10 @@
         }
       },
       "specialist": null,
+      "of": "fFV10g2MmIWdUjoV",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "thdXEajHSGlr-MzE"
+      "step": 1
     },
     "arguments-and-options.--adopt": {
       "factors": {
@@ -188,10 +404,94 @@
         }
       },
       "specialist": null,
+      "of": "2Is8qowAdpspEmC2",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "zci-eeAYfg2s5Ste"
+      "step": 4
+    },
+    "arguments-and-options.--accept-client <address>": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "rr9TtOf_JCfbFSNL",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "arguments-and-options.--remove-return-address <address>": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "EeQDkArB6KTp4n5V",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "arguments-and-options.--check-other-api": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided the option; only its name is the drafter's"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "A name, with no other reading"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A name is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "0oTo-V_iN3Q7fKGc",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "arguments-and-options.--new-api": {
       "factors": {
@@ -214,10 +514,10 @@
         }
       },
       "specialist": null,
+      "of": "XU4gKSh_2ySxbpYl",
       "level": "maybe",
       "route": "reviewer",
-      "step": 4,
-      "of": "zB7UqwtMxPr9sy5_"
+      "step": 4
     },
     "environment.AUTH0_CLIENT_ID": {
       "factors": {
@@ -240,10 +540,10 @@
         }
       },
       "specialist": null,
+      "of": "ivdBIVizgg9sKbTE",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "Do_sxa-pk-hrrkP9"
+      "step": 4
     },
     "environment.AUTH0_CLIENT_SECRET": {
       "factors": {
@@ -268,10 +568,10 @@
         }
       },
       "specialist": null,
+      "of": "E_ZkbREgYr649XQY",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "wcNmD3PIMQxdTkht"
+      "step": 1
     },
     "environment.GOOGLE_OAUTH_ACCESS_TOKEN": {
       "factors": {
@@ -296,10 +596,10 @@
         }
       },
       "specialist": null,
+      "of": "7iPRrpTKmL2N1ozg",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "-B-6ZRWdQqVVQqdG"
+      "step": 1
     },
     "environment.NEON_API_KEY": {
       "factors": {
@@ -322,10 +622,10 @@
         }
       },
       "specialist": null,
+      "of": "CWiFx07EFCOsXDHM",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "6Dzx3YmhDDX7O-E7"
+      "step": 4
     },
     "environment.GOOGLE_SIGN_IN_CLIENT_SECRET": {
       "factors": {
@@ -350,10 +650,38 @@
         }
       },
       "specialist": null,
+      "of": "3AT9xJUGLsrKFXfo",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "qF1PwCyzZb1e5Jxz"
+      "step": 1
+    },
+    "environment.DISCORD_SIGN_IN_CLIENT_SECRET": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "sxRhVti4NjRJulIt",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "environment.TF_LOG, TF_LOG_CORE, TF_LOG_PROVIDER, AUTH0_DEBUG": {
       "factors": {
@@ -378,10 +706,10 @@
         }
       },
       "specialist": null,
+      "of": "05WCL8VENJuddAHC",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "Yj1WToLBWBjj2kIt"
+      "step": 1
     },
     "reads.service.folder": {
       "factors": {
@@ -404,10 +732,10 @@
         }
       },
       "specialist": null,
+      "of": "LIjpeT8u1uSjNAnc",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "bpgAX94tyCr97jFQ"
+      "step": 4
     },
     "reads.service.name": {
       "factors": {
@@ -430,21 +758,21 @@
         }
       },
       "specialist": null,
+      "of": "suSPf4Q0w6M1BvP-",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "DCRIb4GzCjd4AtQs"
+      "step": 4
     },
     "reads.service.custom-domain": {
       "factors": {
         "decided": {
-          "value": "no",
+          "value": "partly",
           "origin": "own",
-          "why": "No decision recorded; the agent chose this"
+          "why": "The plan gives an optional custom domain; how the name is written, the default, the preview domain mapping and refusing a web.app address for now are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The plan asks for an optional domain, and the mapping's preview status is stated"
+          "why": "The plan asks for an optional domain; the web.app conditions build nothing before the trial, so refusing that key is the plain reading"
         },
         "impact": {
           "value": "medium",
@@ -452,14 +780,150 @@
         },
         "leverage": {
           "value": "medium",
-          "why": "Optional path; the choice of mechanism is mostly vendor mechanics"
+          "why": "Optional path; the mechanism is vendor mechanics, and web.app waits on a trial the plan names"
         }
       },
       "specialist": null,
+      "of": "Cgk00w4UvygFXlXS",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "an0t1_TK5gCDBu9N"
+      "step": 4
+    },
+    "reads.service.named-clients": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Security fixed naming and its refusals; the key's name, the exact address form with its length limit and the way out are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added limits only refuse more, and the only change since is the shared app's name"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A limit on an address form is easy to relax"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "The key is owner-facing; who may be named is already decided"
+        }
+      },
+      "specialist": null,
+      "of": "wUw0l13sqc1SKbye",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.service.is-membership-service": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "zBG-2Z5tXmKkt_ws",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.service.shown-name": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "The membership service listing services by name is the plan's; the key, its length and form, and the default are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "A plain length and form rule, with the description's name as the obvious default"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A label, easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "A name people see, but routine"
+        }
+      },
+      "specialist": null,
+      "of": "RfF2vxFr2yFOl9rn",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.service.sign-in-ways": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "sOtE3xZuG-SHpQeY",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.service.script-keys": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "U8_ScfgcuwgVoZnk",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.state-dir": {
       "factors": {
@@ -484,10 +948,10 @@
         }
       },
       "specialist": null,
+      "of": "iVU32IU1TpxQ8sAk",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "uSnrfzaa-PL-3n0E"
+      "step": 4
     },
     "reads.google.project": {
       "factors": {
@@ -510,10 +974,10 @@
         }
       },
       "specialist": null,
+      "of": "wNOu1e2qzw85mBtn",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "pLODcAKyw8R1KL7Y"
+      "step": 4
     },
     "reads.google.region": {
       "factors": {
@@ -536,10 +1000,10 @@
         }
       },
       "specialist": null,
+      "of": "gM07tlegrXxoY__s",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "Z-KP_ToC6MffHx85"
+      "step": 4
     },
     "reads.neon.organization": {
       "factors": {
@@ -562,10 +1026,10 @@
         }
       },
       "specialist": null,
+      "of": "wLD-w3Jvsj7w-kBY",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "dX9GmKo1cFP8tMDS"
+      "step": 4
     },
     "reads.auth0.domain": {
       "factors": {
@@ -588,10 +1052,10 @@
         }
       },
       "specialist": null,
+      "of": "pgDRAq9OoedGNj9i",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "ldMOGv92R9S10jak"
+      "step": 4
     },
     "reads.auth0.all-first-party-apps-are-mine": {
       "factors": {
@@ -616,10 +1080,10 @@
         }
       },
       "specialist": null,
+      "of": "cDN2aUxHAd4dLnj4",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "kPTUP3ohf_Tf9bjc"
+      "step": 1
     },
     "reads.auth0.known-items": {
       "factors": {
@@ -644,10 +1108,10 @@
         }
       },
       "specialist": null,
+      "of": "pOsFAQ7T2HjPK8t7",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "NOGjWYH5Iy5GItfo"
+      "step": 1
     },
     "reads.auth0.google-client-id": {
       "factors": {
@@ -672,10 +1136,10 @@
         }
       },
       "specialist": null,
+      "of": "AcB0D2zOi13OjSYe",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "HDVS-iaSjlQgb_n2"
+      "step": 1
     },
     "reads.auth0.other-google-apps": {
       "factors": {
@@ -700,10 +1164,118 @@
         }
       },
       "specialist": null,
+      "of": "2hXNJZjLJvFVoU9R",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "QJMzagK9agIrH1H6"
+      "step": 1
+    },
+    "reads.auth0.discord-client-id": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Discord sign-in on keys the owner hands over is the plan's; the key's name and form are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Mirrors the Google client ID key"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A key's name, easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "of": "lfotoiGEobjMYBr5",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.auth0.chat-return-addresses": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "wHECeHJCz9P-xdkU",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.auth0.mail": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "f0UJDxeP8KUwEBEn",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.auth0.sign-in-page": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Added: which four things can be set and that the last run wins; the logo on the message is gone"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The outcome when two configs differ is stated"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Looks only, and easy to move or change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "How the sign-in page looks, and where it is set, is product design"
+        }
+      },
+      "specialist": null,
+      "of": "Cg84uIglwjvUlfRL",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "reads.owner.google-account-id": {
       "factors": {
@@ -728,10 +1300,10 @@
         }
       },
       "specialist": null,
+      "of": "eDaqtmOrtm9T5pjV",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "kFqjUJm6etmLdMkT"
+      "step": 1
     },
     "reads.owner.user-id": {
       "factors": {
@@ -756,10 +1328,10 @@
         }
       },
       "specialist": null,
+      "of": "y_9LYqmGWtmvik2X",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "JbMbwXRa7Fy3n9qu"
+      "step": 1
     },
     "reads.owner.household-id": {
       "factors": {
@@ -784,10 +1356,38 @@
         }
       },
       "specialist": null,
+      "of": "GztmW4ftYpKiE791",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "pavB4hqiU_xQe2EY"
+      "step": 1
+    },
+    "reads.membership-action.user-id": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "6IJeB5gY7V1d7a92",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.the service's description": {
       "factors": {
@@ -815,1097 +1415,6 @@
       "step": 4,
       "of": "0FqIjklMCslAjhOC"
     },
-    "reads.the migration files": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "6g2eGo3RXa5ChO2W"
-    },
-    "reads.Auth0 settings": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "YcnF-Aaz4DDYGYtx"
-    },
-    "reads.the login's rights": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "OdGhb83lDXcG7CYU"
-    },
-    "reads.the service account's roles": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-26",
-          "why": "Security decided it alone on 2026-12-26, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "yhD7ri3yuoTSQD9t"
-    },
-    "reads.the image repository's access list": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-26",
-          "why": "Security decided it alone on 2026-12-26, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "OeBreQ5gtwsIHM1A"
-    },
-    "reads.what the project is charged for": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Added: what is read to work out the cost, and code 1 before any change when it can't be read"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "It reads the two things that are charged while idle, and an unreadable one stops the run safely"
-        },
-        "impact": {
-          "value": "low",
-          "why": "What is counted is easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Behind the cost the owner is told, but mechanics"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "LWBjTGD-zrfsq4WK"
-    },
-    "reads.the database's connection limit": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-26",
-          "why": "Security decided that the copies stay under the limit; the sum, when it is read and code 4 are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The sum follows from two instances during a takeover plus the setup's own two connections"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A refusal before any migration, with a figure that is easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "vCn385-1jmGKNQrF"
-    },
-    "reads.the login's address": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-26",
-          "why": "Security decided it alone on 2026-12-26, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "c2zkn9i-QuT-bXXs"
-    },
-    "writes.stdout": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Printing script keys, return addresses and how full the database is are the plan's; what is said of each, and of the ways of signing in, is added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The added lines report what other items already decide, and the wording may change"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Wording for a person, easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Output for the owner, but routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "5OUuPE_-Z5BqQ9gF"
-    },
-    "writes.stderr": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "Recorded as own; the reviewer approved only that apply shows progress, and the wording and the rest are the drafter’s"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Progress goes to stderr already cleaned of secrets, and the exit code alone says whether the run failed"
-        },
-        "impact": {
-          "value": "low",
-          "why": "The text is for a person and its wording can change at any time"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "What a person sees during a run is usability"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "Ah83dg_XbsAuBjd6"
-    },
-    "writes.what a run costs": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Saying what a run adds and the total, and stopping past 5 dollars, is the plan's; what is counted, fixed prices, the typed yes and one project are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "What is left out, use and other projects on the billing account, is said openly beside the total"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A wrong total misleads about money, though the cap still limits use and the figures are easy to change"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "What the owner is told about cost, and when a run stops to ask, is functionality"
-        }
-      },
-      "specialist": null,
-      "level": "maybe",
-      "route": "reviewer",
-      "step": 4,
-      "of": "MlfrhuoF4-F_RTTX"
-    },
-    "writes.<config>": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Putting a key in the settings is the plan's; that add-script-key changes one entry and keeps the comments is added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Changing only the entry asked for is the plain reading"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "JHrGl5WJrACN-zr0"
-    },
-    "writes.state-dir": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "What the folder holds was decided earlier; the marks, the one for a begun move included, are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The new mark agrees with the move item, which has the finishing run print the next steps"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A marker file, easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine bookkeeping outside the reviewer's specialties"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "Ly9y_HffxAL7jW5R"
-    },
-    "writes.the sign-in record": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security approved it on 2026-12-28, the deletion before the account-linking question included"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "When the record is deleted and written agrees with the decision"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A record left from an earlier pass would report sign-in as proven when it is not"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "fCRPTtW5oXOFwwqE"
-    },
-    "writes.the failed sign-in record": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "FbOfPjmclYdR8eLf"
-    },
-    "writes.Auth0: the API": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "R86HO-nnJwCNE0KT"
-    },
-    "writes.Auth0: Google sign-in": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "FosVzsrRryNWbzot"
-    },
-    "writes.Auth0: the grants": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "HSmNFW5cWA7nw-uB"
-    },
-    "writes.Auth0: tenant settings": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "TvYiO99EBLjcUVfd"
-    },
-    "writes.Neon: the project": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The project and its role are the plan's; using the owning role's password for the runtime's SQL too is added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The runtime's tables are made as the role that owns the tables, so they need that password"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Same credential, same run, nothing new kept"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "1bT32o58mqvTkZBb"
-    },
-    "writes.Neon: the service's login": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and decided this item; its latest change to the grants is in the text"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The grants agree with the shared-tables item and the host contract"
-        },
-        "impact": {
-          "value": "high",
-          "why": "The login's rights keep one tenant's rows from another"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "oMwwcM0VY5OywSpV"
-    },
-    "writes.Neon: the service's migrations": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "The security decision covers running the files and their record; failing on a missing named schema is not in it"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The added rule matches the exit codes table and gives its reason: the service would otherwise skip the schema silently"
-        },
-        "impact": {
-          "value": "low",
-          "why": "The revision before keeps serving, and the rule is easy to change"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "Whether a run fails or goes ahead is what the tool does for its owner"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "f39R6cU7EZQGGATC"
-    },
-    "writes.Google Cloud: the credentials": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "KD1dpXDx6dWGHZ99"
-    },
-    "writes.Google Cloud: the service's account": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "XN97p27q4CMvrWs-"
-    },
-    "writes.Google Cloud: the Cloud Run service": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The service and its limits were accepted earlier; the script keys' setting only while there is a key, and no address per revision, are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "A setting left out when empty is the plain reading, and the host's description names the variable"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Nothing new to choose: both additions only narrow what the service gets"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "mFFuww2F3jhxdIhn"
-    },
-    "writes.Google Cloud: closing the service": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "told",
-          "quote": "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)",
-          "date": "2026-12-24",
-          "why": "The reviewer decided the closing and opening; further causes and a move's closing are security's"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The change only makes plain that closing with this code is for a way in, as security decided"
-        },
-        "impact": {
-          "value": "high",
-          "why": "Not closing leaves a way in open; closing wrongly takes the service offline until the owner acts"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; security decides alone and decided what was added"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "WRpB2428_OPkePGc"
-    },
-    "writes.Google Cloud: the spend cap": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The cap, its 5 and stopping every service are the plan's and accepted; no setting for the amount, the account's currency and a higher cap left alone are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Each added case has a stated outcome, and a cap the owner raises in the console is kept"
-        },
-        "impact": {
-          "value": "low",
-          "why": "The owner can still allow more in Google's console, so having no setting loses little"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "What the owner can change, and how, is usability"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "oT4Msg3TeCdfS1yL"
-    },
-    "writes.Google Cloud: the log exclusion": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "JHV823Z8pYq2WRqa"
-    },
-    "writes.Google Cloud: APIs": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Turning on what is needed is standard"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine, outside the reviewer's specialties"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "TmGyI15V8XwV537C"
-    },
-    "writes.the check from outside": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "oeYhqanqR_WeK21z"
-    },
-    "writes.the sign-in check": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The account-linking question agrees with the decision and the confirm-sign-in argument"
-        },
-        "impact": {
-          "value": "high",
-          "why": "The check is what shows a stranger is refused"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "cQZnjTXVTWi1Snew"
-    },
-    "writes.the service's own token check": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "lubk_A0Rqi3mUlA2"
-    },
-    "writes.nothing else": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "from-solution",
-          "requirements": [
-            "framework-runtime:requirements.deploy.one-run-from-code"
-          ],
-          "why": "No change to code or repos goes beyond what the cited requirement says"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Only drops the old statement that no image is built, which the new items replace"
-        },
-        "impact": {
-          "value": "low",
-          "why": "It only narrows the scope"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine, outside the reviewer's specialties"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "lLHo8cNS8ng9OPoq"
-    },
-    "exit-codes.0": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The codes were decided earlier; add-script-key's own 0, and sign-in in place of the stub, are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Mirrors the other commands' 0"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Minor usability"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "rbgadPtPqoGIFp6p"
-    },
-    "exit-codes.2": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The causes were decided earlier or are security's; a script key that can't be used and a missing CHAT or SCRIPT are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Each added cause traces to a rule under Reads, and the requirement has a key refused before anything changes"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A refusal that changes nothing"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "9FybcB2K04ell-Z0"
-    },
-    "exit-codes.3": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "MbUeFDOLCaQCIXcb"
-    },
-    "exit-codes.4": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Recorded as added: connections, a missing named schema or bad shared table, and the exception for a service a move closed"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Each added case agrees with Reads, Writes or the move item"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Which code a failure gets and how it is worded are easy to change"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "Whether a run fails, and what keeps serving, is what the tool does for its owner"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "WpQ8oZ16OIdfP4uh"
-    },
-    "exit-codes.5": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security approved it on 2026-12-28, the earlier revision a move cannot close or has closed included"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Agrees with the move and closing-the-service items"
-        },
-        "impact": {
-          "value": "high",
-          "why": "This code is how the owner learns of a way in for a stranger"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "Be0nqp038ADjQfCo"
-    },
-    "exit-codes.6": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "A separate code for a domain that is only waiting is stated with its next step"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Easy to change, and only with a custom domain"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Minor usability"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "a7Su_Doo298OKSaR"
-    },
-    "exit-codes.1": {
-      "factors": {
-        "decided": {
-          "value": "no",
-          "origin": "own",
-          "why": "No decision recorded; the agent chose this"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Catch-all"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine, outside the reviewer's specialties"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "7vmvC0JfsYkBEj-4"
-    },
     "reads.the service's files": {
       "factors": {
         "decided": {
@@ -1929,10 +1438,36 @@
         }
       },
       "specialist": null,
+      "of": "OKeImqxYpSAfsigz",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "uWDuhTxAfFDQzOXj"
+      "step": 4
+    },
+    "reads.the service's skills": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Installing from one commit is the plan rule; refusing registry, folder, tarball and link installs, checking before changes and files npm leaves out are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The refusals follow the plan statement and security condition K11; the record lookup is the one the packages item uses"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A skill that is linked, from a folder or from the npm registry stops the run before anything changes; loosening it later is easy"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Which skills can go online, and what the owner does after changing one, are functionality"
+        }
+      },
+      "specialist": null,
+      "of": "_MAxKux-NFQUzfCk",
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
     },
     "reads.the check for secrets": {
       "factors": {
@@ -1940,27 +1475,27 @@
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-22",
-          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
+          "date": "2026-12-30",
+          "why": "Security decided it alone, for skill packages too, and the item says no more than that decision"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
+          "why": "The text matches the recorded decision, and a skill from a git repository is not a downloaded package, so it is checked"
         },
         "impact": {
           "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+          "why": "A mistake shows as a refusal before anything changes, or lets a known kind of key file go to everyone let in"
         },
         "leverage": {
           "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
+          "why": "Security area; the record says security, which decides alone, decided this item"
         }
       },
       "specialist": null,
+      "of": "UzNAIEJyI6UxBLPU",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "Wy2GujaMxLbidzKS"
+      "step": 1
     },
     "reads.the packages the service needs": {
       "factors": {
@@ -1983,10 +1518,10 @@
         }
       },
       "specialist": null,
+      "of": "eGKJEQ1dj1vRT4nK",
       "level": "maybe",
       "route": "reviewer",
-      "step": 4,
-      "of": "P09eTFiD5MgL3CY9"
+      "step": 4
     },
     "reads.the base image": {
       "factors": {
@@ -2009,124 +1544,19 @@
         }
       },
       "specialist": null,
+      "of": "aSDwa16YQh6eLSUA",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "gTGR4PPVf8Qlo0T-"
+      "step": 4
     },
-    "writes.Google Cloud: the image": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Where and how it is built was agreed; the image details, the shared repository's name and location are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "One shared private repository and a location that serves every allowed region follow from the choices around it"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "Every revision runs from it, but the layout can change with a new version of the setup"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "What is left is image mechanics"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "7Y8dbNZcRlJsHdnQ"
-    },
-    "writes.Google Cloud: older images": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "built-on",
-          "on": "finding:image-allowance-measure-unstated",
-          "why": "Keeping two and deleting only the setup's own were agreed; the mark, when deleting happens and deleting the earlier per-service repository are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The added rules carry out the agreed ones and say which images can no longer be run"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "Deleted images can't be brought back, and the first run after the change leaves no release to go back to"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "Which releases the owner can still go back to is functionality"
-        }
-      },
-      "specialist": null,
-      "level": "maybe",
-      "route": "reviewer",
-      "step": 4,
-      "of": "Jg_ThNrfc1FNPnIG"
-    },
-    "arguments-and-options.confirm-client": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed what is seen by hand and what a failure does; making it a command of its own is added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The reason is stated: it needs the setup's Auth0 credential, which confirm-sign-in never gets"
-        },
-        "impact": {
-          "value": "low",
-          "why": "The check by hand is needed either way; which command starts it is easy to change"
-        },
-        "leverage": {
-          "value": "high",
-          "why": "Which commands the owner runs, and when, is usability"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "ShbNwGJWDGSrBqcs"
-    },
-    "arguments-and-options.<address>": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Only that one client is checked at a time, given by its address, is added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Follows from the check being by hand, once for each client"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Owner-facing, but routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "1mDwNadNss41Ef_L"
-    },
-    "arguments-and-options.--accept-client <address>": {
+    "reads.the migration files": {
       "factors": {
         "decided": {
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+          "date": "2026-12-22",
+          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
         },
         "uncertainty": {
           "value": "low",
@@ -2142,624 +1572,10 @@
         }
       },
       "specialist": null,
+      "of": "RQ1C9XmfnBVirW3I",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "SUI8gdvx7Dst6Dw3"
-    },
-    "arguments-and-options.--check-other-api": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-26",
-          "why": "Security decided the option; only its name is the drafter's"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "A name, with no other reading"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A name is easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "IGBDJNK2sO-rYzJN"
-    },
-    "reads.service.named-clients": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Security fixed naming and its refusals; the key's name, the exact address form with its length limit and the way out are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The added limits only refuse more, and the only change since is the shared app's name"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A limit on an address form is easy to relax"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "The key is owner-facing; who may be named is already decided"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "WwxUdU1bT4vRkvhb"
-    },
-    "reads.service.is-membership-service": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "pjtxOdf_6SseA9PA"
-    },
-    "reads.the named clients' descriptions": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "qcvR1NdQssRI5BF1"
-    },
-    "writes.the client records": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "8T7ttbrH_6T4f3OI"
-    },
-    "writes.Auth0: the named clients": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "PPBz0yGBG81xJ91H"
-    },
-    "writes.a named client's changed description": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided both ways of accepting and what a refused registering leaves; the 60 seconds are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The decision left the time to the contract, and 60 seconds matches the client check's wait"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A wait time is easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "nYLYR_4J5saACl3q"
-    },
-    "writes.a named client's access taken away": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The added sentence matches the recorded decision"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "sKwpTnK0IzDZuu80"
-    },
-    "writes.what stdout says of the named clients": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "EMoAk-igwRf5diGQ"
-    },
-    "writes.the client check": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "5s2vjIKYpmkNrv-Y"
-    },
-    "writes.clients registered by address, with --adopt": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-24",
-          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "m7ehRMala6XOqxa2"
-    },
-    "arguments-and-options.add-script-key": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "ZMSELJeBNV_XjbVm"
-    },
-    "arguments-and-options.--write": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "RHBxQa7VMAWHl4Fn"
-    },
-    "arguments-and-options.--person-tenant <id>": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "pBI_Ms-_08_yXAZQ"
-    },
-    "arguments-and-options.--replace": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "8x0Jo-aop6zTfJ-g"
-    },
-    "arguments-and-options.--remove-return-address <address>": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "sw-WWEfOHTE9XhPK"
-    },
-    "environment.DISCORD_SIGN_IN_CLIENT_SECRET": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "5xIkmIizFfVdoQ2M"
-    },
-    "reads.service.sign-in-ways": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "pJ4gsM6nrcK4y_rO"
-    },
-    "reads.service.script-keys": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "w08AvS8SCyafy0Wv"
-    },
-    "reads.auth0.chat-return-addresses": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "O6oNT3eTnC4avMy-"
-    },
-    "reads.auth0.mail": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "y4NcJhTQyEPJ_WOQ"
-    },
-    "reads.membership-action.user-id": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "2PdYkUkooULVri9N"
+      "step": 1
     },
     "reads.the runtime's SQL": {
       "factors": {
@@ -2784,10 +1600,10 @@
         }
       },
       "specialist": null,
+      "of": "Iivydq1Repl0gnLf",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "VJGkKOEm3CQKAjHK"
+      "step": 1
     },
     "reads.contracts.auth0-membership-action.cli": {
       "factors": {
@@ -2812,10 +1628,38 @@
         }
       },
       "specialist": null,
+      "of": "UJ-ez28xw1P_Taeb",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "n_H2CuiTKVqk72Iz"
+      "step": 1
+    },
+    "reads.Auth0 settings": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "XDv0Gyl4XQKAmjZK",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
     },
     "reads.the tenant's mail provider": {
       "factors": {
@@ -2840,10 +1684,10 @@
         }
       },
       "specialist": null,
+      "of": "hDYB3GwluGfHBZN5",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "71drJtFVMJbTswNO"
+      "step": 1
     },
     "reads.what protects passwords": {
       "factors": {
@@ -2868,383 +1712,19 @@
         }
       },
       "specialist": null,
+      "of": "h-xBhq-1Ygzu7WA_",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "MjgHmHg90kw-u4Ki"
+      "step": 1
     },
-    "reads.the keys the service takes": {
+    "reads.the named clients' descriptions": {
       "factors": {
         "decided": {
           "value": "yes",
           "origin": "specialist",
           "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "LYm4FRC2SZ4-6RlN"
-    },
-    "writes.Auth0: the chat and script app": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "Fa65Q8r_n6tEN5d1"
-    },
-    "writes.Auth0: the admin pages' app": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security approved it on 2026-12-27; the refresh token terms are the host contract's and condition M1's, and the order of grant and address is the decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Rotation, both lifetimes and the 10 seconds match the host's contract and the conditions in spec/conventions"
-        },
-        "impact": {
-          "value": "high",
-          "why": "This app signs every admin in; a wrong grant type or return address is a way in for a stranger"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "rnhQCVi7QtQQQKXF"
-    },
-    "writes.Auth0: what services share": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The handling of an unfinished shared app agrees with the decision and the ways item"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "_rDEMsqJL17ekdW-"
-    },
-    "writes.Auth0: the ways of signing in": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Agrees with the decision and with how an unfinished shared app is handled"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "TR9Bili3mnns-nax"
-    },
-    "writes.Auth0: Discord sign-in": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "UikD-Z3V9XtpTIEB"
-    },
-    "writes.Auth0: password sign-in": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "aB8O8K_PRypI4r7x"
-    },
-    "writes.Auth0: the membership Action": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decides alone and decided this item; the only change since takes the message logo out"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Removing the logo field agrees with the Action contract"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "_4A2VgR5eyaeOemd"
-    },
-    "writes.the Action's key": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "AbwoKkLGdkYSC96c"
-    },
-    "writes.the move from an earlier version": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The order, the closing of earlier revisions and what a failure does are in the decision and the text"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A revision of an earlier version left open would count every role"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "vqHyeeNJts6cBu_8"
-    },
-    "writes.Neon: the runtime's tables": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "When the key table moves back is stated, the case that cannot be told included"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A table left in the wrong place ends the run or fails keyed calls until the next apply"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "nomrc6F1k2Iy2LKs"
-    },
-    "writes.Neon: records every tenant reads": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-28",
-          "why": "Security decides alone and decided this item as it now reads"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Matches the host contract's shared table description"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A wrong right could open a shared table to writes it should refuse"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security decided the whole item and decides alone"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "5qDhNsKR6cseZE5x"
-    },
-    "writes.Google Cloud: the script keys": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The text matches the recorded decision and what it lists as checked"
-        },
-        "impact": {
-          "value": "high",
-          "why": "A mistake here is a way in for a stranger or locks the owner out"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Security's area; the record says security, which decides alone, decided this item"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 1,
-      "of": "OGciWMf8aunb7ElY"
-    },
-    "writes.SQL that people write": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "specialist": "security",
-          "date": "2026-12-27",
-          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
         },
         "uncertainty": {
           "value": "low",
@@ -3260,140 +1740,148 @@
         }
       },
       "specialist": null,
+      "of": "yloHJQ40K-95q8Zw",
       "level": "skip",
       "route": "reviewer",
-      "step": 1,
-      "of": "piAasIHk_HAWqChv"
+      "step": 1
     },
-    "arguments-and-options.--role <role>": {
+    "reads.the login's rights": {
       "factors": {
         "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "A key having named roles is the requirement's; one option per role, no default role and none with --replace are added"
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Giving no role by default follows the plan's advice to give a key the fewest roles"
+          "why": "The text matches the recorded decision and what it lists as checked"
         },
         "impact": {
-          "value": "low",
-          "why": "An option's form, easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Owner-facing, but routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "EjxksPu6nhIiiIVx"
-    },
-    "arguments-and-options.--last-day <day>": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "An end day if wanted is the requirement's; security decided the end of that day, UTC; the option's name and date form are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "No end unless asked is what the requirement says, and the day's end is decided"
-        },
-        "impact": {
-          "value": "low",
-          "why": "An option's form, easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "Owner-facing, but routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "JNO7QvZ1UfTZs1bx"
-    },
-    "reads.service.shown-name": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The membership service listing services by name is the plan's; the key, its length and form, and the default are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "A plain length and form rule, with the description's name as the obvious default"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A label, easy to change"
-        },
-        "leverage": {
-          "value": "medium",
-          "why": "A name people see, but routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "yM87p-GazVDQ1lHg"
-    },
-    "reads.auth0.discord-client-id": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Discord sign-in on keys the owner hands over is the plan's; the key's name and form are added"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Mirrors the Google client ID key"
-        },
-        "impact": {
-          "value": "low",
-          "why": "A key's name, easy to change"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Routine"
-        }
-      },
-      "specialist": null,
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4,
-      "of": "uoS5HtTnrm_HGLlb"
-    },
-    "reads.auth0.sign-in-page": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "Added: which four things can be set and that the last run wins; the logo on the message is gone"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "The outcome when two configs differ is stated"
-        },
-        "impact": {
-          "value": "low",
-          "why": "Looks only, and easy to move or change"
-        },
-        "leverage": {
           "value": "high",
-          "why": "How the sign-in page looks, and where it is set, is product design"
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
         }
       },
       "specialist": null,
+      "of": "tH883xLWQlV8LY5S",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "U8cLqefviNAocFJs"
+      "step": 1
+    },
+    "reads.the service account's roles": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided it alone on 2026-12-26, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "SsMY65yPKKtepMwx",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.the image repository's access list": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided it alone on 2026-12-26, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "RAMg35jBZXGoEFFS",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.what the project is charged for": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Added: what is read to work out the cost, and code 1 before any change when it can't be read"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "It reads the two things that are charged while idle, and an unreadable one stops the run safely"
+        },
+        "impact": {
+          "value": "low",
+          "why": "What is counted is easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Behind the cost the owner is told, but mechanics"
+        }
+      },
+      "specialist": null,
+      "of": "Uu9bUee7tYNKjWhb",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "reads.the database's connection limit": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided that the copies stay under the limit; the sum, when it is read and code 4 are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The sum follows from two instances during a takeover plus the setup's own two connections"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A refusal before any migration, with a figure that is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "-PPWf1IDOoieVB45",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     },
     "reads.how full the database is": {
       "factors": {
@@ -3421,6 +1909,528 @@
       "step": 3,
       "of": "IuiBk-vzZmityBZY"
     },
+    "reads.the login's address": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-26",
+          "why": "Security decided it alone on 2026-12-26, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "U761fGEdkH8qTR4P",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "reads.the keys the service takes": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "wle5uz_dwmis-BAH",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.stdout": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Naming each skill commit and files is the plan; the sums are security K11; the line for --image and the earlier listed lines are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The new lines report what the skills item and the --image row decide"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Wording for the owner, easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Output for the owner, but it follows the plan"
+        }
+      },
+      "specialist": null,
+      "of": "mXNCKYlvDfU5REwD",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.stderr": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "Recorded as own; the reviewer approved only that apply shows progress, and the wording and the rest are the drafter’s"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Progress goes to stderr already cleaned of secrets, and the exit code alone says whether the run failed"
+        },
+        "impact": {
+          "value": "low",
+          "why": "The text is for a person and its wording can change at any time"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What a person sees during a run is usability"
+        }
+      },
+      "specialist": null,
+      "of": "_yJsD7bRT2uUbRcc",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.what a run costs": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Saying what a run adds and the total, and stopping past 5 dollars, is the plan's; what is counted, fixed prices, the typed yes and one project are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "What is left out, use and other projects on the billing account, is said openly beside the total"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A wrong total misleads about money, though the cap still limits use and the figures are easy to change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What the owner is told about cost, and when a run stops to ask, is functionality"
+        }
+      },
+      "specialist": null,
+      "of": "YfwlUehkpfsIOOYk",
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.<config>": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Putting a key in the settings is the plan's; that add-script-key changes one entry and keeps the comments is added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Changing only the entry asked for is the plain reading"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "of": "QeOdqlsE6ZmtRWEb",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.state-dir": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "What the folder holds was decided earlier; the marks, the one for a begun move included, are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The new mark agrees with the move item, which has the finishing run print the next steps"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A marker file, easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine bookkeeping outside the reviewer's specialties"
+        }
+      },
+      "specialist": null,
+      "of": "e5i21c8SljmF-Iu_",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.the sign-in record": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security approved it on 2026-12-28, the deletion before the account-linking question included"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "When the record is deleted and written agrees with the decision"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A record left from an earlier pass would report sign-in as proven when it is not"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "RW_q7_HgUzJfQrCf",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the failed sign-in record": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "LmRrkwc3EFo7ZQFL",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the client records": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "oik4IaCN_H9VXGK8",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.clients registered by address, with --adopt": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "srH39aMHO9YviJWw",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: the API": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "Ivi7j35eNV2BYSxa",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: the chat and script app": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "Z-GnUmT0BSEF-Mwg",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: the admin pages' app": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security approved it on 2026-12-27; the refresh token terms are the host contract's and condition M1's, and the order of grant and address is the decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Rotation, both lifetimes and the 10 seconds match the host's contract and the conditions in spec/conventions"
+        },
+        "impact": {
+          "value": "high",
+          "why": "This app signs every admin in; a wrong grant type or return address is a way in for a stranger"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "TupBRMZiMbuFxC9P",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: what services share": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The handling of an unfinished shared app agrees with the decision and the ways item"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "OaKfa8pigIazAeM1",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: the ways of signing in": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Agrees with the decision and with how an unfinished shared app is handled"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "TMDWbhOER4Ol81Aa",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: Google sign-in": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "L6hbuZ3-uwzap-fo",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: Discord sign-in": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "B0ms4STs12LfTmJ5",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: password sign-in": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "3IBvouDj6A5RYQmN",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
     "writes.Auth0: the sign-in page": {
       "factors": {
         "decided": {
@@ -3442,10 +2452,1026 @@
         }
       },
       "specialist": null,
+      "of": "tgmsW-cAkTrKfyMe",
       "level": "skip",
       "route": "reviewer",
-      "step": 4,
-      "of": "eFfMcyMRhPawUfAa"
+      "step": 4
+    },
+    "writes.Auth0: the named clients": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "co2zg0BKiqHouwgp",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.a named client's changed description": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided both ways of accepting and what a refused registering leaves; the 60 seconds are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The decision left the time to the contract, and 60 seconds matches the client check's wait"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A wait time is easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "NKYMgkGAygGU3ogG",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.a named client's access taken away": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added sentence matches the recorded decision"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "BmSBb_vW3o5PAb6K",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.what stdout says of the named clients": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "tWn2L-ifHDc7sqUG",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: the grants": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "CTDckJaAfcrbPoxA",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: the membership Action": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decides alone and decided this item; the only change since takes the message logo out"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Removing the logo field agrees with the Action contract"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "YTeP2YGRyt-IVWNp",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the Action's key": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "ffoobNn1rsvscvC9",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the move from an earlier version": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The order, the closing of earlier revisions and what a failure does are in the decision and the text"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A revision of an earlier version left open would count every role"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "OkJpuR22BQ7ZjAFH",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Auth0: tenant settings": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "_yutcivio-eAosJR",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Neon: the project": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "The project and its role are the plan's; using the owning role's password for the runtime's SQL too is added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The runtime's tables are made as the role that owns the tables, so they need that password"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Same credential, same run, nothing new kept"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "of": "c676_mmFmctJPG_j",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Neon: the service's login": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and decided this item; its latest change to the grants is in the text"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The grants agree with the shared-tables item and the host contract"
+        },
+        "impact": {
+          "value": "high",
+          "why": "The login's rights keep one tenant's rows from another"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "gaapJcY192W-FBgB",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Neon: the service's migrations": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "The security decision covers running the files and their record; failing on a missing named schema is not in it"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added rule matches the exit codes table and gives its reason: the service would otherwise skip the schema silently"
+        },
+        "impact": {
+          "value": "low",
+          "why": "The revision before keeps serving, and the rule is easy to change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Whether a run fails or goes ahead is what the tool does for its owner"
+        }
+      },
+      "specialist": null,
+      "of": "TqGm1m1tqNe7_EDj",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Neon: the runtime's tables": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "When the key table moves back is stated, the case that cannot be told included"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A table left in the wrong place ends the run or fails keyed calls until the next apply"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "flxPUAR8lveHNj10",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Neon: records every tenant reads": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and decided this item as it now reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Matches the host contract's shared table description"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A wrong right could open a shared table to writes it should refuse"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "3ylyRhwBMReqLn2V",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Google Cloud: the credentials": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "wxV8-zi4nylZcbUe",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Google Cloud: the image": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "How the image is made was agreed; NODE_ENV, the start file and user, the layout, the shared repository and its us location are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Skills are packages of the service and go in as such, which the skills item says; the host looks for them from the folder the image starts in"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Every revision runs from it, but the layout can change with a new version of the setup"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "What is left is image mechanics"
+        }
+      },
+      "specialist": null,
+      "of": "LrewFcSibzJLKCcN",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: older images": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "built-on",
+          "on": "finding:image-allowance-measure-unstated",
+          "why": "Keeping two and deleting only the setup's own were agreed; the mark, when deleting happens and deleting the earlier per-service repository are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The added rules carry out the agreed ones and say which images can no longer be run"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Deleted images can't be brought back, and the first run after the change leaves no release to go back to"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Which releases the owner can still go back to is functionality"
+        }
+      },
+      "specialist": null,
+      "of": "E3pAeTMa-arhmotp",
+      "level": "maybe",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: the service's account": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "vI7LyQ6zu7s1oafg",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Google Cloud: the Cloud Run service": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "The service and its limits were accepted earlier; the script key setting only with a key and no address per revision are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Skills need no setting of their own in the host contract, so the list of settings stays complete"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Fixed settings that a later run can change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine"
+        }
+      },
+      "specialist": null,
+      "of": "kDXRrbwhmZ6DTRiE",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: the script keys": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "JZk2QUa7p9AWXhLy",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Google Cloud: closing the service": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "told",
+          "quote": "Ok a bit weird but ok (to: the setup keeps taking the service down; confirm-sign-in opens it only once the second account's token has shown no access, it stays up if everything passes, and goes down again if anything fails or it is stopped; if the terminal is killed, the next apply or confirm-sign-in takes it down)",
+          "date": "2026-12-24",
+          "why": "The reviewer decided the closing and opening; further causes and a move's closing are security's"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The change only makes plain that closing with this code is for a way in, as security decided"
+        },
+        "impact": {
+          "value": "high",
+          "why": "Not closing leaves a way in open; closing wrongly takes the service offline until the owner acts"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; security decides alone and decided what was added"
+        }
+      },
+      "specialist": null,
+      "of": "uCJGttoO-Vie60nq",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: the spend cap": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "The cap, its 5 and stopping every service are the plan's and accepted; no setting for the amount, the account's currency and a higher cap left alone are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Each added case has a stated outcome, and a cap the owner raises in the console is kept"
+        },
+        "impact": {
+          "value": "low",
+          "why": "The owner can still allow more in Google's console, so having no setting loses little"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "What the owner can change, and how, is usability"
+        }
+      },
+      "specialist": null,
+      "of": "3reNyz1VsCakstlO",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.Google Cloud: the log exclusion": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-22",
+          "why": "Security decided it alone on 2026-12-22, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "ZOKEGz3Gx-Z1Gnbi",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.Google Cloud: APIs": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Turning on what is needed is standard"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine, outside the reviewer's specialties"
+        }
+      },
+      "specialist": null,
+      "of": "AfbLChEFTUnW37sS",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.the check from outside": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "9WU556xkpqlI_Q1G",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the sign-in check": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security decides alone and its decision, updated on this date, covers the item as it reads"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The account-linking question agrees with the decision and the confirm-sign-in argument"
+        },
+        "impact": {
+          "value": "high",
+          "why": "The check is what shows a stranger is refused"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "HGATDLT1ancU5oOo",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the client check": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-24",
+          "why": "Security decided it alone on 2026-12-24, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "TIfiDQHBjemRVpo2",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.the service's own token check": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "42kRubOukcn1we37",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "writes.nothing else": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "from-solution",
+          "requirements": [
+            "framework-runtime:requirements.deploy.one-run-from-code"
+          ],
+          "why": "No change to code or repos goes beyond what the cited requirement says"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Only drops the old statement that no image is built, which the new items replace"
+        },
+        "impact": {
+          "value": "low",
+          "why": "It only narrows the scope"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine, outside the reviewer's specialties"
+        }
+      },
+      "specialist": null,
+      "of": "nP_5V0MtSNTuS-BQ",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "writes.SQL that people write": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A mistake shows at read-back or as a refusal, before anyone gets in"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "BcH4_pM9pHUb-dce",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "exit-codes.0": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "The codes were decided earlier; add-script-key's own 0, and sign-in in place of the stub, are added"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Mirrors the other commands' 0"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Minor usability"
+        }
+      },
+      "specialist": null,
+      "of": "7A5GE0tpDjA_E3TY",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.2": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Causes were decided earlier or are security; added: script key and CHAT or SCRIPT refusals, and a skill that cannot be used"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Each added cause repeats a rule under Reads"
+        },
+        "impact": {
+          "value": "low",
+          "why": "A refusal that changes nothing"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "A summary of refusals set elsewhere"
+        }
+      },
+      "specialist": null,
+      "of": "BlBj-QTuTAm9Gdzr",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.3": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-27",
+          "why": "Security decided it alone on 2026-12-27, and the item says no more than a sound reading of that decision"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "The text matches the recorded decision and what it lists as checked"
+        },
+        "impact": {
+          "value": "high",
+          "why": "A mistake here is a way in for a stranger or locks the owner out"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security's area; the record says security, which decides alone, decided this item"
+        }
+      },
+      "specialist": null,
+      "of": "ap3k0DSNTtaYRWFn",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "exit-codes.4": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "Recorded as added: connections, a missing named schema or bad shared table, and the exception for a service a move closed"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Each added case agrees with Reads, Writes or the move item"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Which code a failure gets and how it is worded are easy to change"
+        },
+        "leverage": {
+          "value": "high",
+          "why": "Whether a run fails, and what keeps serving, is what the tool does for its owner"
+        }
+      },
+      "specialist": null,
+      "of": "Qe2dD-QxdujyEU7T",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.5": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "specialist": "security",
+          "date": "2026-12-28",
+          "why": "Security approved it on 2026-12-28, the earlier revision a move cannot close or has closed included"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Agrees with the move and closing-the-service items"
+        },
+        "impact": {
+          "value": "high",
+          "why": "This code is how the owner learns of a way in for a stranger"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Security decided the whole item and decides alone"
+        }
+      },
+      "specialist": null,
+      "of": "GSaxTU3m8cyyuMn_",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "exit-codes.6": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "A separate code for a domain that is only waiting is stated with its next step"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change, and only with a custom domain"
+        },
+        "leverage": {
+          "value": "medium",
+          "why": "Minor usability"
+        }
+      },
+      "specialist": null,
+      "of": "FDo8y56qBR3ArmV3",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "exit-codes.1": {
+      "factors": {
+        "decided": {
+          "value": "no",
+          "origin": "own",
+          "why": "No decision recorded; the agent chose this"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Catch-all"
+        },
+        "impact": {
+          "value": "low",
+          "why": "Easy to change"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Routine, outside the reviewer's specialties"
+        }
+      },
+      "specialist": null,
+      "of": "kFSUsPAQqwTCwOru",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
     }
   }
 }

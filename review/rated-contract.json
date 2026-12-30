@@ -53,6 +53,7 @@
     "reads.membership-action.user-id",
     "reads.the service's description",
     "reads.the service's files",
+    "reads.the service's skills",
     "reads.the check for secrets",
     "reads.the packages the service needs",
     "reads.the base image",
