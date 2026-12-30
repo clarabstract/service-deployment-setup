@@ -47,6 +47,8 @@ export {
  * @spec(partly: "framework-runtime:requirements.admin.generated-from-contract")
  * What the admin UI serves is admin-ui-surface's, and the page is
  * graphql-admin-ui's.
+ * @spec(partly: "framework-runtime:requirements.mcp.skills-served")
+ * What a skill holds is its author's, and installing it the setup's.
  */
 export interface HostedServiceDefinition extends ServiceDefinition {
   /**
@@ -113,6 +115,38 @@ export interface HostedServiceDefinition extends ServiceDefinition {
    * or the admin UI off, because those paths are theirs.
    */
   readonly connectService?: DescService;
+  /**
+   * The Agent Skills this service hands to chats over MCP, each by
+   * the name of its npm package, such as `media-wishlist-skill`.
+   * Default: none, and an empty list is the same.
+   *
+   * Each is one of the service's own dependencies: it is listed in
+   * `dependencies` in the service's `package.json`, and installed
+   * like any other. A service serves what is installed for it, once
+   * put online and on the computer it is developed on alike. There
+   * the package may be linked in from the folder it is worked on in,
+   * so that a change shows at the next start. The files are read
+   * once, at the start, and never again.
+   *
+   * What is served is exactly the files that `files` in the skill's
+   * own `package.json` names one by one, `SKILL.md` among them, each
+   * at an address of its own, `skill://<name>/<path>`. Nothing is
+   * served at a folder's. What that list may be, what else a skill's
+   * package and its files have to be, and what its author has to see
+   * to, is in mcp-tools-surface's `readSkills`. The skill's name is
+   * its package's, without any `@scope/`.
+   *
+   * It is refused if it isn't a list of packages' names, each with 1
+   * to 64 lower-case letters a to z, digits and single hyphens
+   * between them after any scope, if two of them are the same but for
+   * the scope, or if it names any while `mcp` is off. `startService`
+   * and `checkSkills` also refuse one that isn't in `dependencies`,
+   * isn't installed, or was installed by another name than its own.
+   * They look for it from the folder the process runs in, which has
+   * to be that of the service's `package.json`, as it is under `npm
+   * start`.
+   */
+  readonly skills?: readonly string[];
 }
 
 /**
@@ -134,6 +168,10 @@ export interface HostedService extends HostedServiceDefinition {
  * Where and how one copy of a service runs. All of it but `logger` is
  * JSON. `settingsFromEnvironment` reads it from the environment;
  * `startService` itself never reads a setting from there.
+ *
+ * @spec(partly: "framework-runtime:requirements.deploy.web-app-address")
+ * It takes its public address from here alone and uses it on every
+ * surface. Nothing here is particular to a web.app address yet.
  */
 export interface ServiceSettings {
   /**
@@ -475,6 +513,14 @@ export interface DeploymentDescription {
    */
   readonly adminUi: { readonly signInReturnPath: '/admin/' } | null;
   /**
+   * The npm packages of the skills the service hands out, as it names
+   * them, in its order. Empty when there is none. A setup puts them
+   * online with the service's other dependencies, after `checkSkills`
+   * has looked at them. Whether they are installed isn't looked at
+   * here.
+   */
+  readonly skills: readonly string[];
+  /**
    * The database schemas of the service's own, in its order, or
    * `['public']`. Neither `runtimeSchema` nor `record_history` is
    * ever one of them. They aren't checked further here. After the
@@ -542,19 +588,60 @@ export interface DeploymentDescription {
  * @throws {ServiceDefinitionError} The runner's own error, unchanged:
  *   the definition has a problem that the runner's `describeService`
  *   finds.
- * @throws {ServiceConfigurationError} `surfaces`, `adminUi` or
- *   `connectService` breaks a rule `HostedServiceDefinition` gives,
- *   or `schemas` isn't a list, is empty, or names `service_runtime`
- *   or `record_history`, and that problem's `name` is `schemas`.
+ * @throws {ServiceConfigurationError} `surfaces`, `adminUi`,
+ *   `connectService` or `skills` breaks a rule
+ *   `HostedServiceDefinition` gives, or `schemas` isn't a list, is
+ *   empty, or names `service_runtime` or `record_history`, and that
+ *   problem's `name` is `schemas`.
  *
  * Doing something with the description, and running the service's
  * migrations, which it says nothing about, are the setup's.
  *
  * @spec(partly: "framework-runtime:requirements.deploy.one-run-from-code")
+ * @spec(partly: "framework-runtime:requirements.mcp.skills-served")
+ * @spec(partly: "framework-runtime:requirements.author.ids-say-their-record")
+ * Finding an ID that doesn't say its record is the runner's, and
+ * whatever its `describeService` finds is thrown here.
  */
 export declare function describeDeployment(
   service: HostedServiceDefinition,
 ): DeploymentDescription;
+
+/**
+ * Checks a service's skills without starting it, for a setup, before
+ * anything goes online. It looks for them just as `startService`
+ * does, from the folder the process runs in, which has to be that of
+ * the service's `package.json`, and resolves when the service could
+ * start with them. For a service that names no skill it looks at
+ * nothing, and resolves.
+ *
+ * It only reads the service's `package.json`, that of each skill, and
+ * the files named there. It runs nothing in a skill, serves nothing,
+ * and needs no handlers, settings, database or network. As with
+ * `describeDeployment`, call it in a process that holds none of the
+ * setup's credentials.
+ *
+ * @throws {ServiceDefinitionError} (by rejecting) As for
+ *   `describeDeployment`.
+ * @throws {ServiceConfigurationError} (by rejecting) As for
+ *   `describeDeployment`, or a skill's package isn't among the
+ *   service's `dependencies`, isn't installed, or is there by another
+ *   name than its own.
+ * @throws {Error} (by rejecting) mcp-tools-surface's own error,
+ *   unchanged: a skill or its package isn't in order, such as when a
+ *   file it names isn't there or holds the name of the service's
+ *   admin scope. Its message says what is wrong with every such
+ *   skill, each on a line of its own.
+ *
+ * What makes a skill in order is mcp-tools-surface's. Deploying the
+ * packages as they are installed here, and stopping when this
+ * rejects, are the setup's.
+ *
+ * @spec(partly: "framework-runtime:requirements.mcp.skills-served")
+ */
+export declare function checkSkills(
+  service: HostedServiceDefinition,
+): Promise<void>;
 
 /** One thing wrong with a service's configuration. */
 export interface ConfigurationProblem {
@@ -595,12 +682,13 @@ export declare class ServiceConfigurationError extends Error {
  * order, and the first that fails rejects:
  *
  * 1. The settings and the host's part of the definition are checked,
- *    types included, because they may come from JSON.
+ *    types included, because they may come from JSON. The package of
+ *    each skill is looked for.
  * 2. The runner checks the definition and the handlers, and then the
  *    database, on the pool the handlers will use. This happens
  *    whichever surfaces are off.
- * 3. Each surface that is on is set up, and then the admin UI if it
- *    is on.
+ * 3. The skills the service names are read and checked, each surface
+ *    that is on is set up, and then the admin UI if it is on.
  * 4. The ports are opened. When this resolves, the service answers on
  *    every port it was given.
  *
@@ -629,22 +717,21 @@ export declare class ServiceConfigurationError extends Error {
  * @throws {ServiceConfigurationError} (by rejecting) A setting breaks
  *   a rule that `ServiceSettings` gives, such as no
  *   `databaseUrl` or no port, an issuer breaks a rule of the
- *   token check's, `surfaces`, `adminUi` or `connectService`
- *   breaks a rule that `HostedServiceDefinition` gives, or `schemas`
- *   isn't a list, is empty, or names `service_runtime` or
+ *   token check's, `surfaces`, `adminUi`, `connectService` or
+ *   `skills` breaks a rule that `HostedServiceDefinition` gives, or
+ *   `schemas` isn't a list, is empty, or names `service_runtime` or
  *   `record_history`, and that problem's `name` is `schemas`. For an
  *   issuer the problem's `name` is the list the entry is in,
  *   `trustedIssuers` or `fixedCallerIssuers`. It is
- *   `fixedCallerIssuers` too for an `issuer` that is in both lists.
- *   A production service whose admin UI is on and that has no
- *   `signInApp` is refused too. That problem's `name` is
- *   `signInApp`, and so it is in every mode for one that isn't an
- *   object. For one that breaks a
- *   rule it is `signInApp.issuer` or `signInApp.clientId`. For
- *   sign-in details over 2048 bytes it is `signInApp`, and for a
- *   login discovery document over 2048 bytes, `trustedIssuers`,
- *   whichever setting made it long. Both are measured in step 1, with
- *   the service's `name` as given.
+ *   `fixedCallerIssuers` too for an `issuer` that is in both lists. A
+ *   production service whose admin UI is on and that has no
+ *   `signInApp` is refused too. That problem's `name` is `signInApp`,
+ *   and so it is in every mode for one that isn't an object. For one
+ *   that breaks a rule it is `signInApp.issuer` or
+ *   `signInApp.clientId`. For sign-in details over 2048 bytes it is
+ *   `signInApp`, and for a login discovery document over 2048 bytes,
+ *   `trustedIssuers`, whichever setting made it long. Both are
+ *   measured in step 1, with the service's `name` as given.
  * @throws {ServiceDefinitionError} (by rejecting) The runner's own
  *   error, unchanged: such as operations and handlers that don't
  *   match one to one, with every mismatch named, or `schemas` it
@@ -665,7 +752,9 @@ export declare class ServiceConfigurationError extends Error {
  *   `AdminUiSetupError`.
  * @throws {Error} (by rejecting) A surface's own error, unchanged,
  *   when that surface can't serve this service, such as when
- *   `connectService` no longer matches the schema.
+ *   `connectService` no longer matches the schema, or when a file
+ *   of a skill is missing or a skill isn't in order. For the skills
+ *   it is the error `checkSkills` gives.
  * @throws {Error} (by rejecting) Node's own error when a port can't
  *   be opened, with its `code`, such as `EADDRINUSE`.
  *
@@ -679,6 +768,7 @@ export declare class ServiceConfigurationError extends Error {
  * @spec(partly: "framework-runtime:requirements.deploy.one-run-from-code")
  * @spec(partly: "framework-runtime:requirements.auth.valid-token")
  * @spec(partly: "framework-runtime:requirements.admin.generated-from-contract")
+ * @spec(partly: "framework-runtime:requirements.mcp.skills-served")
  */
 export declare function startService(
   service: HostedService,
@@ -871,6 +961,15 @@ export interface RequestFailureRecord {
  * address, at the public address, for its challenges. Nothing in it
  * ever comes from the request.
  *
+ * **The skills.** Those the service's `skills` name are offered by
+ * the MCP surface, as `McpSurface` there says, to every caller with a
+ * valid token and to nobody else. Only the files that a skill's own
+ * `package.json` names are served, each at its own address, as they
+ * were installed at the start: they come from no request, no database
+ * and no setting, and don't change until it starts again. No other
+ * surface shows that there are any, and neither does anything served
+ * without a token.
+ *
  * **Served without a token.** Only GET and HEAD of these, which the
  * host knows by itself. No surface can add to them:
  *
@@ -1038,6 +1137,7 @@ export interface RequestFailureRecord {
  * @spec(partly: "framework-runtime:requirements.mcp.login-discovery")
  * @spec(partly: "framework-runtime:requirements.graphql.any-document-with-a-token")
  * @spec(partly: "framework-runtime:requirements.admin.generated-from-contract")
+ * @spec(partly: "framework-runtime:requirements.mcp.skills-served")
  */
 export interface RunningService {
   /** The HTTP/1.1 port it took, or `null` if it serves none. */

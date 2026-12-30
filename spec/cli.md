@@ -42,7 +42,8 @@ an app which registered itself can reach, or while an unknown Rule,
 Hook or Action runs, as Google Cloud: closing the service says.
 
 1. Read the config, the environment and the service's description, and
-   put together the service's image, unless `--image` gives one.
+   check its skills and put together its image, unless `--image` gives
+   one.
 2. Work out the address and the audience.
 3. Read Auth0, Google Cloud, Neon and the named clients'
    descriptions, refuse what Exit codes `2` and `3` list, and say what
@@ -118,8 +119,23 @@ The owner sees to these, which the setup doesn't do:
 - An image given with `--image` fits the description, the schema and
   the migrations in `service.folder`. One made before the service had
   one database address doesn't: it needs a second, which it no longer
-  gets, so it doesn't start and the run ends with code `4`.
+  gets, so it doesn't start and the run ends with code `4`. The skills
+  are part of it too: chats get the ones that image holds, which an
+  earlier run checked if it made the image. The run checks none then.
 - OpenTofu 1.11 or later is on the `PATH` as `tofu`.
+- Every skill a service names is fit for everyone the service lets in.
+  All of them can read all of it, and its scripts may run on their
+  computers. So it holds no secret, key, token or password and nothing
+  about any person or tenancy group. It never tells anyone to hand a
+  credential to anything, or to send what a person holds to an address
+  that isn't the service's own. A script in it holds no credential,
+  asks for none, and never tells a person or their chat to paste one.
+  If it calls the service, it signs the person in through their own
+  browser, as the service's other scripts do, and never asks for the
+  admin scope. It sends what it reads to no address but the service's
+  own. The setup can't check any of this, apart from the check for
+  secrets. A skill that somebody else wrote needs a security review
+  first.
 
 ## Arguments and options
 
@@ -132,7 +148,7 @@ The owner sees to these, which the setup doesn't do:
 | `confirm-client` | one of the five | none | The check of one client the owner named, on the real tenant, made once for each. The owner connects the client and says which pages Auth0 showed, as Writes says. Of the environment it uses only `AUTH0_CLIENT_ID` and `AUTH0_CLIENT_SECRET` | @spec(framework-runtime:requirements.deploy.connects-by-address) @spec(framework-runtime:requirements.deploy.only-intended-callers) |
 | `<config>` | yes | none | Path of the service's config file, YAML, one file per service. Its keys are under Reads. It holds no credential | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `<address>` | with `confirm-client` | none | The client to check, written as in `service.named-clients` | @spec(framework-runtime:requirements.deploy.connects-by-address) |
-| `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project`, in `google.region` or in Google's `us` location. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. One in `service-images` is under this service's name, or the run ends the same way. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `--image <ref>` | no | the image `apply` puts together, as Writes says | Runs this image in place of one made from `service.folder`, such as an earlier one. By digest: `<registry>/<name>@sha256:<64 hex digits>`. A tag alone is refused. It is a public image on Docker Hub or GitHub's registry, or one in Artifact Registry in `google.project`, in `google.region` or in Google's `us` location. Any other place is refused, and an image that isn't there ends the run with code `2` before anything is changed. One in `service-images` is under this service's name, or the run ends the same way. The skills are the image's own. Everything else, the migrations included, still comes from `service.folder` | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `--role <role>` | with `add-script-key`, once for each role | none | A role the script has, by its name in the service's schema. Give it only the ones the script needs. A role made for that script is better than `SCRIPT`. Not allowed with `--replace` | @spec(framework-runtime:requirements.deploy.script-keys) |
 | `--write` | no | off | With `add-script-key`: the script may change things, and not only read | @spec(framework-runtime:requirements.deploy.script-keys) |
 | `--person-tenant <id>` | no | a new tenant of the script's own | With `add-script-key`: the script works in this tenant, in wire form, which is a person's or another script's. It can then read and, with `--write`, change what is there, as far as its roles allow | @spec(framework-runtime:requirements.deploy.script-keys) |
@@ -189,8 +205,10 @@ after the first run, as code `3` says.
   port or path and no dot at the end, because the audience is compared
   exactly as written. Default: none, which means the run.app address.
   It uses Cloud Run's domain mapping, which Google calls a preview and
-  not ready for production.
+  not ready for production. This version gives no web.app address: no
+  key asks for one, and one that tries to is refused as unknown.
   @spec(framework-runtime:requirements.deploy.audience-is-address)
+  @spec(partly: "framework-runtime:requirements.deploy.web-app-address")
 - `service.named-clients`: the MCP clients that may connect given only
   the service's MCP address, which is the audience. Each is the full
   address where the client publishes its own description, a client ID
@@ -408,21 +426,26 @@ after the first run, as code `3` says.
   describes it. The setup trusts nothing in it to be right. Nothing
   here is asked of the owner. The run ends with code `2` if the entry
   can't be imported or has no such export, if `describeDeployment`
-  throws, if any of the description is missing, if
-  `maxDatabaseConnections` isn't a whole number of at least 1, if
-  `audiencePath` isn't `/mcp`, if `adminUi` is neither `null` nor
-  gives the `signInReturnPath` `/admin/`, if one of the settings under
-  Google Cloud: the Cloud Run service isn't there,
-  `fixedCallerIssuers` only when this run would set it, if the service
-  requires a setting besides them, if a role's name isn't 1 to 64
-  ASCII letters, digits or `_` with a letter first, if there are more
-  than 64 roles or `CHAT` isn't among them, if `scopes` doesn't give a
-  read, a write and an admin scope with three different names, if
-  `schemas` is empty, if `runtimeSchema` isn't `service_runtime`, or
-  if `schemas` names `service_deployment_setup`, `service_runtime` or
+  throws, if any of the description is missing, except `skills`,
+  without which it names none, if `maxDatabaseConnections` isn't a
+  whole number of at least 1, if `audiencePath` isn't `/mcp`, if
+  `adminUi` is neither `null` nor gives the `signInReturnPath`
+  `/admin/`, if one of the settings under Google Cloud: the Cloud Run
+  service isn't there, `fixedCallerIssuers` only when this run would
+  set it, if the service requires a setting besides them, if a role's
+  name isn't 1 to 64 ASCII letters, digits or `_` with a letter first,
+  if there are more than 64 roles or `CHAT` isn't among them, if an
+  entry of `skills` isn't the name of a package as that contract has
+  it, if a name is there twice, if `scopes` doesn't give a read, a
+  write and an admin scope with three different names, if `schemas` is
+  empty, if `runtimeSchema` isn't `service_runtime`, or if `schemas`
+  names `service_deployment_setup`, `service_runtime` or
   `record_history`. The service has its admin UI on when `adminUi`
-  isn't `null`, and nothing in the config says so again.
+  isn't `null`, and nothing in the config says so again. An ID in the
+  schema that doesn't say which record it is of is the runner's to
+  find, and `describeDeployment` throws for it.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+  @spec(partly: "framework-runtime:requirements.author.ids-say-their-record")
 - `the service's files`: for the image, unless `--image` is given.
   From `service.folder`, the files npm would publish. Nothing is
   compiled or installed, and no script of any package runs, so a
@@ -443,6 +466,30 @@ after the first run, as code `3` says.
   image and nothing more, or if `engines.node` doesn't allow the
   image's Node.
   @spec(framework-runtime:requirements.deploy.one-run-from-code)
+- `the service's skills`: unless `--image` is given. The service's
+  code names the npm package of each skill it hands to chats, and the
+  description passes that on. They are dependencies of the service,
+  and go into its image like its other packages, as they are
+  installed. Nothing is fetched for them, and the owner is asked
+  nothing. Before anything is changed, `checkSkills` of
+  service-surfaces-host's contract, from the copy of that package
+  installed for the service, checks them in `service.folder`. The
+  child process that does it has none of the variables under
+  Environment. The run ends with code `2`, and stderr names the skill
+  and what is wrong, if one isn't in the service's `dependencies` or
+  isn't installed; if the check finds it isn't in order, such as when
+  `files` in its `package.json` isn't the path of each file to hand
+  out, one by one, when one of those isn't there, or when its package
+  has dependencies or a script npm runs on installing it; if npm would
+  leave a file that `files` names out of the package, as it does a
+  lock file; or if npm's record of what it installed, looked up as
+  under `the packages the service needs`, doesn't say that the skill
+  came from a git repository, at one whole commit. So a skill that is
+  linked in, or installed from a folder, a tarball or the npm
+  registry, stops the run. `package.json` may ask for it by a tag or a
+  branch, since npm records the commit. Whether the installed files
+  are still what that commit has isn't checked.
+  @spec(framework-runtime:requirements.mcp.skills-served)
 - `the check for secrets`: of every file that would go into the image
   from the service or from a package that isn't a downloaded one, also
   one that `files` or `main` names itself. The run ends with code `2`
@@ -700,13 +747,18 @@ after the first run, as code `3` says.
   what went into it: one line for the service and one for each package
   that isn't a downloaded one, with its files and folders at the top
   level and the number of files in each folder, then one line with the
-  number of downloaded packages; each check and how it ended, with the
-  list of callers the check from outside gives; with `--adopt`, if the
-  service is open and there is no sign-in record, that an earlier
-  failed sign-in result may have been lost with the folder, that a
-  stranger may still get in until `confirm-sign-in` passes, and that
-  the owner should run it now; how full the database is; the address
-  the check from outside called; and the warnings for each address in
+  number of downloaded packages, and for each skill the commit it was
+  installed from and each file of it that chats get, with its SHA-256
+  sum; with `--image`, for a service that
+  names a skill, that no skill was checked and chats get what that
+  image holds; each check
+  and how it ended, with the list of callers the check from outside
+  gives; with `--adopt`, if the service is open and there is no
+  sign-in record, that an earlier failed sign-in result may have been
+  lost with the folder, that a stranger may still get in until
+  `confirm-sign-in` passes, and that the owner should run it now; how
+  full the database is; the address the check from outside called; and
+  the warnings for each address in
   `auth0.chat-return-addresses`. `add-script-key` says that the
   service takes the key once `apply` has run, and with `--replace`
   that the old key works until then. It never holds a credential, a
@@ -1940,7 +1992,7 @@ client this service has an accepted description of, and
 | Code | Meaning | Serves |
 | --- | --- | --- |
 | `0` | `init`: the file was written. `apply`: the service is online and every check passed. `add-script-key`: the entry was written. Sign-in may still be unproven, which stdout says, and then `confirm-sign-in` is the next step, and so may a named client, with `confirm-client`. A named client that must be accepted may be without access, which stdout says near its top. `confirm-client`: the client is proven, or was already, and then nobody is asked anything. `confirm-sign-in`: every part passed, or sign-in was already proven, and then nobody is asked to sign in. The service may still be closed, which stdout says, and then `apply` is the next step | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
-| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare `CHAT`, or, for the membership service, `SCRIPT`, its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a script's key can't be used, as Reads says. For `add-script-key`, also that the name is there already and `--replace` isn't given, or the other way round, or that another option was given with it. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
+| `2` | The arguments, the config or the environment are wrong, `tofu` is missing or too old, the service can't be described, its description lacks something Reads lists, it doesn't declare `CHAT`, or, for the membership service, `SCRIPT`, one of its skills can't be used or its image can't be put together, as Reads says, the owner's claims would be too large, the image `--image` names isn't there, a client is named for the membership service, a named client's description can't be used, as Reads says, or a script's key can't be used, as Reads says. For `add-script-key`, also that the name is there already and `--replace` isn't given, or the other way round, or that another option was given with it. For `confirm-sign-in`, also that no `apply` for this config has passed every check it can make without calling the service since one last found a way in for a stranger, that `GOOGLE_OAUTH_ACCESS_TOKEN` is missing or doesn't work while a failed sign-in record stands, or that the admin UI is on and the service is closed with no such record, so that an `apply` has to open it first. For `confirm-client`, also that the config doesn't name the client, that no `apply` for the same service, custom domain, project, region, Auth0 tenant and owner has passed every check it can make without calling the service since one last found a way in for a stranger, or that the config of the last one that passed doesn't name the client, although the client may have its access already, which stderr then says, that the client, its settings, its grant or Auth0's confirmation isn't as it should be, so that an `apply` or `--accept-client` has to come first, or that the service doesn't answer at its address. Nothing was changed, except as Auth0: tenant settings says of a preview | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `3` | Refused, and nothing was changed, except as Auth0: tenant settings says of a preview, because of what already exists: the audience would change without `--new-api`; `service.name`, `google.project`, `neon.organization` or `auth0.domain` differs from the first run's; a tenant setting, a plan, the mail provider or what protects passwords isn't as it has to be; the membership Action or its secret isn't there and this isn't the membership service, or its settings can't be read, unless the membership service's run is given `--adopt`; a service offers a password while the Action isn't set to send messages; `service.is-membership-service` differs from the first run's, or says `true` while the Action names another service; Auth0 is set to know clients by their descriptions, or Google sign-in is open to third-party apps, while the tenant has no client registered by address and this service neither names one nor has a client record, in which case stderr names the two settings and says to run the `apply` of the service that names a client, or, if none does, where in Auth0 the owner turns both off; an app in the tenant registered itself, or Auth0 takes unknown clients by their descriptions, unless that closes the service, as Writes says; another connection is open to them and isn't in `auth0.known-items`; a client this service has no accepted description of isn't as Writes has it, needn't be accepted, has no access here still to lose, and isn't given with `--accept-client`; one that is gone from Auth0 has another description than its record, needn't be accepted and isn't given with `--accept-client`; one that may return to a loopback address has no grant, on the old API either, and needn't be accepted, and Auth0 is set not to ask for the confirmation; `--accept-client` is given for a client it can't put right, as Writes says; a client that needn't be accepted is named, or `--accept-client` is given, and a Rule in `auth0.known-items` is on, since Auth0 then refuses every sign-in through a third-party app, though no client's access is taken away for it, while a Rule that isn't there closes the service, as Writes says; the owner didn't type `yes` for `--accept-client`; Google sign-in is open to an app that carries no mark of the setup's and isn't in `auth0.other-google-apps`, which on a new tenant can be Auth0's own Default App, or to a marked one that isn't first-party; the run would add more than 5 US dollars a month to the bill, as What a run costs says, and the owner didn't type `yes`; the Auth0 tenant would go past its free plan's 5 Actions and forms together, 10 apps or 10 APIs, counted before anything is made: every app Auth0 reports, of any service, hidden ones and third-party ones included, less those the run deletes first, plus those it would make, each new named client and the check's temporary app and API among them; something has a name the setup needs and it has no record of making it, unless `--adopt` takes it back, what all services share aside; with `--adopt`, the Neon project wasn't found, so that no run puts an empty database in place of one with data, two things of one kind have the name, the API found has another audience than the config gives, or the owner didn't type `yes`; an applied migration file is gone or has changed, or a new one sorts before it; or another run is using `state-dir` | @spec(framework-runtime:requirements.deploy.stays-free) |
 | `4` | A migration failed, a schema the description names isn't there after the migrations, a shared table it names isn't there or isn't as Writes says, the database takes too few connections, as Reads says, or the new revision didn't start. The revision before it, if any, keeps serving, except in a service that the move from an earlier version says is closed | @spec(framework-runtime:requirements.deploy.one-run-from-code) |
 | `5` | A check failed, so the service must not be relied on. It is closed to the internet if the check found a way in for a stranger, as Writes says, or if the move from an earlier version says it is closed, and otherwise left as it was. From reading Auth0 back: a setting differs from Writes, a grant on the API isn't the setup's, one of the two shared apps has a multi-resource policy, an app the setup made is enabled on a connection besides those Writes gives it, one has a return address, web origin or grant type beyond Writes, which also closes the service, the admin UI is off and its grant, its page's return address or its part of the Action's entry is still there, a shared app is on a connection that no service offers, Google sign-in or another connection is open to an app that Exit code `3` would refuse, an app in the tenant registered itself, a named client's grant had the admin scope, a named client isn't as its record and Writes have it, unless it must be accepted and has no access, or a client has access it should have lost, or one without an accepted description lost what access it had left and can't be taken on, an Action, Rule or Hook is neither the setup's nor in `auth0.known-items`, the membership Action, its settings, its form or its flows aren't exactly as installed, a part of what services share that isn't this run's changed meanwhile, some of a stub is left after a move, or any of these can't be read. From the database: the schema of the runtime's tables or of the history has another owner, one of the runtime's tables is in a schema of the service's too, the login owns something, is in a role, has an attribute, a setting of its own or a right beyond Writes, any right through `PUBLIC` that Writes doesn't name included, or there is a `SECURITY DEFINER` function that no extension owns. From Google Cloud: the service trusts an issuer or a key it shouldn't, which also closes the service, or not one it should, it can't be read when the revision before stopped getting requests, the service's account has a role or access that Reads says it can't have, the service runs as another account, an open service of it that runs an earlier version's revision couldn't be closed, as the move from an earlier version says, the image repository's access list has a member, or the login's address isn't the direct one. Or a part of the check from outside, the sign-in check or the client check failed or couldn't run, the owner's agreement to a client couldn't be deleted for that check, registering a client's new description failed after its access was removed, or the setting turned on for a preview couldn't be turned off again, and then stderr names it | @spec(framework-runtime:requirements.deploy.only-intended-callers) |

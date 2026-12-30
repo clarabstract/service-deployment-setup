@@ -1,5 +1,21 @@
 # Requirement statements of the framework-runtime solution, as its
 # statement script prints them. Statements only, never cases.
+author:
+  ids-say-their-record: >
+    Every argument that takes the ID of a record, or a list of them,
+    says in the schema which kind of record that is. So does every
+    field of an argument, however deep. That holds for the ID of the
+    record the operation itself acts on too, and nothing is guessed
+    from a name or from what else the operation says. The ID of
+    something the service keeps no record of, such as a record of
+    another service, isn't of the schema's type for IDs. It has a
+    named type of its own: ExternalID, or one for the service it
+    comes from. What the framework itself adds to an operation is
+    exempt. A service with one that doesn't say is refused at every
+    step: when its contract is checked, before any code is written;
+    when the setup is about to put it online, before anything there
+    changes; and when it starts. Each names every such argument or
+    field.
 changes:
   history-kept: >
     What a record held before a change isn't lost. Each time
@@ -18,7 +34,10 @@ changes:
     and what can't is reported, never given wrong. The history is
     walled off by tenant like any other tenant data, and the service
     itself can add to it but never change or remove what is there,
-    so a handler's mistake can't rewrite it. For a record that every
+    so a handler's mistake can't rewrite it. To the history that
+    every tenant reads, only a record's own change adds, never a
+    handler by hand. A service that finds what guards the history
+    missing or changed refuses to start. For a record that every
     tenant reads there is one history, and every tenant reads that
     too: what the record held, when, and the ID of the run that
     changed it, which names nobody. Who ran it is kept with the
@@ -42,11 +61,17 @@ deploy:
   audience-is-address: >
     A hosted service's token audience is its public address followed
     by /mcp, and that address is its Cloud Run run.app address
-    unless the service names a custom domain. The address is known
-    before anything is created, so the first run never ends with a
-    token audience that differs from where the service answers. Once
-    a service has been set up, its audience doesn't change without
-    the owner choosing to make a new API.
+    unless the service names a custom domain or a web.app name. The
+    address is known before anything is created, so the first run
+    never ends with a token audience that differs from where the
+    service answers. A web.app name is taken before anything else is
+    made, and the run stops if it can't have exactly that name. The
+    run.app address goes on answering beside a custom domain or a
+    web.app address, and beside a web.app address so does the same
+    name at firebaseapp.com. A token names only the public address
+    and is good at each of them; nobody gets more at one than at
+    another. Once a service has been set up, its audience doesn't
+    change without the owner choosing to make a new API.
   connects-by-address: >
     A person connects an MCP client the owner has named for a
     service by giving the client the service's MCP address and
@@ -146,7 +171,10 @@ deploy:
     anything if the service's Neon organization is on a paid plan.
     Nothing here changes a vendor's plan by itself. When the owner
     approves a service, what the setup needs for it is added to this
-    plan first.
+    plan first. A web.app address is approved for a service by its
+    settings accepting what its traffic can cost, for which no cap
+    can be suggested because Google offers none
+    (deploy.web-app-address).
   script-keys: >
     A script that runs with nobody present has a key pair of its
     own, made on the machine that runs it. The private half never
@@ -177,7 +205,10 @@ deploy:
     will add to the bill, and stops only if that is more than about
     $5 a month or if a vendor's free plan has no more of something,
     such as Auth0's apps. Every service the owner sets up shares the
-    same allowances and the same cap.
+    same allowances and the same cap. A service with a web.app
+    address is outside this. What Google charges for traffic through
+    that address has no cap, so the owner approves it for that
+    service first (deploy.paid-when-agreed), knowing the price.
   stays-signed-in: >
     A person signs in to a service once from a chat client and isn't
     made to do it there again for a year, however little that client
@@ -195,6 +226,58 @@ deploy:
     again, not only one of them. And once a chat client or script
     and someone holding a copy of its sign-in have both used it,
     both have to.
+  web-app-address: >
+    A service can have a free address of the owner's choosing,
+    name.web.app, as its public address: for MCP, for Connect and
+    every other surface it has on, and for the admin page with its
+    sign-in. Its other addresses go on answering. It is off unless
+    the service's settings name the address and say the owner
+    accepts what its traffic can cost. In ordinary use it adds
+    nothing to the bill. Google charges for traffic past a free
+    amount each month and offers no cap on it, so a stranger who
+    keeps loading the service can run up a bill that nothing stops
+    by itself; every run says so, with the price. In any month that
+    traffic starts to cost something, Google emails the owner,
+    usually within a day or two, so they can move to a domain of
+    their own instead. The owner adds Firebase to their Google
+    project by hand, once, and a run that finds it missing stops
+    before making anything and says what to do. A call can take just
+    under a minute there. One that takes longer fails like any
+    timeout, and its change may still have happened, so only one
+    sent with a key is safe to send again. Except for the admin
+    page's own files, nothing kept on the way answers in the
+    service's place.
+mcp:
+  skills-served: >
+    A service can hand its own skills to a chat over MCP, so that a
+    chat app that supports this can load one that isn't installed
+    there. A skill is an npm package the service itself depends on,
+    and the service's settings name it. The package's own list of
+    files names, one by one, every file that is handed out, its
+    SKILL.md included, never a whole folder or a pattern. A file the
+    list doesn't name is not handed out, even one npm puts in every
+    package. The service hands out the files of the package as
+    installed with it, on the owner's computer and online alike, and
+    it goes online only with a skill installed from a commit, which
+    that run names, with the files. A skill's package holds files
+    and nothing else: nothing that runs when it is installed, no
+    command or code for others to use, and no packages of its own.
+    Only a file under the skill's assets may be anything but text,
+    and none is an archive. Every person the service lets in is
+    offered the same skills, by name and description, and gets each
+    file at an address of its own, exactly as the service had it
+    when it started. Nobody without a valid token gets any. A
+    changed skill goes out when the service is next put online with
+    it, and a chat app can tell that it changed. A skill is the
+    owner's word to every such chat, and its scripts may run on a
+    person's own computer: it holds no secret and nothing about any
+    person, and a script in it holds no credential and asks for
+    none. It opens nothing: what a person can do stays what their
+    roles allow. A skill that isn't in order stops the run before
+    anything new goes online, and stops the service from starting,
+    saying what is wrong with it. A chat app that doesn't support
+    this keeps the tools it had. A service that names no skill
+    offers none.
 memberships:
   invited-people-only: >
     Nobody gets into a service because they signed in: the owner has
