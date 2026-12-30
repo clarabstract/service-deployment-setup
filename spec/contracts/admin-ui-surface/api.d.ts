@@ -151,9 +151,9 @@ export interface SignInApp {
  * - It uses an authorization code flow with PKCE. The code challenge
  *   method is `S256`. The page sends a fresh `state` each time and
  *   takes a code only with the `state` it sent. It asks for
- *   `audience`, every one of `scopes` and `openid`, always all of
- *   them. The issuer may grant fewer, and what the person may do
- *   then follows from the token they got.
+ *   `audience`, every one of `scopes`, `openid` and `email`, always
+ *   all of them. The issuer may grant fewer, and what the person may
+ *   do then follows from the token they got.
  * - `offline_access`, the last of `scopes`, gets it a refresh token,
  *   which the page keeps in memory only. With it the page renews the
  *   sign-in at `/oauth/token` while it stays open, and never in a
@@ -166,6 +166,9 @@ export interface SignInApp {
  *   fresh one the page sent. It doesn't check the signature. It
  *   keeps the token in memory and never sends it to the service,
  *   and what a person may do never comes from it.
+ * - `email` only puts the person's email address in the ID token,
+ *   for the page to show them who is signed in. It may be missing,
+ *   and nothing is decided by it.
  * - The one return address is the page's own origin followed by
  *   `ADMIN_UI_PATHS.signInReturn`: exactly that for signing in,
  *   and that with only `?state=` and a value after it for coming
@@ -738,10 +741,25 @@ export interface AdminOperation {
     readonly responseKey: string;
   }[];
   /**
-   * In schema order, then `idempotencyKey` if it takes one. Each is
-   * a variable of the document, of the same name.
+   * In schema order, then `expectedVersion` if it is an edit, then
+   * `idempotencyKey` if it takes one. Each is a variable of the
+   * document, of the same name.
    */
   readonly arguments: readonly AdminInputField[];
+  /**
+   * The name of the argument that takes the version an edit was
+   * based on, as the runner gives it, or `null` when the operation
+   * isn't an edit.
+   *
+   * With an `actsOn` it takes that record's `version`, which every
+   * object type of an entity that can be edited has as a field. The
+   * page sends the one it read together with the values it showed,
+   * so that an edit of a record that has changed since is refused
+   * with the `graphql` code of the runner's `outdated`. Then nothing
+   * was changed. Without an `actsOn`, such as for an edit of several
+   * records, the person enters it.
+   */
+  readonly versionArgument: 'expectedVersion' | null;
   /**
    * The JSON Schema (2020-12) of all its arguments as one object,
    * from graphql-input-json-schema, for checking what a person
@@ -834,6 +852,11 @@ export interface AdminOperation {
      * then says that the record's state is unknown and names the
      * operation held back, which the person can still run from its
      * own form. Empty when no state matters.
+     *
+     * For an idempotent operation that also `creates` a record, the
+     * state each of those transitions leads to is in `states` too.
+     * There the transition isn't needed any more, and the operation
+     * can still do the rest of its work.
      */
     readonly allowedIn: readonly {
       readonly lifecycle: string;

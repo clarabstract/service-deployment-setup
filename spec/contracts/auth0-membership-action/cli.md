@@ -553,8 +553,10 @@ scopes asked for.
   @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service)
 - `<ns>tenant_names`: an object from each group's tenant ID to its
   name, as the membership service gives it. For display only. Left out
-  whole when the four claims together would be over 4096 bytes, and
-  never set for the membership service, whose page then shows the ID.
+  whole when the four claims together would be over 4096 bytes. For
+  the membership service it is `owner.tenantId` with the name
+  `Membership`, which is fixed: that household is nobody's group, so
+  nothing else names it.
   @spec(framework-runtime:requirements.memberships.named-groups)
 - `api.prompt.render`: `render(signInFormId, { vars })`, once at most.
   `vars` stay on Auth0's side but for what a screen shows: `start`,
@@ -649,7 +651,7 @@ them and nothing else, with no spaces between its parts.
 
 | Code | Meaning | Serves |
 | --- | --- | --- |
-| `owner let in` | The token is for the membership service, in `onExecutePostLogin`. Every field the owner's way in uses is in order, `event.user.user_id` is the owner's, the connection is Google's, there is exactly one identity, the app is the admin pages', and the return rule holds. The first three claims are set. Nothing is called and no form is shown | @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service) |
+| `owner let in` | The token is for the membership service, in `onExecutePostLogin`. Every field the owner's way in uses is in order, `event.user.user_id` is the owner's, the connection is Google's, there is exactly one identity, the app is the admin pages', and the return rule holds. The claims are set. Nothing is called and no form is shown | @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service) |
 | `denied: not the owner` | The token is for the membership service in any other case: another person, app or way of signing in, a return address elsewhere, a linked identity, a fault in the settings, or anything that throws. One reason for all of them, which says that only the owner can sign in here, with the Google account set up for it, and to sign out at the sign-out address to use another account. When `tokenIssuer` is at fault, the reason leaves that address out | @spec(framework-runtime:requirements.memberships.owner-reaches-membership-service) |
 | `unchanged: settings unreadable` | `SETTINGS` isn't JSON, or isn't an object with a list `services`. No other service can then be told apart, and refusing would block every login on the tenant. So nothing is set, refused or called, and one line is logged. Every service refuses the unchanged token | @spec(framework-runtime:requirements.memberships.current-groups-in-token) |
 | `unchanged: another service` | The token is for no audience in `services`, or for no API at all. Nothing is set, refused, called or logged | @spec(framework-runtime:requirements.deploy.only-intended-callers) |
